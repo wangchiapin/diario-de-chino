@@ -1037,7 +1037,7 @@ function gcardHtml(r){
     h += `<div class="gk"><span class="lab">標準答案</span>${esc(r.key)}</div>`;
   }else if(r.manual){
     h += `<div class="gk"><span class="lab">${r.type === 'sentence' ? '示範答案' : '標準答案'}</span>${esc(r.key)}${r.note ? `<span class="nt">${esc(r.note)}</span>` : ''}</div>`;
-    h += `<div class="gtools"><span class="sep">選取文字後按：</span><button data-f="bold"><b>B</b></button><button data-f="underline"><u>U</u></button><button data-f="strikeThrough"><s>S</s></button><button data-f="hl" data-c="#fff0a8" style="background:#fff0a8">黃</button><button data-f="hl" data-c="#cfe6c9" style="background:#cfe6c9">綠</button><button data-f="hl" data-c="#f6cfc6" style="background:#f6cfc6">紅</button><button data-f="hl" data-c="#cde0f5" style="background:#cde0f5">藍</button><button data-f="ins" data-t="→ ">→</button><button data-f="ins" data-t="✓ ">✓</button><button data-f="removeFormat">清除</button></div>
+    h += `<div class="gtools"><span class="sep">選取文字後按：</span><button data-f="bold"><b>B</b></button><button data-f="underline"><u>U</u></button><button data-f="strikeThrough"><s>S</s></button><button data-f="hl" data-c="#fff0a8" style="background:#fff0a8">黃</button><button data-f="hl" data-c="#cfe6c9" style="background:#cfe6c9">綠</button><button data-f="hl" data-c="#f6cfc6" style="background:#f6cfc6">紅</button><button data-f="hl" data-c="#cde0f5" style="background:#cde0f5">藍</button><button data-f="ins" data-t="→ ">→</button><button data-f="ins" data-t="✓ ">✓</button><button data-f="redstrike" style="background:#f6cfc6"><s>紅刪</s></button><button data-f="checkblue"><span style="background:#cde0f5">✓</span>藍</button><button data-f="ins" data-t="❗ ">❗</button><button data-f="ins" data-t="💡 ">💡</button><button data-f="mejor" style="background:#cfe6c9">Mejor</button><button data-f="removeFormat">清除</button></div>
       <div class="gedit" contenteditable="true" data-edit="1" spellcheck="false">${r.mark || '<br>'}</div>`;
   }else{
     h += `<div class="ga"><span class="lab">學生</span>${r.mine ? `<b>${esc(r.mine)}</b>` : '<span class="muted">（沒有作答）</span>'}</div>`;
@@ -1059,7 +1059,7 @@ function gradeWordRender(){
   let h = `<div class="gbar"><button class="quiet" id="gBack">‹ 返回</button><div><b>${esc(s.name || '')}</b> <span class="muted">${esc(d.title || '')}</span></div></div>`;
   h += `<div class="gnote">${d.status === 'graded' ? '這份已經批改過了。改完按「更新批改」。' : (o.restored ? '已接回你上次沒按完成的批改。' : '這位學生是用 Word 交的。下面是他的內容，選取文字就能標記（底線、刪除線、底色、粗體），也可以直接打字修改；最後給一個總分。')}</div>`;
   h += `<div class="card"><h2>學生的 Word：${esc(g.fileName || '')}</h2><div class="row"><button class="tiny quiet" id="gDl">下載原檔</button></div>${g.warn ? `<div class="gmsg err">${esc(g.warn)}</div>` : ''}
-    <div class="gi gword" data-id="__word"><div class="gtools"><span class="sep">選取文字後按：</span><button data-f="bold"><b>B</b></button><button data-f="underline"><u>U</u></button><button data-f="strikeThrough"><s>S</s></button><button data-f="hl" data-c="#fff0a8" style="background:#fff0a8">黃</button><button data-f="hl" data-c="#cfe6c9" style="background:#cfe6c9">綠</button><button data-f="hl" data-c="#f6cfc6" style="background:#f6cfc6">紅</button><button data-f="hl" data-c="#cde0f5" style="background:#cde0f5">藍</button><button data-f="ins" data-t="→ ">→</button><button data-f="ins" data-t="✓ ">✓</button><button data-f="removeFormat">清除</button></div>
+    <div class="gi gword" data-id="__word"><div class="gtools"><span class="sep">選取文字後按：</span><button data-f="bold"><b>B</b></button><button data-f="underline"><u>U</u></button><button data-f="strikeThrough"><s>S</s></button><button data-f="hl" data-c="#fff0a8" style="background:#fff0a8">黃</button><button data-f="hl" data-c="#cfe6c9" style="background:#cfe6c9">綠</button><button data-f="hl" data-c="#f6cfc6" style="background:#f6cfc6">紅</button><button data-f="hl" data-c="#cde0f5" style="background:#cde0f5">藍</button><button data-f="ins" data-t="→ ">→</button><button data-f="ins" data-t="✓ ">✓</button><button data-f="redstrike" style="background:#f6cfc6"><s>紅刪</s></button><button data-f="checkblue"><span style="background:#cde0f5">✓</span>藍</button><button data-f="ins" data-t="❗ ">❗</button><button data-f="ins" data-t="💡 ">💡</button><button data-f="mejor" style="background:#cfe6c9">Mejor</button><button data-f="removeFormat">清除</button></div>
     <div class="gedit gword" contenteditable="true" data-edit="1" spellcheck="false">${r.mark || '<br>'}</div></div></div>`;
   h += `<div class="card"><h2>總分</h2><div class="row"><input type="number" id="gGot" min="0" max="${g.total}" step="0.5" style="width:100px" value="${g.wordGot == null ? '' : g.wordGot}" placeholder="分數"><span>／ ${g.total}</span></div></div>`;
   h += gradeBottomHtml(d, g);
@@ -1110,7 +1110,10 @@ function bindGrade(root){
     if(fb){
       const edit = card.querySelector('[data-edit]'); edit.focus();
       document.execCommand('styleWithCSS', false, true);
-      if(fb.dataset.f === 'ins'){ document.execCommand('insertText', false, fb.dataset.t); }
+      if(fb.dataset.f === 'redstrike'){ if(!document.execCommand('hiliteColor', false, '#f6cfc6')) document.execCommand('backColor', false, '#f6cfc6'); document.execCommand('strikeThrough', false, null); }
+      else if(fb.dataset.f === 'checkblue'){ document.execCommand('insertHTML', false, '<span style="background-color:#cde0f5">✓</span>&nbsp;'); }
+      else if(fb.dataset.f === 'mejor'){ document.execCommand('insertHTML', false, '<span style="background-color:#cfe6c9;font-weight:700">&nbsp;Mejor&nbsp;</span>&nbsp;'); }
+      else if(fb.dataset.f === 'ins'){ document.execCommand('insertText', false, fb.dataset.t); }
       else if(fb.dataset.f === 'hl'){ if(!document.execCommand('hiliteColor', false, fb.dataset.c)) document.execCommand('backColor', false, fb.dataset.c); }
       else document.execCommand(fb.dataset.f, false, null);
       r.mark = edit.innerHTML; gradeSaveLocal(); return;
