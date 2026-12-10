@@ -2202,11 +2202,102 @@ def theme_tests(browser, base):
     check('後台：平常日自動 → 顯示沒有節慶、原本的樣子', '沒有節慶' in page.inner_text('[data-p=set]'))
     check('沒有錯誤訊息', not errs, errs); ctx.close()
 
+def group_tests(browser, base):
+    print('\n學生群組')
+    teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True}}
+    store = {'portal/%s/students/s1' % TID: {'v': 1, 'name': 'Pedro', 'archived': False, 'pay': 'package', 'remaining': 2, 'taught': 5, 'tz': '', 'lessons': []},
+             'portal/%s/hwPool/w1' % TID: {'name': '作業一', 'ts': 1, 'data': '{"sections":[{"type":"sentence","items":[{"q":"把"}]}]}'}}
+    P = 'portal/%s/' % TID
+    ctx, page, errs = new_page(browser, base_state(store, teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
+    page.on('dialog', lambda d: d.accept())
+    page.goto(base + 'admin.html'); page.wait_for_timeout(600)
+    get = lambda expr: page.evaluate(expr)
+    keys = lambda: get('Object.keys(window.__fb.store)')
+    page.fill('#grpName', '中文健身房'); page.click('#grpAdd'); page.wait_for_timeout(300)
+    cfg = get("window.__fb.store['%sconfig/groups']" % P)
+    gid = list(cfg['list'])[0]
+    on = cfg['list'][gid]['on']
+    check('建立群組：預設關掉行事曆、上課紀錄、留言板；私訊和問卷開著', not on['lessons'] and not on['log'] and not on['wall'] and on['dm'] and on['sv'] and on['hw'], on)
+    card = '.card[data-gid="%s"]' % gid
+    page.fill(card + ' .mName', 'Ana'); page.fill(card + ' .mEmail', 'Ana@Example.com'); page.click(card + ' .mAdd'); page.wait_for_timeout(500)
+    sid = [k for k in keys() if k.startswith(P + 'students/grp_')][0].split('/')[-1]
+    doc = get("window.__fb.store['%sstudents/%s']" % (P, sid))
+    check('新增成員：學生代號是 grp_ 開頭、記著群組', doc['group'] == gid and doc['name'] == 'Ana', doc)
+    check('信箱寫進對照表（小寫）', get("window.__fb.store['%sroster/%s'].email" % (P, sid)) == 'ana@example.com')
+    mem = get("window.__fb.store['%smembers/ana@example.com']" % P)
+    check('學生名單鏡像：留言板關掉 → wall:false', mem and mem.get('wall') is False, mem)
+    check('一對一學生的鏡像不加 wall 欄位', 'wall' not in get("window.__fb.store['%smembers/pedro@example.com']" % P))
+    stu = page.inner_text('[data-p=stu]')
+    check('群組成員不在一對一表格裡、人數不算進在學', '（2 位在學）' in stu and page.locator('table tr[data-id=%s]' % sid).count() == 1 and page.locator('.card[data-gid] tr[data-id=%s]' % sid).count() == 1, stu[:600])
+    page.fill(card + ' .mName', 'Bea'); page.fill(card + ' .mEmail', 'ana@example.com'); page.click(card + ' .mAdd'); page.wait_for_timeout(300)
+    check('同一個信箱不能給兩個人', '已經給了 Ana' in page.inner_text(card))
+    # 發作業：分區勾選
+    tab(page, 'hw'); page.click('.hwrow[data-wid=w1] [data-a=assign]'); page.wait_for_timeout(100)
+    row = '.hwrow[data-wid=w1]'
+    check('發作業分成「一對一學生」和群組兩區', '一對一學生' in page.inner_text(row) and '中文健身房' in page.inner_text(row))
+    page.click(row + ' [data-a=all][data-g2="%s"]' % gid); page.click(row + ' [data-a=send]'); page.wait_for_timeout(300)
+    check('全選這一區只發給群組成員', P + 'students/%s/hw/w1' % sid in keys() and P + 'students/s1/hw/w1' not in keys(), keys())
+    # 開關
+    tab(page, 'set')
+    page.click('[data-gset="%s"] input[data-f=wall]' % gid); page.wait_for_timeout(400)
+    check('打開留言板：鏡像的 wall:false 拿掉', 'wall' not in get("window.__fb.store['%smembers/ana@example.com']" % P))
+    page.click('[data-gset="%s"] input[data-f=wall]' % gid); page.wait_for_timeout(400)
+    check('再關掉：又標回 wall:false', get("window.__fb.store['%smembers/ana@example.com'].wall" % P) is False)
+    snapshot = get('window.__fb.store')
+    # 刪除成員
+    tab(page, 'stu'); page.click(card + ' tr[data-id=%s] .mDel' % sid); page.wait_for_timeout(500)
+    check('刪除成員：他的資料、作業、信箱、鏡像都清掉', not [k for k in keys() if sid in k or 'ana@example.com' in k], [k for k in keys() if sid in k or 'ana@' in k])
+    check('刪除成員不影響一對一學生', P + 'students/s1' in keys() and P + 'roster/s1' in keys())
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+
+    # 學生頁：群組成員
+    import json
+    def member(on_change=None, extra=None):
+        st = json.loads(json.dumps(snapshot))
+        if on_change: st[P + 'config/groups']['list'][gid]['on'].update(on_change)
+        st.update(extra or {})
+        st[P + 'board/b1'] = {'text': '公告一', 'ts': 1}
+        c, pg, er = new_page(browser, base_state(st, {'ana@example.com': {'password': 'secret1', 'uid': 'u_ana', 'emailVerified': True}}))
+        pg.add_init_script("window.__fb.autoLogin = 'ana@example.com';")
+        pg.goto(base + 'index.html?t=' + TID); pg.wait_for_timeout(900)
+        if pg.locator('#nudX').count(): pg.click('#nudX')   # 進站彈跳視窗先關掉
+        return c, pg, er
+    ctx, page, errs = member()
+    check('群組成員：沒有行事曆、下一堂課、堂數、時區', page.locator('.cal-grid, #tzSel, #tzSel2, #calPrev').count() == 0, page.inner_text('#app'))
+    check('群組成員：有作業、公布欄、學習、小遊戲', page.locator('#boardGo').count() == 1 and page.locator('#learnGo').count() == 1 and page.locator('#gamesGo').count() == 1 and 'Por entregar' in page.inner_text('#app'), page.inner_text('#app'))
+    check('留言板關掉：沒有去訂閱 wall', not [1 for x in page.evaluate("window.__fb.subs.map(s => (s.ref.q ? s.ref.col : s.ref).path)") if x.endswith('/wall')])
+    page.click('#boardGo'); page.wait_for_timeout(200)
+    check('公布欄分頁只剩公告、私訊', page.locator('[data-bt]').evaluate_all('a => a.map(b => b.dataset.bt)') == ['board', 'dm'])
+    page.click('#boardBack'); page.click('#learnGo'); page.wait_for_timeout(200)
+    check('學習分頁只剩複習、能力', page.locator('[data-lt]').evaluate_all('a => a.map(b => b.dataset.lt)') == ['review', 'ability'])
+    check('沒有錯誤訊息', not errs, errs)
+    page.click('#learnBack'); page.screenshot(path='/tmp/shot_member.png', full_page=True); ctx.close()
+    ctx, page, errs = member({'hw': False, 'learn': False, 'board': False, 'dm': False, 'game': False, 'lessons': True})
+    check('功能全關：作業、學習、公布欄、小遊戲都不見', page.locator('#boardGo, #learnGo, #gamesGo').count() == 0 and 'Por entregar' not in page.inner_text('#app'), page.inner_text('#app'))
+    check('打開行事曆：看得到月曆', page.locator('.cal-grid').count() == 1)
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+
+    # 後台畫面截圖（手機、電腦）
+    for name, vp in (('m', {'width': 390, 'height': 800}), ('d', {'width': 1280, 'height': 900})):
+        ctx, page, errs = new_page(browser, base_state(snapshot, teacher))
+        page.set_viewport_size(vp)
+        page.add_init_script("window.__fb.autoLogin = 'teacher@example.com'; try{ localStorage.setItem('dc.adminTab', 'stu'); }catch(e){}")
+        page.goto(base + 'admin.html'); page.wait_for_timeout(600)
+        page.locator('.card[data-gid]').screenshot(path='/tmp/shot_admin_%s.png' % name)
+        tab(page, 'set'); page.locator('[data-gset]').screenshot(path='/tmp/shot_set_%s.png' % name)
+        if name == 'm':
+            tab(page, 'stu'); over = page.evaluate("(() => { const w = document.querySelector('.wrap'); return w.scrollWidth - w.clientWidth; })()")
+            check('後台手機版沒有橫向捲動', over <= 0, over)
+        ctx.close()
+
+
 srv, base = serve()
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     student_tests(browser, base)
     admin_tests(browser, base)
+    group_tests(browser, base)
     preview_tests(browser, base)
     hw_admin_tests(browser, base)
     hw_student_tests(browser, base)

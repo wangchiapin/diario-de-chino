@@ -248,6 +248,7 @@ button.link{background:none;border:0;color:var(--accent);font:inherit;font-size:
 <script src="portal-board.js"></script>
 <script src="portal-survey.js"></script>
 <script src="portal-pinyin.js"></script>
+<script src="portal-group.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -307,6 +308,11 @@ let zhsPick = (() => { try{ if(/[?&]preview=/.test(location.search)) return null
   const old = LS.get('dc.lang'); if(old === 'tc' || old === 'sc'){ LS.set('dc.zh', old); return old; }
   return null; })();
 let rosterData = null;
+let groupsCfg = null;            // 老師的群組設定（config/groups）；群組成員靠它決定哪些功能要顯示
+const gid = () => String((studentDoc && studentDoc.group) || '');
+const feat = k => grpOn(groupsCfg, gid(), k);   // 沒有群組（一對一學生）一律 true
+const learnTabsOn = () => ['log', 'review', 'ability', 'files'].filter(k => feat(k === 'log' || k === 'files' ? 'log' : 'learn'));
+const boardTabsOn = () => ['board', 'wall', 'dm'].filter(k => feat(k));
 function zhs(){ return zhsPick || (rosterData && (rosterData.script === 'tc' || rosterData.script === 'sc') ? rosterData.script : 'sc'); }
 let tid = null;                  // 老師的 uid，從老師給的連結（?t=）取得，之後記在這台裝置
 let studentId = null, studentDoc = null, docLoaded = false, docError = null;
@@ -597,6 +603,7 @@ function renderHome(root){
     grid += `<button class="day ${c.inMonth ? '' : 'out'} ${st} ${c.date === todayLocal ? 'today' : ''} ${c.date === selDay ? 'sel' : ''}" data-d="${c.date}"><span>${+c.date.slice(8)}</span>${ptDayMark(c.date)}</button>`;
   });
   const dayList = groups[selDay] || [];
+  const les = feat('lessons');
   const detail = dayList.length
     ? dayList.map(v => `<div class="lesson ${pcStatus(v, now) === 'off' ? 'off' : ''}">${timesHtml(v, tz)}</div>`).join('')
     : `<div class="muted">${esc(T('noClassDay'))}</div>`;
@@ -607,17 +614,17 @@ function renderHome(root){
   const srcLabel = tzSource() === 'teacher' ? T('tzTeacher') : tzSource() === 'device' ? T('tzDevice') : '';
 
   root.innerHTML = `<div class="home">
-    <div class="card hello"><div class="muted hi">${esc(T('hello', { name: studentDoc.name || '' }))}</div>${ptHelloDeco(lang)}<label class="tzbox muted" title="${esc(srcLabel)}">${esc(T('timezone'))}<select id="tzSel2">${opts}</select></label></div>
+    <div class="card hello"><div class="muted hi">${esc(T('hello', { name: studentDoc.name || '' }))}</div>${ptHelloDeco(lang)}${les ? `<label class="tzbox muted" title="${esc(srcLabel)}">${esc(T('timezone'))}<select id="tzSel2">${opts}</select></label>` : ''}</div>
     <div class="colA">
-    <div class="it" style="order:1"><div class="card"><h2>${esc(T('nextClass'))}</h2>${nextHtml}</div></div>
-    <div class="it" style="order:5">${stats}${stats2}</div>
+    ${les ? `<div class="it" style="order:1"><div class="card"><h2>${esc(T('nextClass'))}</h2>${nextHtml}</div></div>
+    <div class="it" style="order:5">${stats}${stats2}</div>` : ''}
     </div>
     <div class="colB">
-    <div class="it" style="order:4">${learnCardHtml(HOME_DOTS)}</div>
-    <div class="it" style="order:2">${hwCardHtml()}${svCardHtml()}</div>
-    <div class="it" style="order:3">${boardCardHtml(HOME_DOTS)}${gameCardHtml()}</div>
+    <div class="it" style="order:4">${learnTabsOn().length ? learnCardHtml(HOME_DOTS) : ''}</div>
+    <div class="it" style="order:2">${feat('hw') ? hwCardHtml() : ''}${feat('sv') ? svCardHtml() : ''}</div>
+    <div class="it" style="order:3">${boardTabsOn().length ? boardCardHtml(HOME_DOTS) : ''}${feat('game') ? gameCardHtml() : ''}</div>
     </div>
-    <div class="colC">
+    ${les ? `<div class="colC">
     <div class="it" style="order:6"><div class="card">
       <h2 class="calh">${esc(T('calendar'))}</h2>
       <div class="cal-head"><button id="calPrev" aria-label="prev">‹</button><b>${esc(monthTitle)}</b><button id="calNext" aria-label="next">›</button></div>
@@ -630,15 +637,15 @@ function renderHome(root){
       <select id="tzSel">${opts}</select>
       <div class="muted" style="margin-top:6px">${esc(srcLabel)}</div>
     </div></div>
-    </div>
+    </div>` : ''}
     </div>
     ${logoutBlock()}`;
-  $('foot').textContent = studentDoc.updatedAt ? T('updated', { t: fmtMs(studentDoc.updatedAt) }) : '';
+  $('foot').textContent = les && studentDoc.updatedAt ? T('updated', { t: fmtMs(studentDoc.updatedAt) }) : '';
 
   root.querySelectorAll('.day').forEach(b => b.onclick = () => { selDay = b.dataset.d; calMonth = { y: +selDay.slice(0, 4), m: +selDay.slice(5, 7) }; render(); });
-  $('calPrev').onclick = () => { calMonth = calMonth.m === 1 ? { y: calMonth.y - 1, m: 12 } : { y: calMonth.y, m: calMonth.m - 1 }; render(); };
-  $('calNext').onclick = () => { calMonth = calMonth.m === 12 ? { y: calMonth.y + 1, m: 1 } : { y: calMonth.y, m: calMonth.m + 1 }; render(); };
-  ['tzSel', 'tzSel2'].forEach(id => $(id).onchange = e => { tzSetting = e.target.value; if(!PREVIEW) LS.set('dc.tz.' + tid, tzSetting); selDay = null; render(); });
+  if(les) $('calPrev').onclick = () => { calMonth = calMonth.m === 1 ? { y: calMonth.y - 1, m: 12 } : { y: calMonth.y, m: calMonth.m - 1 }; render(); };
+  if(les) $('calNext').onclick = () => { calMonth = calMonth.m === 12 ? { y: calMonth.y + 1, m: 1 } : { y: calMonth.y, m: calMonth.m + 1 }; render(); };
+  if(les) ['tzSel', 'tzSel2'].forEach(id => $(id).onchange = e => { tzSetting = e.target.value; if(!PREVIEW) LS.set('dc.tz.' + tid, tzSetting); selDay = null; render(); });
   bindLogout(); bindHwCard(root); bindSvCard(root); bindLearnCard(root); nudMaybeStart();
 }
 
@@ -689,7 +696,7 @@ function learnCardHtml(dots){
   const d = dots && (dots.log || dots.review || dots.ability || dots.files);
   return `<div class="card"><div class="row"><h2 style="margin:0">${esc(LT('learn'))}${dotHtml(d)}</h2><button class="btn" id="learnGo">${esc(LT('learnBtn'))}</button></div></div>`;
 }
-function bindLearnCard(root){ bindBoardCard(root); const b = root.querySelector('#learnGo'); if(b) b.onclick = () => { learnOpen = true; learnTab = 'log'; revShown = false; revIdx = 0; revRound = null; revSeed = Date.now() % 100000; revSub = 'cards'; loadMaterials(); loadLearnData(); render(); toTop(); }; }
+function bindLearnCard(root){ bindBoardCard(root); const b = root.querySelector('#learnGo'); if(b) b.onclick = () => { learnOpen = true; learnTab = learnTabsOn()[0] || 'log'; revShown = false; revIdx = 0; revRound = null; revSeed = Date.now() % 100000; revSub = 'cards'; loadMaterials(); loadLearnData(); render(); toTop(); }; }
 /* 單字量對照：TOCFL／HSK／CEFR 三組進度條（參考用）。對照表很大，第一次打開「能力」才讀 */
 let levelsTried = false, gmapManual = {};
 /* 能力分級測驗：用 placement.js（和獨立網頁同一支）；結果可以「傳給老師」變成一則私訊 */
@@ -756,9 +763,12 @@ function gramHtml(tot){
 }
 function renderLearn(root){
   if(placeOpen) return renderPlacement(root);
+  const tabs = learnTabsOn();
+  if(!tabs.length){ learnOpen = false; return renderHome(root); }
+  if(tabs.indexOf(learnTab) < 0) learnTab = tabs[0];
   const dots = dotsNow(); markNew(learnTab); dots[learnTab] = false;
   const tot = learnTotalsPy(hwDocs, listDoc);
-  const tabs = ['log', 'review', 'ability', 'files'], names = { log: 'tLog', review: 'tReview', ability: 'tAbility', files: 'tFiles' };
+  const names = { log: 'tLog', review: 'tReview', ability: 'tAbility', files: 'tFiles' };
   let body = '';
   if(learnTab === 'log'){
     const groups = learnLogGroups(studentDoc.log), n = groups.reduce((a, g) => a + g.rows.length, 0);
@@ -792,7 +802,7 @@ function renderLearn(root){
     }
   }else if(learnTab === 'ability'){
     const ab = learnAbility(hwDocs), types = Object.keys(ab.byType);
-    body = `<div class="abwrap"><div class="lgrid"><div><b>${ab.graded}</b><span>${esc(LT('abHw'))}</span></div><div><b>${tot.words.length + ((listDoc && listDoc.start && +listDoc.start.words) || 0)}</b><span>${esc(LT('abWords'))}</span></div><div><b>${tot.points.length}</b><span>${esc(LT('abPoints'))}</span></div><div><b>${studentDoc.taught || 0}</b><span>${esc(LT('abClasses'))}</span></div></div>`;
+    body = `<div class="abwrap"><div class="lgrid"><div><b>${ab.graded}</b><span>${esc(LT('abHw'))}</span></div><div><b>${tot.words.length + ((listDoc && listDoc.start && +listDoc.start.words) || 0)}</b><span>${esc(LT('abWords'))}</span></div><div><b>${tot.points.length}</b><span>${esc(LT('abPoints'))}</span></div>${feat('lessons') ? `<div><b>${studentDoc.taught || 0}</b><span>${esc(LT('abClasses'))}</span></div>` : ''}</div>`;
     placeLoad();
     body += `<div class="card abtest"><div><h2>${esc(LT('abTestH'))}</h2><div class="muted">${esc(LT('abTestD'))}</div></div><button class="btn" id="plGo">${esc(LT('abTestGo'))}</button></div>`;
     body += placeHistHtml();
@@ -851,7 +861,9 @@ function allSigs(){
 function dotsNow(){
   const r = newDots(newSeen(), allSigs());
   if(Object.keys(r.seed).length && !PREVIEW) LS.set(newKey(), JSON.stringify(Object.assign(newSeen(), r.seed)));
-  return r.dot;
+  const dot = r.dot, tabsOn = learnTabsOn().concat(boardTabsOn());
+  Object.keys(dot).forEach(k => { if(tabsOn.indexOf(k) < 0) dot[k] = false; });
+  return dot;
 }
 function markNew(k){
   if(PREVIEW) return;
@@ -869,7 +881,7 @@ function startBoard(sid){
   const col = c => collection(db, 'portal', tid, c);
   const sub = (key, q, set) => unsubBoard.push(onSnapshot(q, snap => { set(snap.docs.map(d => Object.assign({ id: d.id }, d.data()))); bOk[key] = true; renderSoft(); }, e => { console.error(e); bOk[key] = false; }));
   sub('board', query(col('board'), orderBy('ts', 'desc'), limit(30)), a => { boardPosts = a; });
-  sub('wall', query(col('wall'), orderBy('ts', 'desc'), limit(50)), a => { wallPosts = a; });
+  if(feat('wall') && !(rosterData && rosterData.group && !grpOn(groupsCfg, rosterData.group, 'wall'))) sub('wall', query(col('wall'), orderBy('ts', 'desc'), limit(50)), a => { wallPosts = a; });
   sub('dm', query(col('dm'), where('sid', '==', sid)), a => { dmMsgs = a; });
 }
 function stopBoard(){ unsubBoard.forEach(u => u()); unsubBoard = []; boardPosts = []; wallPosts = []; dmMsgs = []; bOk = { board: false, wall: false, dm: false }; boardOpen = false; clearTimeout(boardTimer); }
@@ -892,10 +904,13 @@ function gameCardHtml(){
   const g = GAMES_T[lang] || GAMES_T.es;
   return `<div class="card"><div class="row"><h2 style="margin:0">${esc(g[0])}</h2><a class="btn" id="gamesGo" href="${GAMES_URL}" target="_blank" rel="noopener" style="text-decoration:none">${esc(g[1])}</a></div></div>`;
 }
-function bindBoardCard(root){ const b = root.querySelector('#boardGo'); if(b) b.onclick = () => { boardOpen = true; boardTab = 'board'; boardMsg = ''; render(); toTop(); }; }
+function bindBoardCard(root){ const b = root.querySelector('#boardGo'); if(b) b.onclick = () => { boardOpen = true; boardTab = boardTabsOn()[0] || 'board'; boardMsg = ''; render(); toTop(); }; }
 function renderBoard(root){
+  const on_ = boardTabsOn();
+  if(!on_.length){ boardOpen = false; return renderHome(root); }
+  if(on_.indexOf(boardTab) < 0) boardTab = on_[0];
   const dots = dotsNow(); markNew(boardTab); dots[boardTab] = false;
-  const tabs = [['board', 'tBoard'], ['wall', 'tWall'], ['dm', 'tDm']];
+  const tabs = [['board', 'tBoard'], ['wall', 'tWall'], ['dm', 'tDm']].filter(x => on_.indexOf(x[0]) > -1);
   let body = '';
   const compose = (id, ph, val) => PREVIEW ? `<div class="card center muted">${esc(T('hwPreviewRO'))}</div>` : `<div class="card compose"><textarea id="${id}" maxlength="${BOARD_MAX}" placeholder="${esc(ph)}">${esc(val)}</textarea><div class="row" style="margin-top:8px"><button class="btn" id="${id}Send" ${boardBusy ? 'disabled' : ''}>${esc(boardBusy ? BT('sending') : BT('send'))}</button><span class="muted small" style="color:#c0392b">${esc(boardMsg)}</span></div></div>`;
   if(boardTab === 'board'){
@@ -943,7 +958,7 @@ async function sendBoard(kind){
 }
 
 let rosterReady = false, nudCfg = null, nudCfgTried = false, nudEntered = false, nudTimer = null, nudBox = null;
-const nudOn = () => !!(studentDoc && !studentDoc.archived && !(rosterData && rosterData.nudge && rosterData.nudge.on === false));
+const nudOn = () => !!(studentDoc && !studentDoc.archived && feat('nud') && !(rosterData && rosterData.nudge && rosterData.nudge.on === false));
 const nudSeen = () => { try{ return JSON.parse(LS.get('dc.seen.' + studentId) || '{}') || {}; }catch(e){ return {}; } };
 const nudMarkSeen = id => { if(PREVIEW) return; const s = nudSeen(); s[id] = 1; LS.set('dc.seen.' + studentId, JSON.stringify(s)); };
 async function nudLoadCfg(){
@@ -963,8 +978,8 @@ function nudShow(item){
 }
 function nudReminderCtx(){
   const tz = effectiveTz(), now = Date.now(), todayLocal = pcLocalParts(now, tz).date;
-  const nx = pcNextLesson(studentDoc.lessons || [], tz, now);
-  return { lang, hwDocs, seenGraded: nudSeen(), pay: studentDoc.pay || '', remaining: studentDoc.remaining, now,
+  const nx = feat('lessons') ? pcNextLesson(studentDoc.lessons || [], tz, now) : null;
+  return { lang, hwDocs: feat('hw') ? hwDocs : {}, seenGraded: nudSeen(), pay: feat('lessons') ? studentDoc.pay || '' : '', remaining: studentDoc.remaining, now,
     payOn: !(rosterData && rosterData.nudge && rosterData.nudge.pay === false),
     next: nx ? { dd: pcDaysBetween(todayLocal, nx.localDate), localStart: nx.localStart } : null };
 }
@@ -1405,6 +1420,9 @@ async function themeLoad(){
   try{ const s = await getDoc(doc(db, 'portal', tid, 'config', 'theme')); ptSetCfg(s.exists() ? s.data() : null); }catch(e){ ptSetCfg(null); }
   if(rosterReady && studentDoc) render();
 }
+async function groupsLoad(){
+  try{ const s = await getDoc(doc(db, 'portal', tid, 'config', 'groups')); groupsCfg = s.exists() ? s.data() : null; }catch(e){ groupsCfg = null; }
+}
 async function startRoster(){
   const user = auth.currentUser;
   if(!user || !tid || !user.emailVerified){ render(); return; }
@@ -1415,6 +1433,7 @@ async function startRoster(){
     if(snap.empty){ rosterState = 'none'; render(); return; }
     studentId = snap.docs[0].id; rosterData = snap.docs[0].data() || {}; rosterReady = true;
     if(syncLangZh()) paintLang();
+    await groupsLoad();
     rosterState = 'ok';
     themeLoad();
     tzSetting = LS.get('dc.tz.' + tid) || null;
@@ -1430,9 +1449,10 @@ async function startRoster(){
   }
 }
 
-function startPreview(user){
+async function startPreview(user){
   tid = user.uid; studentId = PREVIEW; docError = null; docLoaded = false; tzSetting = null;
   themeLoad();
+  await groupsLoad();
   startHw(PREVIEW); startSv(PREVIEW); startBoard(PREVIEW);
   getDoc(doc(db, 'portal', tid, 'roster', PREVIEW)).then(s => { rosterData = s.exists() ? s.data() : null; }).catch(() => { rosterData = null; }).then(() => { rosterReady = true; if(syncLangZh()) paintLang(); render(); });
   unsubDoc = onSnapshot(doc(db, 'portal', tid, 'students', PREVIEW),
@@ -1446,7 +1466,7 @@ onAuthStateChanged(auth, user => {
   if(unsubDoc){ unsubDoc(); unsubDoc = null; }
   ptSetCfg(null);
   stopHw(); stopSv(); stopBoard(); learnDataDone = false; nudStop(); reqTried = false; reqOk = false; learnOpen = false; placeOpen = false; placeHist = null; matDoc = null; matLoaded = false; matTried = false; listDoc = null; cloudMarks = null; learnDataTried = false;
-  studentDoc = null; docLoaded = false; studentId = null; rosterState = 'loading'; busyErr = busyMsg = '';
+  studentDoc = null; docLoaded = false; studentId = null; groupsCfg = null; rosterState = 'loading'; busyErr = busyMsg = '';
   if(PREVIEW){ if(user) startPreview(user); else render(); return; }
   if(TRYHW){ if(user) startTry(user); else render(); return; }
   if(user && user.emailVerified) startRoster(); else render();

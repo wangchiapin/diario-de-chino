@@ -14,6 +14,7 @@ vm.runInContext(fs.readFileSync(path.join(root, 'portal-hw.js'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'portal-nudge.js'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'portal-learn.js'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'portal-board.js'), 'utf8'), ctx);
+vm.runInContext(fs.readFileSync(path.join(root, 'portal-group.js'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'portal-survey.js'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'portal-pinyin.js'), 'utf8') + ';this.symToZhuyin = symToZhuyin;', ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'portal-theme.js'), 'utf8'), ctx);
@@ -1017,6 +1018,22 @@ test('節慶範圍重疊：只允許（萬聖節/亡靈節、中秋/教師節、
 });
 test('每個節慶都有頁尾小場景、問候卡裝飾、日曆記號、動態效果種類', () => {
   vm.runInContext("PT_FEST.forEach(function(f){ var a = PT_ASSETS[f.id]; if (!a.foot() || !a.hello(['a','b']) || !a.mark() || !a.side().a || (a.fx !== 'snow' && a.fx !== 'bats' && a.fx !== 'petals' && a.fx !== 'lanterns')) throw new Error(f.id + ' 缺裝飾'); })", ctx);
+});
+
+console.log('\n學生群組');
+test('沒有群組（一對一學生）：每個功能都開', () => {
+  C('GRP_FEATURES').forEach(f => assert.strictEqual(C('grpOn')(null, '', f[0]), true));
+});
+test('群組讀不到設定時照預設：行事曆、上課紀錄、留言板關；作業、私訊、問卷開', () => {
+  const on = k => C('grpOn')(null, 'g_x', k);
+  assert.deepStrictEqual(['lessons', 'log', 'wall'].map(on), [false, false, false]);
+  assert.deepStrictEqual(['hw', 'dm', 'sv'].map(on), [true, true, true]);
+});
+test('老師改過的開關優先', () => {
+  const cfg = { list: { g1: { name: 'A', on: { wall: true, hw: false } } } };
+  assert.strictEqual(C('grpOn')(cfg, 'g1', 'wall'), true);
+  assert.strictEqual(C('grpOn')(cfg, 'g1', 'hw'), false);
+  assert.strictEqual(C('grpOn')(cfg, 'g1', 'dm'), true);
 });
 
 console.log('\n' + (failed ? '有 ' + failed + ' 項沒通過（通過 ' + passed + ' 項）' : '全部通過（' + passed + ' 項）') + '\n');

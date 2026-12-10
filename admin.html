@@ -169,6 +169,7 @@ td.em{min-width:260px}
 <script src="portal-pinyin.js"></script>
 <script src="portal-board.js"></script>
 <script src="portal-survey.js"></script>
+<script src="portal-group.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -207,6 +208,7 @@ let assignOpen = null, assignSel = {}, hwNote = {}, adminDraft = { code: '', lab
 const poolCache = {};
 let gradeOpen = null, gdraft = null, gmsg = null;   // 批改中：{sid,wid}、批改草稿
 let rowMsg = {};          // 學生代號 → {text, ok}
+let groupsCfg = null, groupsLoaded = false, grpDraft = { name: '', add: {}, rename: {} }, grpMsg = {}, grpBusy = false, memAgain = false;   // 群組（config/groups）
 let drafts = {};          // 學生代號 → 還沒儲存的電子郵件
 let authReady = false, loginErr = '';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -285,7 +287,7 @@ async function confirmReq(k, sid){
   const dup = Object.keys(roster).find(x => x !== sid && roster[x].email === email);
   if(dup){ reqMsg[k] = { text: `這個電子郵件已經給了 ${students[dup] ? students[dup].name : '另一位學生'}`, ok: false }; return render(); }
   try{
-    const data = Object.assign({}, roster[sid] || {}, { email, name: students[sid] ? students[sid].name : '', updatedAt: Date.now() });
+    const data = Object.assign({}, roster[sid] || {}, { email, name: students[sid] ? students[sid].name : '', updatedAt: Date.now() }, students[sid] && students[sid].group ? { group: students[sid].group } : {});
     await setDoc(doc(db, 'portal', uid, 'roster', sid), data); roster[sid] = data;
     await deleteDoc(doc(db, 'portal', uid, 'requests', k)); delete reqs[k]; delete reqSel[k]; delete reqMsg[k];
     rowMsg[sid] = { text: '✓ 已確認，學生可以登入了', ok: true };
@@ -294,6 +296,152 @@ async function confirmReq(k, sid){
     reqMsg[k] = { text: err && err.code === 'permission-denied' ? '沒有權限：Firestore 規則還沒加 requests 那段' : '失敗，請再試一次', ok: false };
   }
   render();
+}
+
+/* ───────── 群組（例如中文健身房）：成員直接在這裡建立，不經過日誌 ───────── */
+const gidOf = sid => (students[sid] && students[sid].group) || '';
+/* 勾選清單分區：一對一學生一區、每個群組一區（群組被刪掉的成員併到一對一那區，才不會消失） */
+function pickSections(active){
+  const gs = grpList(groupsCfg), known = {}; gs.forEach(g => known[g.id] = 1);
+  const out = [{ id: '', name: '一對一學生', sids: active.filter(sid => !known[gidOf(sid)]) }];
+  gs.forEach(g => out.push({ id: g.id, name: g.name, sids: active.filter(sid => gidOf(sid) === g.id) }));
+  return out.filter(x => x.sids.length);
+}
+function picksHtml(active, label){
+  const secs = pickSections(active), many = secs.length > 1 || (secs[0] && secs[0].id);
+  return secs.map(x => `${many ? `<div class="row small" style="margin-top:8px"><b>${esc(x.name)}</b><button class="tiny quiet" data-a="all" data-g2="${esc(x.id)}">全選這一區</button></div>` : ''}<div class="picks" style="margin-top:${many ? 2 : 8}px">${x.sids.map(label).join('')}</div>`).join('');
+}
+const hasSections = active => { const s = pickSections(active); return s.length > 1 || !!(s[0] && s[0].id); };
+const secSids = (active, gid) => { const x = pickSections(active).find(y => y.id === gid); return x ? x.sids : []; };
+
+function grpMemberRows(sids){
+  return sids.map(id => {
+    const s = students[id], r = roster[id], m = rowMsg[id];
+    return `<tr data-id="${esc(id)}">
+      <td><b>${esc(s.name)}</b></td>
+      <td>${r ? `<select class="zhSel" title="學生頁一打開時的中文字"><option value="sc"${r.script !== 'tc' ? ' selected' : ''}>簡體</option><option value="tc"${r.script === 'tc' ? ' selected' : ''}>繁體</option></select>` : '<span class="muted small">—</span>'}</td>
+      <td class="em"><input type="email" class="emIn" value="${esc(drafts[id] != null ? drafts[id] : (r ? r.email : ''))}" placeholder="student@example.com" autocapitalize="off"></td>
+      <td><button class="save">儲存</button> <a class="pv" href="index.html?preview=${encodeURIComponent(id)}" target="_blank" rel="noopener">預覽</a> <button class="tiny quiet mDel">刪除</button><div class="small ${m && !m.ok ? 'err' : 'ok'}">${esc(m ? m.text : (r ? '已設定' : ''))}</div></td></tr>`;
+  }).join('');
+}
+function grpHtml(active){
+  const gs = grpList(groupsCfg);
+  const msg = k => `<span class="small ${grpMsg[k] && !grpMsg[k].ok ? 'err' : 'ok'}">${esc(grpMsg[k] ? grpMsg[k].text : '')}</span>`;
+  let h = `<div class="card"><h2>群組</h2>
+    ${helpBox('grp', '群組成員直接在這裡建立，不用經過華語教學日誌，所以不會算進收入和在學人數。成員用上面的「學生網址」註冊（要用你填的那個電子郵件）。每個群組能用哪些功能，到「設定」分頁開關。')}
+    <div class="row"><input id="grpName" placeholder="新群組名稱（例如：中文健身房）" value="${esc(grpDraft.name)}" maxlength="40" style="flex:1;min-width:180px"><button id="grpAdd">建立群組</button></div>${msg('')}</div>`;
+  gs.forEach(g => {
+    const sids = active.filter(sid => gidOf(sid) === g.id), a = grpDraft.add[g.id] || {};
+    h += `<div class="card" data-gid="${esc(g.id)}"><div class="row"><h2 style="margin:0">${esc(g.name)}（${sids.length} 人）</h2><button class="tiny quiet gRen">改名</button>${sids.length ? '' : '<button class="tiny quiet gDel">刪除群組</button>'}</div>
+      ${grpDraft.rename[g.id] != null ? `<div class="row" style="margin-top:8px"><input class="gNew" value="${esc(grpDraft.rename[g.id])}" maxlength="40" style="flex:1"><button class="tiny gRenOk">存名稱</button><button class="tiny quiet gRenNo">取消</button></div>` : ''}
+      <div class="row" style="margin-top:8px"><input class="mName" placeholder="姓名" value="${esc(a.name || '')}" maxlength="60" style="flex:1;min-width:120px"><input type="email" class="mEmail" placeholder="電子郵件（可以之後再填）" value="${esc(a.email || '')}" autocapitalize="off" style="flex:1.4;min-width:180px"><button class="mAdd">新增成員</button></div>${msg(g.id)}
+      ${sids.length ? `<table style="margin-top:6px"><thead><tr><th>姓名</th><th>中文字</th><th>登入用電子郵件</th><th></th></tr></thead><tbody>${grpMemberRows(sids)}</tbody></table>` : ''}</div>`;
+  });
+  return h;
+}
+const grpErr = err => err && err.code === 'permission-denied' ? '沒有權限：Firestore 規則還沒加' : '失敗，請再試一次';
+async function grpSaveList(list){
+  const data = { v: 1, list, updatedAt: Date.now() };
+  await setDoc(doc(db, 'portal', uid, 'config', 'groups'), data);
+  groupsCfg = data;
+}
+async function grpCreate(){
+  const name = grpDraft.name.trim();
+  if(!name){ grpMsg[''] = { text: '請先寫群組名稱', ok: false }; return render(); }
+  if(grpList(groupsCfg).some(g => g.name === name)){ grpMsg[''] = { text: '已經有同名的群組', ok: false }; return render(); }
+  try{
+    const list = Object.assign({}, groupsCfg && groupsCfg.list);
+    list[grpNewId('g_')] = { name, on: grpDefaults(), createdAt: Date.now() };
+    await grpSaveList(list); grpDraft.name = ''; grpMsg[''] = { text: '✓ 已建立', ok: true };
+  }catch(err){ console.error(err); grpMsg[''] = { text: grpErr(err), ok: false }; }
+  render();
+}
+async function grpAddMember(gid){
+  if(grpBusy) return;
+  const a = grpDraft.add[gid] || {}, name = String(a.name || '').trim(), email = String(a.email || '').trim().toLowerCase();
+  const fail = text => { grpMsg[gid] = { text, ok: false }; render(); };
+  if(!name) return fail('請先寫姓名');
+  if(email && !EMAIL_RE.test(email)) return fail('電子郵件格式不正確');
+  const dup = email && Object.keys(roster).find(k => roster[k].email === email);
+  if(dup) return fail(`這個電子郵件已經給了 ${students[dup] ? students[dup].name : '另一位學生'}`);
+  grpBusy = true;
+  const sid = grpNewId(GRP_SID_PREFIX), now = Date.now();
+  try{
+    await setDoc(doc(db, 'portal', uid, 'students', sid), { v: 1, group: gid, name, archived: false, pay: '', remaining: null, taught: 0, since: '', tz: '', lessons: [], log: [], next: null, updatedAt: now });
+    if(email){ const r = { email, name, group: gid, updatedAt: now }; await setDoc(doc(db, 'portal', uid, 'roster', sid), r); roster[sid] = r; }
+    delete grpDraft.add[gid]; grpMsg[gid] = { text: `✓ 已新增 ${name}`, ok: true };
+  }catch(err){ console.error(err); grpMsg[gid] = { text: grpErr(err), ok: false }; }
+  grpBusy = false; render();
+}
+/* 刪除成員：他的作業、作答、問卷、單字清單、私訊一起刪。只用在群組成員（日誌的學生要在日誌裡處理） */
+async function grpDelMember(sid){
+  const s = students[sid]; if(!s || !s.group || sid.indexOf(GRP_SID_PREFIX) !== 0) return;
+  if(!confirm(`刪除「${s.name}」？他的作業、作答、批改、問卷和私訊會一起刪掉，無法復原。`)) return;
+  try{
+    const hwIds = Object.keys(hw[sid] || {}), svIds = Object.keys(sv[sid] || {});
+    for(const wid of hwIds){ await deleteDoc(doc(db, 'portal', uid, 'students', sid, 'hwFiles', wid)); await deleteDoc(doc(db, 'portal', uid, 'students', sid, 'hw', wid)); }
+    for(const rid of svIds) await deleteDoc(doc(db, 'portal', uid, 'students', sid, 'sv', rid));
+    for(const m of bbDm.filter(x => x.sid === sid)) await deleteDoc(doc(db, 'portal', uid, 'dm', m.id));
+    for(const c of ['lists', 'marks', 'notes', 'roster']) await deleteDoc(doc(db, 'portal', uid, c, sid));
+    delete roster[sid]; delete drafts[sid]; delete rowMsg[sid];
+    const gid = s.group;
+    await deleteDoc(doc(db, 'portal', uid, 'students', sid));
+    grpMsg[gid] = { text: '✓ 已刪除', ok: true };
+  }catch(err){ console.error(err); rowMsg[sid] = { text: grpErr(err), ok: false }; }
+  render();
+}
+function bindGrp(root){
+  const name = root.querySelector('#grpName');
+  if(name){ name.oninput = () => { grpDraft.name = name.value; }; root.querySelector('#grpAdd').onclick = grpCreate; }
+  root.querySelectorAll('.card[data-gid]').forEach(el => {
+    const gid = el.dataset.gid, g = grpList(groupsCfg).find(x => x.id === gid);
+    const draft = () => grpDraft.add[gid] || (grpDraft.add[gid] = {});
+    el.querySelector('.mName').oninput = e => { draft().name = e.target.value; };
+    el.querySelector('.mEmail').oninput = e => { draft().email = e.target.value; };
+    el.querySelector('.mAdd').onclick = () => grpAddMember(gid);
+    el.querySelector('.gRen').onclick = () => { grpDraft.rename[gid] = g.name; render(); };
+    const del = el.querySelector('.gDel');
+    if(del) del.onclick = async () => {
+      if(!confirm(`刪除群組「${g.name}」？`)) return;
+      try{ const list = Object.assign({}, groupsCfg.list); delete list[gid]; await grpSaveList(list); }
+      catch(err){ console.error(err); grpMsg[gid] = { text: grpErr(err), ok: false }; }
+      render();
+    };
+    const nw = el.querySelector('.gNew');
+    if(nw){
+      nw.oninput = () => { grpDraft.rename[gid] = nw.value; };
+      el.querySelector('.gRenNo').onclick = () => { delete grpDraft.rename[gid]; render(); };
+      el.querySelector('.gRenOk').onclick = async () => {
+        const v = nw.value.trim(); if(!v) return;
+        try{ const list = Object.assign({}, groupsCfg.list); list[gid] = Object.assign({}, list[gid], { name: v }); await grpSaveList(list); delete grpDraft.rename[gid]; }
+        catch(err){ console.error(err); grpMsg[gid] = { text: grpErr(err), ok: false }; }
+        render();
+      };
+    }
+    el.querySelectorAll('.mDel').forEach(b => b.onclick = () => grpDelMember(b.closest('tr').dataset.id));
+  });
+}
+/* 「設定」分頁：每個群組的功能開關，勾一下就存 */
+function grpSetHtml(){
+  const gs = grpList(groupsCfg);
+  return `<div class="card"><h2>群組功能開關</h2>${gs.length ? '' : '<div class="muted small">還沒有群組。到「學生」分頁建立。</div>'}
+    ${gs.length ? helpBox('grps', '只影響群組成員，一對一學生全部功能都開。勾一下就會存，成員重新整理頁面就看得到。') : ''}
+    ${gs.map(g => `<div class="hwrow" data-gset="${esc(g.id)}"><b>${esc(g.name)}</b>${GRP_FEATURES.map(f => `<label class="small" style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" data-f="${f[0]}" ${g.on[f[0]] ? 'checked' : ''} style="width:auto">${esc(f[1])}</label>`).join('')}<div class="small ${grpMsg['set' + g.id] && !grpMsg['set' + g.id].ok ? 'err' : 'ok'}">${esc(grpMsg['set' + g.id] ? grpMsg['set' + g.id].text : '')}</div></div>`).join('')}
+  </div>`;
+}
+function bindGrpSet(root){
+  root.querySelectorAll('[data-gset]').forEach(el => {
+    const gid = el.dataset.gset;
+    el.querySelectorAll('input[data-f]').forEach(i => i.onchange = async () => {
+      try{
+        const list = Object.assign({}, groupsCfg.list), g = list[gid];
+        list[gid] = Object.assign({}, g, { on: Object.assign(grpDefaults(), g.on, { [i.dataset.f]: i.checked }) });
+        await grpSaveList(list); grpMsg['set' + gid] = { text: '✓ 已儲存', ok: true };
+        syncMembers();
+      }catch(err){ console.error(err); grpMsg['set' + gid] = { text: grpErr(err), ok: false }; }
+      render();
+    });
+  });
 }
 
 /* ───────── 彈跳視窗設定 ───────── */
@@ -400,11 +548,11 @@ function hwHtml(active){
     if(back && back.wid === wid) h += backPanelHtml(rows.find(x => x.sid === back.sid));
     if(assignOpen === wid){
       const sel = assignSel[wid] || {};
-      h += `<div class="picks" style="margin-top:8px">${active.map(sid => {
+      h += `${picksHtml(active, sid => {
         const done = (hw[sid] || {})[wid], noMail = !roster[sid];
         return `<label><input type="checkbox" data-sid="${esc(sid)}" ${done ? 'disabled' : ''} ${sel[sid] && !done ? 'checked' : ''}>${esc(students[sid].name)}${done ? '（已發過）' : ''}${noMail && !done ? '（還沒填電子郵件）' : ''}</label>`;
-      }).join('')}</div>
-      <div class="row" style="margin-top:6px"><button class="tiny quiet" data-a="all">全選</button><button class="tiny" data-a="send">發出</button><span class="small ${hwNote[wid] && !hwNote[wid].ok ? 'err' : 'ok'}">${esc(hwNote[wid] ? hwNote[wid].text : '')}</span></div>`;
+      })}
+      <div class="row" style="margin-top:6px">${hasSections(active) ? '' : '<button class="tiny quiet" data-a="all">全選</button>'}<button class="tiny" data-a="send">發出</button><span class="small ${hwNote[wid] && !hwNote[wid].ok ? 'err' : 'ok'}">${esc(hwNote[wid] ? hwNote[wid].text : '')}</span></div>`;
     }
     h += '</div>';
   });
@@ -780,21 +928,23 @@ const bbUnread = () => dmUnreadBySid(bbDm, dmSeen);
 function renderSoftA(){ const a = document.activeElement; if(a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT')) return; render(); }
 // 學生名單鏡像：members/{電子郵件} ＝ 對照表裡每位有信箱的學生（規則靠它判斷「是不是老師的學生」）。有差才寫。
 async function syncMembers(){
-  if(memSyncing || membersErr || !rosterLoaded || !studentsLoaded || !membersLoaded) return;
+  if(membersErr || !rosterLoaded || !studentsLoaded || !membersLoaded || !groupsLoaded) return;
+  if(memSyncing){ memAgain = true; return; }   // 同步中又有變動：做完再跑一次
   const want = {};
-  Object.keys(roster).forEach(sid => { const e = String(roster[sid].email || '').toLowerCase(); if(e && students[sid]) want[e] = { sid, name: String(students[sid].name || roster[sid].name || '') }; });
+  Object.keys(roster).forEach(sid => { const e = String(roster[sid].email || '').toLowerCase(); if(e && students[sid]) want[e] = Object.assign({ sid, name: String(students[sid].name || roster[sid].name || '') }, grpOn(groupsCfg, students[sid].group, 'wall') ? {} : { wall: false }); });
   const todo = [];
-  Object.keys(want).forEach(e => { const m = members[e]; if(!m || m.sid !== want[e].sid || m.name !== want[e].name) todo.push(['set', e, want[e]]); });
+  Object.keys(want).forEach(e => { const m = members[e]; if(!m || m.sid !== want[e].sid || m.name !== want[e].name || (m.wall === false) !== (want[e].wall === false)) todo.push(['set', e, want[e]]); });
   Object.keys(members).forEach(e => { if(!want[e]) todo.push(['del', e]); });
   if(!todo.length) return;
   memSyncing = true;
   try{
     for(const t of todo){
       const ref = doc(db, 'portal', uid, 'members', t[1]);
-      if(t[0] === 'set') await setDoc(ref, { sid: t[2].sid, name: t[2].name, updatedAt: Date.now() }); else await deleteDoc(ref);
+      if(t[0] === 'set') await setDoc(ref, Object.assign({}, t[2], { updatedAt: Date.now() })); else await deleteDoc(ref);
     }
   }catch(err){ console.error(err); membersErr = true; }
   memSyncing = false;
+  if(memAgain){ memAgain = false; syncMembers(); }
 }
 async function bbSave(fn, okText, sid){
   try{ await fn(); bbMsg = { text: okText || '✓ 完成', ok: true, sid }; }
@@ -924,7 +1074,7 @@ function bindHw(root, active){
       const a = b.dataset.a;
       if(a === 'try'){ window.open('index.html?try=' + encodeURIComponent(wid), '_blank', 'noopener'); return; }
       if(a === 'assign'){ assignOpen = assignOpen === wid ? null : wid; hwNote[wid] = null; return render(); }
-      if(a === 'all'){ assignSel[wid] = {}; active.forEach(sid => { if(!(hw[sid] || {})[wid]) assignSel[wid][sid] = true; }); return render(); }
+      if(a === 'all'){ const sel = assignSel[wid] || (assignSel[wid] = {}), g2 = b.dataset.g2; (g2 == null ? active : secSids(active, g2)).forEach(sid => { if(!(hw[sid] || {})[wid]) sel[sid] = true; }); return render(); }
       if(a === 'send') return sendAssign(wid);
       if(a === 'back'){ const sid = b.dataset.sid; back = back && back.wid === wid && back.sid === sid ? null : { wid, sid, ok: false, busy: false, err: '' }; delOpen = null; return render(); }
       if(a === 'backno'){ back = null; return render(); }
@@ -1513,8 +1663,8 @@ function svHtml(active){
     if(svPub && svPub.id === id){
       h += `<div style="margin-top:8px"><div class="row small"><span class="muted">中文</span><label><input type="radio" name="svzh" value="tc" ${svPub.zh === 'tc' ? 'checked' : ''}> 繁體</label><label><input type="radio" name="svzh" value="sc" ${svPub.zh === 'sc' ? 'checked' : ''}> 簡體</label>
         <span class="muted" style="margin-left:10px">外語</span><label><input type="radio" name="svfl" value="es" ${svPub.fl === 'es' ? 'checked' : ''}> Español</label><label><input type="radio" name="svfl" value="en" ${svPub.fl === 'en' ? 'checked' : ''}> English</label></div>
-        <div class="picks" style="margin-top:6px">${active.map(sid => `<label><input type="checkbox" data-sid="${esc(sid)}" ${svPub.sel[sid] ? 'checked' : ''}>${esc(students[sid].name)}${!roster[sid] ? '（還沒填電子郵件）' : ''}</label>`).join('')}</div>
-        <div class="row" style="margin-top:6px"><button class="tiny quiet" data-a="all">全選</button><button class="tiny" data-a="send">發給勾選的學生</button><span class="muted small">或</span><button class="tiny" data-a="pubLink">建立公開連結（給沒用日誌的學生）</button></div></div>`;
+        ${picksHtml(active, sid => `<label><input type="checkbox" data-sid="${esc(sid)}" ${svPub.sel[sid] ? 'checked' : ''}>${esc(students[sid].name)}${!roster[sid] ? '（還沒填電子郵件）' : ''}</label>`)}
+        <div class="row" style="margin-top:6px">${hasSections(active) ? '' : '<button class="tiny quiet" data-a="all">全選</button>'}<button class="tiny" data-a="send">發給勾選的學生</button><span class="muted small">或</span><button class="tiny" data-a="pubLink">建立公開連結（給沒用日誌的學生）</button></div></div>`;
     }
     h += '</div>';
   });
@@ -1543,7 +1693,7 @@ function bindSv(root, active){
       else if(a === 'copy') svCreate('copy', id);
       else if(a === 'del') svDelete(id);
       else if(a === 'pub'){ svPub = svPub && svPub.id === id ? null : { id, zh: 'tc', fl: 'es', sel: {} }; svMsg = null; render(); }
-      else if(a === 'all'){ active.forEach(sid => { svPub.sel[sid] = true; }); render(); }
+      else if(a === 'all'){ const g2 = b.dataset.g2; (g2 == null ? active : secSids(active, g2)).forEach(sid => { svPub.sel[sid] = true; }); render(); }
       else if(a === 'send') svSend();
       else if(a === 'pubLink') svPublish();
     });
@@ -1596,7 +1746,8 @@ function render(){
   const ids = Object.keys(students);
   const active = ids.filter(id => !students[id].archived).sort((a, b) => String(students[a].name).localeCompare(String(students[b].name), 'zh-Hant'));
   const archived = ids.filter(id => students[id].archived);
-  const missingTz = active.filter(id => !students[id].tz).length;
+  const solo = active.filter(id => !students[id].group);   // 一對一（日誌來的）；群組成員另外列在群組卡片
+  const missingTz = solo.filter(id => !students[id].tz).length;
 
   let html = `<div class="card c-half">
     <h2>學生網址</h2>
@@ -1611,13 +1762,13 @@ function render(){
     <div class="row" style="gap:8px"><input id="plLink" readonly value="${esc(placementUrl())}" style="flex:1"><button id="plCopy">複製連結</button></div>
     <div class="row" style="gap:8px;margin-top:6px"><input id="plLinkEn" readonly value="${esc(placementUrl() + '&lang=en')}" style="flex:1"><button id="plCopyEn">複製英文版連結</button></div></div>`;
 
-  if(!ids.length){
+  if(!ids.some(id => !students[id].group)){
     html += `<div class="card">還沒有學生資料。請先打開「華語教學日誌」，到 ⚙️ 設定 → 🎓 學生頁，按「立即更新學生頁」。</div>`;
   }else{
-    html += `<div class="card"><h2>對照表：學生 ↔ 電子郵件（${active.length} 位在學）</h2>
+    html += `<div class="card"><h2>對照表：學生 ↔ 電子郵件（${solo.length} 位在學）</h2>
       ${missingTz ? `<div class="muted small" style="margin-bottom:6px">有 ${missingTz} 位學生還沒設定所在地。</div>${helpBox('tz', '學生頁會先用他們裝置的時區；到日誌「課表及學生設定」選好所在地就會自動帶入。')}` : ''}
       <table><thead><tr><th>學生</th><th>付費</th><th>已上</th><th>上了多久</th><th>時區</th><th>日誌更新</th><th>中文字</th><th>登入用電子郵件</th><th></th></tr></thead><tbody>`;
-    active.forEach(id => {
+    solo.forEach(id => {
       const s = students[id], r = roster[id], m = rowMsg[id];
       html += `<tr data-id="${esc(id)}">
         <td><b>${esc(s.name)}</b></td><td${s.pay === 'package' && s.remaining < 0 ? ' class="err"' : ''}>${esc(payText(s))}</td><td>${s.taught || 0} 堂</td>
@@ -1630,6 +1781,7 @@ function render(){
     html += `</tbody></table></div>`;
     if(archived.length) html += `<div class="card"><details><summary class="muted">已停課的學生（${archived.length} 位）</summary><div class="small muted" style="margin-top:6px">${archived.map(id => esc(students[id].name)).join('、')}　（他們看不到任何資料）</div></details></div>`;
   }
+  html += grpHtml(active);
   const pend = active.reduce((n, sid) => n + Object.keys(hw[sid] || {}).filter(w => hw[sid][w].status === 'submitted').length, 0);
   const reqN = pendingReqs().length;
   const bbUnreadTotal = (() => { const u = bbUnread(); return Object.keys(u).reduce((n, k) => n + u[k], 0); })();
@@ -1637,14 +1789,14 @@ function render(){
   if(!TABS.some(t => t[0] === adminTab)) adminTab = 'stu';
   const pane = (k, h) => `<section class="tabp ${adminTab === k ? '' : 'hidden'}" data-p="${k}">${h}</section>`;
   root.innerHTML = `<nav class="tabbar" id="tabbar">${TABS.map(t => `<button class="${adminTab === t[0] ? 'on' : ''}" data-t="${t[0]}">${t[1]}${t[0] === 'pub' && bbUnreadTotal ? `<span class="bd">${bbUnreadTotal}</span>` : ''}${t[0] === 'hw' && pend ? `<span class="bd">${pend}</span>` : ''}${t[0] === 'stu' && reqN ? `<span class="bd">${reqN}</span>` : ''}</button>`).join('')}</nav>`
-    + pane('stu', reqHtml(active) + html) + pane('hw', hwHtml(active)) + pane('voc', vocHtml(active)) + pane('plc', plcHtml(active)) + pane('sv', svHtml(active)) + pane('pub', bbHtml(active)) + pane('nud', nudHtml(active)) + pane('set', themeHtml() + pubHtml());
+    + pane('stu', reqHtml(active) + html) + pane('hw', hwHtml(active)) + pane('voc', vocHtml(active)) + pane('plc', plcHtml(active)) + pane('sv', svHtml(active)) + pane('pub', bbHtml(active)) + pane('nud', nudHtml(active)) + pane('set', grpSetHtml() + themeHtml() + pubHtml());
   root.querySelectorAll('#tabbar button').forEach(b => b.onclick = () => {
     adminTab = b.dataset.t; try{ localStorage.setItem('dc.adminTab', adminTab); }catch(e){}
     root.querySelectorAll('#tabbar button').forEach(x => x.classList.toggle('on', x === b));
     root.querySelectorAll('.tabp').forEach(x => x.classList.toggle('hidden', x.dataset.p !== adminTab));
     toTop();
   });
-  bindHw(root, active); bindSv(root, active); bindNud(root); bindReq(root); bindVoc(root); bindBb(root);
+  bindHw(root, active); bindSv(root, active); bindNud(root); bindReq(root); bindVoc(root); bindBb(root); bindGrp(root); bindGrpSet(root);
   root.querySelectorAll('tr[data-pid] .plDel').forEach(b => b.onclick = async () => {
     const id = b.closest('tr').dataset.pid;
     if(!confirm('刪除這筆測驗結果？')) return;
@@ -1678,7 +1830,7 @@ async function saveEmail(id, raw){
       if(!EMAIL_RE.test(email)){ rowMsg[id] = { text: '電子郵件格式不正確', ok: false }; return render(); }
       const dup = Object.keys(roster).find(k => k !== id && roster[k].email === email);
       if(dup){ rowMsg[id] = { text: `這個電子郵件已經給了 ${students[dup] ? students[dup].name : '另一位學生'}`, ok: false }; return render(); }
-      const data = Object.assign({}, roster[id] || {}, { email, name: students[id] ? students[id].name : '', updatedAt: Date.now() });   // 保留彈跳視窗設定和開始上課日
+      const data = Object.assign({}, roster[id] || {}, { email, name: students[id] ? students[id].name : '', updatedAt: Date.now() }, students[id] && students[id].group ? { group: students[id].group } : {});   // 保留彈跳視窗設定和開始上課日
       await setDoc(ref, data); roster[id] = data; rowMsg[id] = { text: '✓ 已儲存', ok: true };
     }
     delete drafts[id];
@@ -1704,12 +1856,13 @@ function syncHw(){
       err => console.error(err));
   });
 }
-function stop(){ unsubs.forEach(u => u()); unsubs = []; Object.keys(hwUnsubs).forEach(id => hwUnsubs[id]()); hwUnsubs = {}; hw = {}; Object.keys(svUnsubs).forEach(id => svUnsubs[id]()); svUnsubs = {}; sv = {}; surveys = {}; svRounds = {}; svResps = []; svTr = {}; svTrMsg = ''; svEdit = null; svPub = null; svView = null; svMsg = null; pool = {}; poolLoaded = false; admins = {}; reqs = {}; lists = {}; marks = {}; bbPosts = []; bbWall = []; bbDm = []; placements = []; notes = {}; noteDraft = {}; members = {}; membersLoaded = false; membersErr = false; dmSeen = {}; }
+function stop(){ unsubs.forEach(u => u()); unsubs = []; Object.keys(hwUnsubs).forEach(id => hwUnsubs[id]()); hwUnsubs = {}; hw = {}; Object.keys(svUnsubs).forEach(id => svUnsubs[id]()); svUnsubs = {}; sv = {}; surveys = {}; svRounds = {}; svResps = []; svTr = {}; svTrMsg = ''; svEdit = null; svPub = null; svView = null; svMsg = null; pool = {}; poolLoaded = false; admins = {}; reqs = {}; lists = {}; marks = {}; bbPosts = []; bbWall = []; bbDm = []; placements = []; notes = {}; noteDraft = {}; members = {}; membersLoaded = false; membersErr = false; dmSeen = {}; groupsCfg = null; groupsLoaded = false; grpDraft = { name: '', add: {}, rename: {} }; grpMsg = {}; }
 function start(){
   stop(); students = {}; roster = {}; studentsLoaded = rosterLoaded = false; loadErr = '';
   const onErr = err => { console.error(err); loadErr = err && err.code === 'permission-denied' ? '沒有權限讀取：Firestore 規則還沒加 portal 那段（見 README）。' : '讀取失敗，請重新整理。'; render(); };
   unsubs.push(onSnapshot(collection(db, 'portal', uid, 'students'), snap => { students = {}; snap.forEach(d => students[d.id] = d.data()); studentsLoaded = true; syncHw(); render(); syncMembers(); }, onErr));
   unsubs.push(onSnapshot(collection(db, 'portal', uid, 'hwPool'), snap => { pool = {}; snap.forEach(d => pool[d.id] = d.data()); poolLoaded = true; render(); }, err => { console.error(err); poolLoaded = true; render(); }));
+  unsubs.push(onSnapshot(doc(db, 'portal', uid, 'config', 'groups'), s => { groupsCfg = s.exists() ? s.data() : null; groupsLoaded = true; renderSoftA(); syncMembers(); }, err => console.error(err)));
   unsubs.push(onSnapshot(doc(db, 'portal', uid, 'config', 'theme'), s => { themeCfg = s.exists() ? s.data() : null; render(); }, err => console.error(err)));
   unsubs.push(onSnapshot(doc(db, 'portal', uid, 'config', 'nudge'), s => { nudCfg = s.exists() ? s.data() : null; render(); }, err => console.error(err)));
   unsubs.push(onSnapshot(collection(db, 'portal', uid, 'requests'), snap => { reqs = {}; snap.forEach(d => reqs[d.id] = d.data()); render(); }, err => console.error(err)));
