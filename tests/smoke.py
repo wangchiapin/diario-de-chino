@@ -271,7 +271,7 @@ def preview_tests(browser, base):
     txt = page.inner_text('#app')
     check('老師預覽：看到「老師預覽」橫幅與學生姓名', '老師預覽' in txt and 'Pedro' in txt, txt[:200])
     check('預覽看到跟學生一樣的內容（剩 3 堂、12 堂、月曆）', '3 clases' in txt and '12 clases' in txt and page.locator('.day.st-done').count() >= 1)
-    check('預覽直接讀老師自己路徑下的那位學生（不查對照表）', page.evaluate('window.__fb.reads.length') == 0 and sorted(page.evaluate("window.__fb.subs.map(s => s.ref.path)")) == sorted(['portal/%s/students/s1' % TID, 'portal/%s/students/s1/hw' % TID, 'portal/%s/students/s1/sv' % TID]))
+    check('預覽直接讀老師自己路徑下的那位學生（不查對照表）', page.evaluate('window.__fb.reads.length') == 0 and sorted(page.evaluate("window.__fb.subs.map(s => s.ref.q ? s.ref.col.path : s.ref.path)")) == sorted(['portal/%s/students/s1' % TID, 'portal/%s/students/s1/hw' % TID, 'portal/%s/students/s1/sv' % TID] + ['portal/%s/%s' % (TID, c) for c in ('board', 'wall', 'dm')]))
     check('預覽沒有登出按鈕', page.locator('#btnLogout').count() == 0)
     page.select_option('#tzSel', 'Asia/Taipei'); page.wait_for_timeout(100)
     check('預覽改時區不會存起來', page.evaluate("localStorage.getItem('dc.tz.%s')" % TID) is None)
@@ -552,6 +552,45 @@ def hw_grade_tests(browser, base):
     page.click('.gi[data-id=se1] .gb button.y'); page.check('#gHide'); page.click('#gDone'); page.wait_for_timeout(400)
     d = page.evaluate("window.__fb.store['%s']" % path)
     check('勾了不顯示分數：review.hideScore 為真，後台分數照樣存', d['review']['hideScore'] is True and d['result']['max'] == 3 and '已批改 2/3' in page.inner_text('#app'), d.get('result'))
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+
+
+def hw_back_tests(browser, base):
+    import json
+    print('\n老師後台：收回單一學生的作業')
+    teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True}}
+    P = 'portal/%s/' % TID
+    store = {P + 'students/s1': {'v': 1, 'name': 'Pedro', 'archived': False, 'pay': 'single', 'taught': 1, 'tz': '', 'lessons': []},
+             P + 'students/s2': {'v': 1, 'name': 'Liz', 'archived': False, 'pay': 'single', 'taught': 1, 'tz': '', 'lessons': []},
+             P + 'hwPool/w1': {'id': 'w1', 'ts': 1, 'upd': 1, 'name': '把字句練習', 'count': 3, 'data': json.dumps(HW_STATE)},
+             P + 'students/s1/hw/w1': grade_docs(status='todo'),
+             P + 'students/s1/hwFiles/w1': {'b64': 'x', 'name': 'a.docx'},
+             P + 'students/s2/hw/w1': grade_docs(),
+             P + 'students/s2/hwFiles/w1': {'b64': 'x', 'name': 'b.docx'}}
+    ctx, page, errs = new_page(browser, base_state(store, teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
+    page.goto(base + 'admin.html'); page.wait_for_timeout(600)
+    tab(page, 'hw')
+    keys = lambda: page.evaluate('Object.keys(window.__fb.store)')
+    row = '.hwrow[data-wid=w1] '
+    check('每位收到作業的學生都有「收回」', page.locator(row + '[data-a=back]').count() == 2)
+    page.click(row + '[data-a=back][data-sid=s1]'); page.wait_for_timeout(100)
+    check('還沒交：說明會收回、不用勾選', '收回發給 Pedro' in page.inner_text(row) and page.locator('[data-backok]').count() == 0 and not page.locator('[data-a=backgo]').is_disabled())
+    page.click(row + '[data-a=backno]'); page.wait_for_timeout(100)
+    check('取消：什麼都沒刪', P + 'students/s1/hw/w1' in keys() and page.locator('[data-a=backgo]').count() == 0)
+    page.click(row + '[data-a=back][data-sid=s1]'); page.click(row + '[data-a=backgo]'); page.wait_for_timeout(300)
+    k = keys()
+    check('收回：只刪 Pedro 的作業和 Word 檔', P + 'students/s1/hw/w1' not in k and P + 'students/s1/hwFiles/w1' not in k, k)
+    check('原稿和 Liz 的都還在', P + 'hwPool/w1' in k and P + 'students/s2/hw/w1' in k and P + 'students/s2/hwFiles/w1' in k, k)
+    page.click(row + '[data-a=assign]'); page.wait_for_timeout(100)
+    check('收回後可以再發給他', not page.locator('.picks input[data-sid=s1]').is_disabled())
+    page.check('.picks input[data-sid=s1]'); page.click(row + '[data-a=send]'); page.wait_for_timeout(300)
+    check('再發一次成功，是空白的新作業', page.evaluate("window.__fb.store[%r].answers" % (P + 'students/s1/hw/w1')) == {})
+    page.click(row + '[data-a=back][data-sid=s2]'); page.wait_for_timeout(100)
+    check('已交：沒勾選不能按確定', page.locator('[data-a=backgo]').is_disabled() and '他已經交了' in page.inner_text(row))
+    page.check('[data-backok]'); page.click(row + '[data-a=backgo]'); page.wait_for_timeout(300)
+    k = keys()
+    check('勾選後收回已交的作業，Pedro 的不受影響', P + 'students/s2/hw/w1' not in k and P + 'students/s2/hwFiles/w1' not in k and P + 'students/s1/hw/w1' in k, k)
     check('沒有錯誤訊息', not errs, errs); ctx.close()
 
 
@@ -2172,6 +2211,7 @@ with sync_playwright() as p:
     hw_admin_tests(browser, base)
     hw_student_tests(browser, base)
     hw_grade_tests(browser, base)
+    hw_back_tests(browser, base)
     hw_word_tests(browser, base)
     nudge_tests(browser, base)
     nudge_admin_tests(browser, base)

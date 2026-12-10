@@ -202,6 +202,7 @@ let uid = null, students = {}, roster = {}, studentsLoaded = false, rosterLoaded
 let unsubs = [];
 let pool = {}, poolLoaded = false, admins = {}, hw = {}, hwUnsubs = {};   // hw：學生代號 → { 作業代號 → 文件 }
 let delOpen = null, delInfo = {}, delOk = {}, delBusy = false;
+let back = null;   // 正在確認「收回」的那一份：{ wid, sid, ok, busy, err }
 let assignOpen = null, assignSel = {}, hwNote = {}, adminDraft = { code: '', label: '' }, adminMsg = null;
 const poolCache = {};
 let gradeOpen = null, gdraft = null, gmsg = null;   // 批改中：{sid,wid}、批改草稿
@@ -395,7 +396,8 @@ function hwHtml(active){
     h += `<div class="hwrow" data-wid="${esc(wid)}"><div class="row"><b>${esc(p.name || '（沒有名稱）')}</b><span class="muted small">${total} 分　${esc(fmtTime(p.upd || p.ts))}</span>
       <button class="tiny quiet toR" data-a="try" title="用學生的作答畫面自己寫一次，不會存給任何學生">試寫</button><button class="tiny quiet" data-a="assign">${assignOpen === wid ? '收起' : '發給學生'}</button><button class="tiny quiet" data-a="del">刪除</button></div>`;
     if(delOpen === wid) h += delPanelHtml(wid);
-    if(rows.length) h += `<div class="small" style="margin-top:4px">${rows.map(x => `<span class="muted">${esc(students[x.sid].name)}</span> ${hwChip(x.d)}${x.d.status !== 'todo' ? `<button class="tiny quiet" data-g="${esc(x.sid)}" data-gw="${esc(wid)}">${x.d.status === 'graded' ? '看批改' : '批改'}</button> ` : ''}`).join('')}</div>`;
+    if(rows.length) h += `<div class="small" style="margin-top:4px">${rows.map(x => `<span style="display:inline-block;white-space:nowrap;margin:0 10px 6px 0"><span class="muted">${esc(students[x.sid].name)}</span> ${hwChip(x.d)}${x.d.status !== 'todo' ? `<button class="tiny quiet" data-g="${esc(x.sid)}" data-gw="${esc(wid)}">${x.d.status === 'graded' ? '看批改' : '批改'}</button> ` : ''}<button class="tiny quiet" data-a="back" data-sid="${esc(x.sid)}" title="只收回這位學生的這份作業">收回</button></span>`).join('')}</div>`;
+    if(back && back.wid === wid) h += backPanelHtml(rows.find(x => x.sid === back.sid));
     if(assignOpen === wid){
       const sel = assignSel[wid] || {};
       h += `<div class="picks" style="margin-top:8px">${active.map(sid => {
@@ -409,6 +411,31 @@ function hwHtml(active){
   h += `</div>`;
   return h;
 }
+/* 收回作業：只刪「這一位」學生的那份（作答、批改、上傳的 Word），原稿和其他學生不動，之後可以再發給他 */
+function backPanelHtml(row){
+  if(!row) return '';
+  const name = students[row.sid].name, used = row.d.status === 'submitted' || row.d.status === 'graded';
+  const msg = row.d.status === 'graded' ? '這份你已經批改過了。收回後，他的作答、批改結果和上傳的 Word 檔都會刪掉，無法復原。'
+    : used ? '他已經交了。收回後，他的作答和上傳的 Word 檔都會刪掉，無法復原。'
+    : '他還沒交。收回後，這份作業會從他的頁面消失；寫到一半的答案和上傳的 Word 檔也會刪掉。';
+  return `<div class="card" style="margin-top:8px;background:#f6e7e4;border-color:#d9a79e"><div class="small"><b>收回發給 ${esc(name)} 的這份作業？</b></div><div class="small" style="margin-top:4px">${esc(msg)}</div>
+    ${used ? `<label class="small" style="display:block;margin-top:6px"><input type="checkbox" style="width:auto" data-backok ${back.ok ? 'checked' : ''}> 我確定要連他的作答一起刪除</label>` : ''}
+    <div class="row" style="margin-top:8px"><button class="tiny" data-a="backgo" ${(!used || back.ok) && !back.busy ? '' : 'disabled'}>${back.busy ? '收回中…' : '確定收回'}</button><button class="tiny quiet" data-a="backno">取消</button><span class="small err">${esc(back.err || '')}</span></div></div>`;
+}
+async function backRun(){
+  const b = back; if(!b || b.busy) return;
+  b.busy = true; b.err = ''; render();
+  try{
+    // 先刪 Word 檔再刪作業：中途失敗的話作業還在，可以再按一次，不會留下舊檔案
+    await deleteDoc(doc(db, 'portal', uid, 'students', b.sid, 'hwFiles', b.wid));
+    await deleteDoc(doc(db, 'portal', uid, 'students', b.sid, 'hw', b.wid));
+    gradeClearLocal(b.sid, b.wid);
+    if(hw[b.sid]) delete hw[b.sid][b.wid];
+    hwNote[b.wid] = null;
+    if(back === b) back = null;
+  }catch(err){ console.error(err); b.busy = false; b.err = err && err.code === 'permission-denied' ? '沒有權限收回' : '收回失敗，請再按一次'; }
+  render();
+}
 /* 刪除作業：沒發過就直接刪原稿；發過的，連學生那份（作答、批改、上傳的 Word）一起刪，已交或已批改的要再勾一次確認 */
 function delPanelHtml(wid){
   const p = pool[wid] || {}, f = delInfo[wid], note = hwNote[wid];
@@ -417,7 +444,7 @@ function delPanelHtml(wid){
   const msg = !f.n ? '這份作業還沒發給任何學生，刪除後就從這裡消失，無法復原。'
     : `這份作業已發給 ${f.n} 位學生${f.sub || f.graded ? `，其中 ${f.sub} 位已交、${f.graded} 位已批改` : '，都還沒交'}。刪除後，他們的作業、作答、批改結果和上傳的 Word 檔都會一起消失，單字總表裡只來自這份作業的單字也會消失，無法復原。`;
   return `<div class="card" style="margin-top:8px;background:#f6e7e4;border-color:#d9a79e"><div class="small"><b>刪除「${esc(p.name || '（沒有名稱）')}」？</b></div><div class="small" style="margin-top:4px">${esc(msg)}</div>
-    ${need ? `<label class="small" style="display:block;margin-top:6px"><input type="checkbox" data-delok ${delOk[wid] ? 'checked' : ''}> 我確定要連學生的作答和批改一起刪除</label>` : ''}
+    ${need ? `<label class="small" style="display:block;margin-top:6px"><input type="checkbox" style="width:auto" data-delok ${delOk[wid] ? 'checked' : ''}> 我確定要連學生的作答和批改一起刪除</label>` : ''}
     <div class="row" style="margin-top:8px"><button class="tiny" data-a="delgo" ${ok && !delBusy ? '' : 'disabled'}>${delBusy ? '刪除中…' : '確定刪除'}</button><button class="tiny quiet" data-a="delno">取消</button><span class="small err">${esc(note && !note.ok ? note.text : '')}</span></div></div>`;
 }
 async function delPrepare(wid){
@@ -899,10 +926,14 @@ function bindHw(root, active){
       if(a === 'assign'){ assignOpen = assignOpen === wid ? null : wid; hwNote[wid] = null; return render(); }
       if(a === 'all'){ assignSel[wid] = {}; active.forEach(sid => { if(!(hw[sid] || {})[wid]) assignSel[wid][sid] = true; }); return render(); }
       if(a === 'send') return sendAssign(wid);
-      if(a === 'del') return delOpen === wid ? (delOpen = null, render()) : delPrepare(wid);
+      if(a === 'back'){ const sid = b.dataset.sid; back = back && back.wid === wid && back.sid === sid ? null : { wid, sid, ok: false, busy: false, err: '' }; delOpen = null; return render(); }
+      if(a === 'backno'){ back = null; return render(); }
+      if(a === 'backgo') return backRun();
+      if(a === 'del'){ back = null; return delOpen === wid ? (delOpen = null, render()) : delPrepare(wid); }
       if(a === 'delno'){ delOpen = null; return render(); }
       if(a === 'delgo') return delRun(wid);
     });
+    row.querySelectorAll('input[data-backok]').forEach(i => i.onchange = () => { if(back) back.ok = i.checked; render(); });
     row.querySelectorAll('input[data-delok]').forEach(i => i.onchange = () => { delOk[wid] = i.checked; render(); });
     row.querySelectorAll('input[data-sid]').forEach(i => i.onchange = () => { (assignSel[wid] = assignSel[wid] || {})[i.dataset.sid] = i.checked; });
   });
