@@ -2212,7 +2212,7 @@ def sync_tests(browser, base):
     mem = lambda n, e, x, g='v', **k: dict({'groupId': g, 'name': n, 'email': e, 'expiresAt': x, 'archived': False}, **k)
     store = {P + 'config/groups': {'v': 1, 'list': {'g_1': {'name': '中文健身房', 'on': {}, 'createdAt': 1}}},
              'subscription:sub_groups/v': {'name': 'VIP'}, 'subscription:sub_groups/b': {'name': '基礎'},
-             'subscription:sub_members/m1': mem('Nueva', 'Nueva@Example.com', day(30)),
+             'subscription:sub_members/m1': mem('Nueva', 'Nueva@Example.com', day(30), plan='bimonthly', whatsapp='+52 33 1115 9999', note='PRIVADO', age=38),
              'subscription:sub_members/m2': mem('Vencida', 'ven@example.com', day(0)),
              'subscription:sub_members/m3': mem('Vuelve', 'vuelve@example.com', day(10)),
              'subscription:sub_members/m4': mem('SinCorreo', '', day(10)),
@@ -2238,6 +2238,10 @@ def sync_tests(browser, base):
     page.click(card + ' .gApply'); page.wait_for_timeout(600)
     new = [k for k, v in get('window.__fb.store').items() if k.startswith(P + 'roster/') and v.get('email') == 'nueva@example.com']
     check('新成員加進群組，帶到期日', len(new) == 1 and get("window.__fb.store['%s'].subExpires" % new[0]) == day(30), new)
+    r = get("window.__fb.store['%s']" % new[0])
+    check('帶方案、VIP、WhatsApp；備註和年齡不帶', r['subPlan'] == 'bimonthly' and r['subLevel'] == 'vip' and r['subWa'] == '+52 33 1115 9999' and 'note' not in r and 'age' not in r, r)
+    row = page.inner_text(card)
+    check('後台成員列：方案、最後有效日、剩幾天、WhatsApp 連結', 'VIP 群組・雙月方案' in row and '最後有效日 %s（剩 30 天）' % day(29) in row and page.locator(card + ' a.gWa[href="https://wa.me/523311159999"]').count() == 1, row)
     check('到期當天的人停用，資料還在', get("window.__fb.store['%sstudents/grp_ven'].archived" % P) is True)
     check('續訂的人恢復', get("window.__fb.store['%sstudents/grp_back'].archived" % P) is False)
     check('手動加的人不動、一對一學生不動', not get("window.__fb.store['%sstudents/grp_man'].archived" % P) and not get("window.__fb.store['%sstudents/s1'].archived" % P))
@@ -2248,6 +2252,36 @@ def sync_tests(browser, base):
     page.screenshot(path='/tmp/shot_sync_done.png', full_page=True)
     page.click(card + ' .gStopped summary'); page.click(card + ' .gBack'); page.wait_for_timeout(300)
     check('可以手動恢復', get("window.__fb.store['%sstudents/grp_ven'].archived" % P) is False)
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+
+
+def subcard_tests(browser, base):
+    print('\n學生頁訂閱卡片')
+    P = 'portal/%s/' % TID
+    def open_as(expires, group='g_1', vp=None):
+        store = {P + 'students/grp_a': {'v': 1, 'group': group, 'name': 'Ana', 'archived': False, 'lessons': []},
+                 P + 'roster/grp_a': {'email': 'ana@example.com', 'name': 'Ana', 'subExpires': expires, 'subPlan': 'monthly', 'subLevel': 'vip', 'subWa': '+521234'}}
+        c, pg, er = new_page(browser, base_state(store, {'ana@example.com': {'password': 'x', 'uid': 'u_ana', 'emailVerified': True}}))
+        if vp: pg.set_viewport_size(vp)
+        pg.add_init_script("window.__fb.autoLogin = 'ana@example.com';")
+        pg.goto(base + 'index.html?t=' + TID); pg.wait_for_timeout(900)
+        if pg.locator('#nudX').count(): pg.click('#nudX')
+        return c, pg, er
+    ctx, page, errs = open_as(day(30))
+    t = page.inner_text('.subcard')
+    check('卡片：西文、群組、方案、最後有效日是到期日前一天、剩 30 天', all(x in t for x in ('Tu suscripción', 'Grupo VIP', 'Plan mensual', 'Válida hasta el ' + day(29), 'Quedan 30 días')), t)
+    check('還早：沒有續訂按鈕、不顯示 WhatsApp', page.locator('.subrenew').count() == 0 and '+521234' not in page.inner_text('#app'))
+    page.screenshot(path='/tmp/shot_sub_m.png', full_page=True); ctx.close()
+    ctx, page, errs = open_as(day(5), vp={'width': 1280, 'height': 720})
+    check('剩 7 天內：出現續訂按鈕，連到報名頁', page.get_attribute('.subrenew', 'href') == 'https://wangchiapin.github.io/subscription/')
+    box = page.locator('.subcard').bounding_box(); hello = page.locator('.hello').bounding_box()
+    check('電腦版：卡片跟打招呼那塊一樣寬', abs(box['width'] - hello['width']) < 2, [box, hello])
+    page.screenshot(path='/tmp/shot_sub_d.png'); ctx.close()
+    ctx, page, errs = open_as(day(0))
+    t = page.inner_text('.subcard')
+    check('到期但還沒停用：說明已到期、有續訂按鈕、不寫「有效到」', 'terminó' in t and 'Válida' not in t and page.locator('.subrenew').count() == 1, t); ctx.close()
+    ctx, page, errs = open_as('')
+    check('沒同步過的成員：沒有卡片', page.locator('.subcard').count() == 0 and page.locator('.hello').count() == 1)
     check('沒有錯誤訊息', not errs, errs); ctx.close()
 
 
@@ -2350,6 +2384,7 @@ with sync_playwright() as p:
     admin_tests(browser, base)
     group_tests(browser, base)
     sync_tests(browser, base)
+    subcard_tests(browser, base)
     preview_tests(browser, base)
     hw_admin_tests(browser, base)
     hw_student_tests(browser, base)

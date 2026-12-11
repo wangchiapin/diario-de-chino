@@ -62,12 +62,15 @@ function grpSubPlan(o) {
   var norm = function (e) { return String(e || '').trim().toLowerCase(); };
   var live = function (m) { return !m.archived && /^\d{4}-\d{2}-\d{2}$/.test(m.expiresAt || '') && m.expiresAt > o.today; };
   var chosen = {}, other = {}, by = {}, plan = { add: [], restore: [], stop: [], update: [], noEmail: [], taken: [], notInSub: [] };
+  var names = {};
+  (o.subGroups || []).forEach(function (g) { names[g.id] = String(g.name || ''); });
   (o.subIds || []).forEach(function (id) { chosen[id] = 1; });
   (o.subMembers || []).forEach(function (m) {
     var email = norm(m.email);
     if (!chosen[m.groupId]) { if (email && live(m)) other[email] = 1; return; }
     if (!email) { if (live(m)) plan.noEmail.push(String(m.name || '')); return; }
-    var x = { name: String(m.name || '').trim() || email, email: email, expires: String(m.expiresAt || ''), live: live(m) }, p = by[email];
+    var x = { name: String(m.name || '').trim() || email, email: email, expires: String(m.expiresAt || ''), live: live(m),
+      plan: String(m.plan || ''), level: /vip/i.test((names[m.groupId] || '')) ? 'vip' : 'basic', wa: String(m.whatsapp || '').trim().slice(0, 30) }, p = by[email];
     if (!p || (x.live && !p.live) || (x.live === p.live && x.expires > p.expires)) by[email] = x;
   });
   var owner = {};
@@ -75,10 +78,11 @@ function grpSubPlan(o) {
   Object.keys(by).forEach(function (email) {
     var x = by[email], sid = owner[email];
     if (!x.live) return;
-    if (!sid) { plan.add.push({ name: x.name, email: email, expires: x.expires }); return; }
+    var info = { expires: x.expires, plan: x.plan, level: x.level, wa: x.wa };
+    if (!sid) { plan.add.push(Object.assign({ name: x.name, email: email }, info)); return; }
     var s = (o.students || {})[sid];
     if (!s || s.group !== o.gid) { plan.taken.push({ name: x.name, email: email, who: s ? s.name : '另一位學生' }); return; }
-    (s.archived ? plan.restore : plan.update).push({ sid: sid, name: s.name, email: email, expires: x.expires });
+    (s.archived ? plan.restore : plan.update).push(Object.assign({ sid: sid, name: s.name, email: email }, info));
   });
   Object.keys(o.students || {}).forEach(function (sid) {
     var s = o.students[sid], r = (o.roster || {})[sid] || {}, email = norm(r.email);
@@ -91,3 +95,26 @@ function grpSubPlan(o) {
   });
   return plan;
 }
+
+/* ───────── 訂閱資訊：存在 roster（學生只讀得到自己那一份） ───────── */
+function grpSubFields(a) { return { subExpires: a.expires, subPlan: a.plan, subLevel: a.level, subWa: a.wa }; }
+function grpSubChanged(r, a) {
+  var f = grpSubFields(a);
+  return Object.keys(f).some(function (k) { return String((r || {})[k] || '') !== String(f[k] || ''); });
+}
+var GRP_SUB_TEXT = {
+  es: { title: 'Tu suscripción', vip: 'Grupo VIP', basic: 'Grupo básico', monthly: 'Plan mensual', bimonthly: 'Plan de 2 meses', quarterly: 'Plan de 3 meses', until: 'Válida hasta el {d}', left: 'Quedan {n} días', today: 'Hoy es el último día', over: 'Tu suscripción terminó. Si ya renovaste, se actualizará pronto.', renew: 'Renovar' },
+  en: { title: 'Your subscription', vip: 'VIP group', basic: 'Basic group', monthly: 'Monthly plan', bimonthly: '2-month plan', quarterly: '3-month plan', until: 'Valid through {d}', left: '{n} days left', today: 'Today is the last day', over: 'Your subscription has ended. If you already renewed, this will update soon.', renew: 'Renew' },
+  tc: { title: '你的訂閱', vip: 'VIP 群組', basic: '基礎群組', monthly: '月訂方案', bimonthly: '雙月方案', quarterly: '季訂方案', until: '最後有效日 {d}', left: '剩 {n} 天', today: '今天是最後一天', over: '訂閱已經到期。如果你已經續訂，這裡很快會更新。', renew: '續訂' },
+  sc: { title: '你的订阅', vip: 'VIP 群组', basic: '基础群组', monthly: '月订方案', bimonthly: '双月方案', quarterly: '季订方案', until: '最后有效日 {d}', left: '剩 {n} 天', today: '今天是最后一天', over: '订阅已经到期。如果你已经续订，这里很快会更新。', renew: '续订' }
+};
+var GRP_RENEW_URL = 'https://wangchiapin.github.io/subscription/';
+var GRP_RENEW_DAYS = 7;
+/* 訂閱簿的到期日當天不算有效，所以「最後有效日」是前一天；剩幾天＝到期日 − 今天（跟訂閱簿顯示的一樣） */
+function grpSubView(r, today) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String((r || {}).subExpires || ''));
+  if (!m) return null;
+  var end = Date.UTC(+m[1], +m[2] - 1, +m[3]), t = Date.parse(today + 'T00:00:00Z');
+  return { last: new Date(end - 86400000).toISOString().slice(0, 10), days: Math.round((end - t) / 86400000), plan: r.subPlan || '', level: r.subLevel || '', wa: r.subWa || '' };
+}
+var grpToday = function () { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); };

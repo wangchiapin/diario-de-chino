@@ -34,6 +34,10 @@ body{height:100vh;height:100dvh;box-sizing:border-box}
 .home{display:flex;flex-direction:column}
 .colA,.colB,.colC{display:contents}
 .hello .tzbox{display:none}
+.home>.subcard{grid-column:1/-1}
+.subuntil{font-size:18px;font-weight:700;margin:4px 0 2px}
+.subwarn{color:var(--warn);font-weight:600}
+.subrenew{display:inline-block;text-decoration:none;margin-top:8px}
 /* 電腦版（寬螢幕）：首頁左右兩欄、其他頁面置中加寬、單字總表並排。手機版的規則都在上面，這裡不影響 */
 @media (min-width:1024px){
 .wrap{max-width:1400px}
@@ -459,6 +463,20 @@ function render(){
   renderHome(root);
 }
 
+/* 群組成員的訂閱卡片：資料是老師在後台「從訂閱簿同步」帶來的 */
+function subCardHtml(){
+  const v = studentDoc && studentDoc.group ? grpSubView(rosterData, grpToday()) : null;
+  if(!v) return '';
+  const t = GRP_SUB_TEXT[lang] || GRP_SUB_TEXT.es;
+  const info = [v.level && t[v.level], v.plan && t[v.plan]].filter(Boolean).join(' · ');
+  const left = v.days > 1 ? t.left.replace('{n}', v.days) : v.days === 1 ? t.today : t.over;
+  const url = GRP_RENEW_URL + (lang === 'tc' || lang === 'sc' ? '?lang=zh' : '');
+  return `<div class="card subcard"><h2>${esc(uiS(t.title))}</h2>
+    ${info ? `<div class="muted">${esc(uiS(info))}</div>` : ''}
+    ${v.days > 0 ? `<div class="subuntil">${esc(uiS(t.until.replace('{d}', v.last)))}</div>` : ''}
+    <div class="${v.days > GRP_RENEW_DAYS ? 'muted' : 'subwarn'}">${esc(uiS(left))}</div>
+    ${v.days <= GRP_RENEW_DAYS ? `<a class="btn subrenew" href="${url}" target="_blank" rel="noopener">${esc(uiS(t.renew))}</a>` : ''}</div>`;
+}
 function logoutBlock(){ if(PREVIEW) return ''; return `<div class="center"><button class="link" id="btnLogout">${esc(T('logout'))}</button></div>`; }
 function bindLogout(){ const b = $('btnLogout'); if(b) b.onclick = () => signOut(auth); }
 
@@ -615,6 +633,7 @@ function renderHome(root){
 
   root.innerHTML = `<div class="home">
     <div class="card hello"><div class="muted hi">${esc(T('hello', { name: studentDoc.name || '' }))}</div>${ptHelloDeco(lang)}${les ? `<label class="tzbox muted" title="${esc(srcLabel)}">${esc(T('timezone'))}<select id="tzSel2">${opts}</select></label>` : ''}</div>
+    ${subCardHtml()}
     <div class="colA">
     ${les ? `<div class="it" style="order:1"><div class="card"><h2>${esc(T('nextClass'))}</h2>${nextHtml}</div></div>
     <div class="it" style="order:5">${stats}${stats2}</div>` : ''}

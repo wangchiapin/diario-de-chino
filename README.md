@@ -43,7 +43,7 @@
 - 成員的文件代號是 `grp_` 開頭；日誌的 `portal-publish.js` 和教材的 `MaterialsSync.gs` 都會跳過這個開頭，不能改掉。
 - 群組名單和功能開關存在 `portal/{tid}/config/groups`；功能清單和預設值在 `portal-group.js`。開關在後台「設定」分頁。
 - 發作業、發問卷時，名單依「一對一學生」和各群組分區勾選。
-- 「從訂閱簿同步」（手動）：用訂閱簿的 Google 帳號讀 `subscription-48d3c` 的 `sub_groups`、`sub_members`（只讀不寫），以電子郵件比對，列出要新增、恢復、停用的人，確認後才改。只帶姓名、Email、到期日（`roster.subExpires`）。停用＝學生文件 `archived: true`，資料保留。訂閱簿改欄位名稱時，`portal-group.js` 的 `grpSubPlan` 要一起改。
+- 「從訂閱簿同步」（手動）：用訂閱簿的 Google 帳號讀 `subscription-48d3c` 的 `sub_groups`、`sub_members`（只讀不寫），以電子郵件比對，列出要新增、恢復、停用的人，確認後才改。帶姓名、Email、方案、VIP／基礎、到期日、WhatsApp（`roster` 的 `subPlan`、`subLevel`、`subExpires`、`subWa`）；付款紀錄、年齡、國籍、備註不帶。學生首頁顯示訂閱卡片（最後有效日＝到期日前一天，剩 7 天內出現續訂按鈕）。停用＝學生文件 `archived: true`，資料保留。訂閱簿改欄位名稱時，`portal-group.js` 的 `grpSubPlan` 要一起改。
 - 留言板關掉的群組：`members/{電子郵件}` 會標 `wall:false`，規則會擋讀和寫。
 
 ## 電腦版排版
