@@ -1036,5 +1036,15 @@ test('老師改過的開關優先', () => {
   assert.strictEqual(C('grpOn')(cfg, 'g1', 'dm'), true);
 });
 
+test('訂閱比對：舊的過期、新的有效 → 不停用；別組還有效 → 列出但不預先打勾', () => {
+  const m = (e, x, g) => ({ email: e, expiresAt: x, groupId: g || 'v', name: e });
+  const p = C('grpSubPlan')({ today: '2026-12-11', gid: 'g', subIds: ['v'],
+    subMembers: [m('a@x.com', '2026-01-01'), m('a@x.com', '2027-01-01'), m('b@x.com', '2026-12-01'), m('b@x.com', '2027-01-01', 'other')],
+    students: { grp_a: { group: 'g', name: 'A' }, grp_b: { group: 'g', name: 'B' } },
+    roster: { grp_a: { email: 'a@x.com' }, grp_b: { email: 'b@x.com' } } });
+  assert.strictEqual(JSON.stringify(p.stop.map(x => [x.sid, x.check])), '[["grp_b",false]]');
+  assert.strictEqual(p.add.length, 0);
+});
+
 console.log('\n' + (failed ? '有 ' + failed + ' 項沒通過（通過 ' + passed + ' 項）' : '全部通過（' + passed + ' 項）') + '\n');
 process.exit(failed ? 1 : 0);

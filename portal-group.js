@@ -54,3 +54,40 @@ function grpOn(cfg, gid, key) {
 function grpNewId(prefix, now, rnd) {
   return prefix + (now || Date.now()).toString(36) + Math.floor((rnd || Math.random)() * 1679616).toString(36);
 }
+
+/* ───────── 訂閱群組簿 → 學生群組：比對出要做哪些事（純計算，不讀寫任何東西） ─────────
+   subMembers：訂閱簿的 sub_members；subIds：勾選的訂閱群組；today：台灣日期 YYYY-MM-DD；gid：學生日誌的群組。
+   以電子郵件比對。到期日當天不算有效（跟訂閱簿一樣）。 */
+function grpSubPlan(o) {
+  var norm = function (e) { return String(e || '').trim().toLowerCase(); };
+  var live = function (m) { return !m.archived && /^\d{4}-\d{2}-\d{2}$/.test(m.expiresAt || '') && m.expiresAt > o.today; };
+  var chosen = {}, other = {}, by = {}, plan = { add: [], restore: [], stop: [], update: [], noEmail: [], taken: [], notInSub: [] };
+  (o.subIds || []).forEach(function (id) { chosen[id] = 1; });
+  (o.subMembers || []).forEach(function (m) {
+    var email = norm(m.email);
+    if (!chosen[m.groupId]) { if (email && live(m)) other[email] = 1; return; }
+    if (!email) { if (live(m)) plan.noEmail.push(String(m.name || '')); return; }
+    var x = { name: String(m.name || '').trim() || email, email: email, expires: String(m.expiresAt || ''), live: live(m) }, p = by[email];
+    if (!p || (x.live && !p.live) || (x.live === p.live && x.expires > p.expires)) by[email] = x;
+  });
+  var owner = {};
+  Object.keys(o.roster || {}).forEach(function (sid) { var e = norm(o.roster[sid].email); if (e) owner[e] = sid; });
+  Object.keys(by).forEach(function (email) {
+    var x = by[email], sid = owner[email];
+    if (!x.live) return;
+    if (!sid) { plan.add.push({ name: x.name, email: email, expires: x.expires }); return; }
+    var s = (o.students || {})[sid];
+    if (!s || s.group !== o.gid) { plan.taken.push({ name: x.name, email: email, who: s ? s.name : '另一位學生' }); return; }
+    (s.archived ? plan.restore : plan.update).push({ sid: sid, name: s.name, email: email, expires: x.expires });
+  });
+  Object.keys(o.students || {}).forEach(function (sid) {
+    var s = o.students[sid], r = (o.roster || {})[sid] || {}, email = norm(r.email);
+    if (s.group !== o.gid || s.archived) return;
+    var x = email && by[email];
+    if (x && x.live) return;
+    if (x) plan.stop.push({ sid: sid, name: s.name, email: email, expires: x.expires, why: other[email] ? '別的訂閱群組還有效' : '已到期或封存', check: !other[email] });
+    else if (r.subExpires) plan.stop.push({ sid: sid, name: s.name, email: email, expires: r.subExpires, why: '訂閱簿裡找不到了', check: false });
+    else plan.notInSub.push({ sid: sid, name: s.name, email: email });
+  });
+  return plan;
+}

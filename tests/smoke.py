@@ -8,17 +8,20 @@ from playwright.sync_api import sync_playwright
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 TID = 'T' * 28
 
-STUB_APP = "export function initializeApp(c){return {c}}"
+STUB_APP = "export function initializeApp(c, name){return {c, name}}"
 STUB_AUTH = """
 const fb = () => window.__fb;
 let cbs = [];
 const auth = { currentUser: null, languageCode: null };
+const sub = { currentUser: null };   // 第二個 Firebase 專案（訂閱簿）的登入
+export class GoogleAuthProvider { setCustomParameters(){} }
+export async function signInWithPopup(a){ fb().sent.push(['popup']); a.currentUser = { email: 'g' }; return { user: a.currentUser }; }
 function mkUser(email){ const u = fb().users[email]; const o = { uid: u.uid, email,
   get emailVerified(){ return fb().users[email].emailVerified; },
   async reload(){}, async getIdToken(){ return 't'; } }; return o; }
 function fire(){ cbs.forEach(c => c(auth.currentUser)); }
 if(fb().autoLogin) auth.currentUser = mkUser(fb().autoLogin);
-export function getAuth(){ return auth; }
+export function getAuth(app){ return app && app.name ? sub : auth; }
 export function onAuthStateChanged(a, cb){ cbs.push(cb); setTimeout(() => cb(auth.currentUser), 0); return () => {}; }
 export async function signInWithEmailAndPassword(a, email, pw){
   const u = fb().users[email];
@@ -37,9 +40,9 @@ export async function signOut(){ auth.currentUser = null; fire(); }
 STUB_FS = """
 const fb = () => window.__fb;
 const key = segs => segs.join('/');
-export function getFirestore(){ return {}; }
+export function getFirestore(app){ return app && app.name ? { p: app.name + ':' } : {}; }
 export function doc(db, ...segs){ return { path: key(segs), id: segs[segs.length - 1] }; }
-export function collection(db, ...segs){ return { path: key(segs), col: true }; }
+export function collection(db, ...segs){ return { path: (db.p || '') + key(segs), col: true }; }
 export function where(field, op, val){ return { k: 'where', field, op, val }; }
 export function orderBy(field, dir){ return { k: 'order', field, dir: dir || 'asc' }; }
 export function limit(n){ return { k: 'limit', n }; }
@@ -814,7 +817,7 @@ def admin_tabs_tests(browser, base):
     ctx, page, errs = new_page(browser, base_state(store, teacher))
     page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
     page.goto(base + 'admin.html'); page.wait_for_timeout(700)
-    check('八個分頁：學生、作業、單字、測驗、問卷、公布、彈跳視窗、設定', [x.strip().rstrip('0123456789') for x in page.inner_text('#tabbar').split('\n') if x.strip() and not x.strip().isdigit()] == ['學生', '作業', '單字', '測驗', '問卷', '公布', '彈跳視窗', '設定'] and page.locator('#tabbar button').count() == 8, page.inner_text('#tabbar'))
+    check('九個分頁：學生、群組、作業、單字、測驗、問卷、公布、彈跳視窗、設定', [x.strip().rstrip('0123456789') for x in page.inner_text('#tabbar').split('\n') if x.strip() and not x.strip().isdigit()] == ['學生', '群組', '作業', '單字', '測驗', '問卷', '公布', '彈跳視窗', '設定'] and page.locator('#tabbar button').count() == 9, page.inner_text('#tabbar'))
     check('預設在「學生」：看得到對照表，看不到作業和發布帳號', page.is_visible('tr[data-id=s1]') and not page.is_visible('.hwrow') and not page.is_visible('#tidShow'))
     check('作業分頁有紅點數字（1 份等批改）', page.inner_text('#tabbar [data-t=hw] .bd') == '1')
     box = page.locator('#tabbar').bounding_box()
@@ -2202,6 +2205,52 @@ def theme_tests(browser, base):
     check('後台：平常日自動 → 顯示沒有節慶、原本的樣子', '沒有節慶' in page.inner_text('[data-p=set]'))
     check('沒有錯誤訊息', not errs, errs); ctx.close()
 
+def sync_tests(browser, base):
+    print('\n訂閱簿同步')
+    teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True}}
+    P = 'portal/%s/' % TID
+    mem = lambda n, e, x, g='v', **k: dict({'groupId': g, 'name': n, 'email': e, 'expiresAt': x, 'archived': False}, **k)
+    store = {P + 'config/groups': {'v': 1, 'list': {'g_1': {'name': '中文健身房', 'on': {}, 'createdAt': 1}}},
+             'subscription:sub_groups/v': {'name': 'VIP'}, 'subscription:sub_groups/b': {'name': '基礎'},
+             'subscription:sub_members/m1': mem('Nueva', 'Nueva@Example.com', day(30)),
+             'subscription:sub_members/m2': mem('Vencida', 'ven@example.com', day(0)),
+             'subscription:sub_members/m3': mem('Vuelve', 'vuelve@example.com', day(10)),
+             'subscription:sub_members/m4': mem('SinCorreo', '', day(10)),
+             'subscription:sub_members/m5': mem('Pedro S', 'pedro@example.com', day(10)),
+             'subscription:sub_members/m6': mem('OtroGrupo', 'otro@example.com', day(10), 'b')}
+    for sid, name, email, arch in (('grp_ven', 'Vencida', 'ven@example.com', False), ('grp_back', 'Vuelve', 'vuelve@example.com', True), ('grp_man', 'Manual', 'manual@example.com', False)):
+        store[P + 'students/' + sid] = {'v': 1, 'group': 'g_1', 'name': name, 'archived': arch, 'lessons': []}
+        store[P + 'roster/' + sid] = {'email': email, 'name': name, 'group': 'g_1'}
+    ctx, page, errs = new_page(browser, base_state(store, teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com'; try{ localStorage.setItem('dc.adminTab', 'grp'); }catch(e){}")
+    page.on('dialog', lambda d: d.accept())
+    page.goto(base + 'admin.html'); page.wait_for_timeout(600)
+    get = lambda e: page.evaluate(e)
+    card = '.card[data-gid=g_1]'
+    check('還沒按同步：沒有讀訂閱簿、沒有跳登入', not [r for r in get('window.__fb.reads') if r.startswith('subscription:')] and ['popup'] not in get('window.__fb.sent'))
+    page.click(card + ' .gSync'); page.wait_for_timeout(300)
+    check('按同步：跳 Google 登入、列出訂閱群組', ['popup'] in get('window.__fb.sent') and 'VIP' in page.inner_text(card) and '基礎' in page.inner_text(card))
+    page.check(card + ' .gSub[value=v]'); page.click(card + ' .gDiff'); page.wait_for_timeout(200)
+    box = page.inner_text(card + ' .gSyncBox')
+    check('差異清單：新增、恢復、停用、沒 Email、已給別人、不動', all(t in box for t in ('要新增（1）', '要恢復（續訂了）（1）', '要停用（1）', 'SinCorreo', 'Email 已經給了別的學生', 'Manual')) and 'OtroGrupo' not in box, box)
+    check('看清單時什麼都還沒改', not get("window.__fb.store['%sstudents/grp_ven'].archived" % P))
+    page.screenshot(path='/tmp/shot_sync_m.png', full_page=True)
+    page.click(card + ' .gApply'); page.wait_for_timeout(600)
+    new = [k for k, v in get('window.__fb.store').items() if k.startswith(P + 'roster/') and v.get('email') == 'nueva@example.com']
+    check('新成員加進群組，帶到期日', len(new) == 1 and get("window.__fb.store['%s'].subExpires" % new[0]) == day(30), new)
+    check('到期當天的人停用，資料還在', get("window.__fb.store['%sstudents/grp_ven'].archived" % P) is True)
+    check('續訂的人恢復', get("window.__fb.store['%sstudents/grp_back'].archived" % P) is False)
+    check('手動加的人不動、一對一學生不動', not get("window.__fb.store['%sstudents/grp_man'].archived" % P) and not get("window.__fb.store['%sstudents/s1'].archived" % P))
+    check('停用的人從學生名單鏡像拿掉', (P + 'members/ven@example.com') not in get('Object.keys(window.__fb.store)'))
+    check('訂閱簿完全沒被改', get("Object.keys(window.__fb.store).filter(k => k.startsWith('subscription:')).length") == 8)
+    check('記住上次同步的群組', get("window.__fb.store['%sconfig/groups'].list.g_1.sub.ids" % P) == ['v'])
+    check('停用的人列在「已停用」，不在學生分頁的停課名單', '已停用（1 人' in page.inner_text(card) and 'Vencida' not in page.text_content('[data-p=stu]'))
+    page.screenshot(path='/tmp/shot_sync_done.png', full_page=True)
+    page.click(card + ' .gStopped summary'); page.click(card + ' .gBack'); page.wait_for_timeout(300)
+    check('可以手動恢復', get("window.__fb.store['%sstudents/grp_ven'].archived" % P) is False)
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+
+
 def group_tests(browser, base):
     print('\n學生群組')
     teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True}}
@@ -2214,7 +2263,8 @@ def group_tests(browser, base):
     page.goto(base + 'admin.html'); page.wait_for_timeout(600)
     get = lambda expr: page.evaluate(expr)
     keys = lambda: get('Object.keys(window.__fb.store)')
-    page.fill('#grpName', '中文健身房'); page.click('#grpAdd'); page.wait_for_timeout(300)
+    check('側邊欄順序：學生、群組、作業…', page.locator('#tabbar button').evaluate_all('a => a.map(b => b.dataset.t)')[:3] == ['stu', 'grp', 'hw'])
+    tab(page, 'grp'); page.fill('#grpName', '中文健身房'); page.click('#grpAdd'); page.wait_for_timeout(300)
     cfg = get("window.__fb.store['%sconfig/groups']" % P)
     gid = list(cfg['list'])[0]
     on = cfg['list'][gid]['on']
@@ -2228,7 +2278,8 @@ def group_tests(browser, base):
     mem = get("window.__fb.store['%smembers/ana@example.com']" % P)
     check('學生名單鏡像：留言板關掉 → wall:false', mem and mem.get('wall') is False, mem)
     check('一對一學生的鏡像不加 wall 欄位', 'wall' not in get("window.__fb.store['%smembers/pedro@example.com']" % P))
-    stu = page.inner_text('[data-p=stu]')
+    stu = page.inner_text('[data-p=stu]')   # 分頁藏起來也讀得到內容
+    stu = page.text_content('[data-p=stu]')
     check('群組成員不在一對一表格裡、人數不算進在學', '（2 位在學）' in stu and page.locator('table tr[data-id=%s]' % sid).count() == 1 and page.locator('.card[data-gid] tr[data-id=%s]' % sid).count() == 1, stu[:600])
     page.fill(card + ' .mName', 'Bea'); page.fill(card + ' .mEmail', 'ana@example.com'); page.click(card + ' .mAdd'); page.wait_for_timeout(300)
     check('同一個信箱不能給兩個人', '已經給了 Ana' in page.inner_text(card))
@@ -2246,7 +2297,7 @@ def group_tests(browser, base):
     check('再關掉：又標回 wall:false', get("window.__fb.store['%smembers/ana@example.com'].wall" % P) is False)
     snapshot = get('window.__fb.store')
     # 刪除成員
-    tab(page, 'stu'); page.click(card + ' tr[data-id=%s] .mDel' % sid); page.wait_for_timeout(500)
+    tab(page, 'grp'); page.click(card + ' tr[data-id=%s] .mDel' % sid); page.wait_for_timeout(500)
     check('刪除成員：他的資料、作業、信箱、鏡像都清掉', not [k for k in keys() if sid in k or 'ana@example.com' in k], [k for k in keys() if sid in k or 'ana@' in k])
     check('刪除成員不影響一對一學生', P + 'students/s1' in keys() and P + 'roster/s1' in keys())
     check('沒有錯誤訊息', not errs, errs); ctx.close()
@@ -2282,12 +2333,12 @@ def group_tests(browser, base):
     for name, vp in (('m', {'width': 390, 'height': 800}), ('d', {'width': 1280, 'height': 900})):
         ctx, page, errs = new_page(browser, base_state(snapshot, teacher))
         page.set_viewport_size(vp)
-        page.add_init_script("window.__fb.autoLogin = 'teacher@example.com'; try{ localStorage.setItem('dc.adminTab', 'stu'); }catch(e){}")
+        page.add_init_script("window.__fb.autoLogin = 'teacher@example.com'; try{ localStorage.setItem('dc.adminTab', 'grp'); }catch(e){}")
         page.goto(base + 'admin.html'); page.wait_for_timeout(600)
         page.locator('.card[data-gid]').screenshot(path='/tmp/shot_admin_%s.png' % name)
         tab(page, 'set'); page.locator('[data-gset]').screenshot(path='/tmp/shot_set_%s.png' % name)
         if name == 'm':
-            tab(page, 'stu'); over = page.evaluate("(() => { const w = document.querySelector('.wrap'); return w.scrollWidth - w.clientWidth; })()")
+            tab(page, 'grp'); over = page.evaluate("(() => { const w = document.querySelector('.wrap'); return w.scrollWidth - w.clientWidth; })()")
             check('後台手機版沒有橫向捲動', over <= 0, over)
         ctx.close()
 
@@ -2298,6 +2349,7 @@ with sync_playwright() as p:
     student_tests(browser, base)
     admin_tests(browser, base)
     group_tests(browser, base)
+    sync_tests(browser, base)
     preview_tests(browser, base)
     hw_admin_tests(browser, base)
     hw_student_tests(browser, base)
