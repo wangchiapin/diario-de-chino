@@ -38,7 +38,7 @@ function grpList(cfg) {
   var list = (cfg && cfg.list) || {};
   return Object.keys(list).map(function (id) {
     var g = list[id] || {};
-    return { id: id, name: String(g.name || ''), on: Object.assign(grpDefaults(), g.on || {}), createdAt: g.createdAt || 0 };
+    return { id: id, name: String(g.name || ''), on: Object.assign(grpDefaults(), g.on || {}), createdAt: g.createdAt || 0, sub: g.sub || null };
   }).sort(function (a, b) { return a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1); });
 }
 
