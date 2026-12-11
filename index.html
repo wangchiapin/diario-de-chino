@@ -34,7 +34,6 @@ body{height:100vh;height:100dvh;box-sizing:border-box}
 .home{display:flex;flex-direction:column}
 .colA,.colB,.colC{display:contents}
 .hello .tzbox{display:none}
-.home>.subcard{grid-column:1/-1}
 .subuntil{font-size:18px;font-weight:700;margin:4px 0 2px}
 .subwarn{color:var(--warn);font-weight:600}
 .subrenew{display:inline-block;text-decoration:none;margin-top:8px}
@@ -633,8 +632,8 @@ function renderHome(root){
 
   root.innerHTML = `<div class="home">
     <div class="card hello"><div class="muted hi">${esc(T('hello', { name: studentDoc.name || '' }))}</div>${ptHelloDeco(lang)}${les ? `<label class="tzbox muted" title="${esc(srcLabel)}">${esc(T('timezone'))}<select id="tzSel2">${opts}</select></label>` : ''}</div>
-    ${subCardHtml()}
     <div class="colA">
+    <div class="it" style="order:0">${subCardHtml()}</div>
     ${les ? `<div class="it" style="order:1"><div class="card"><h2>${esc(T('nextClass'))}</h2>${nextHtml}</div></div>
     <div class="it" style="order:5">${stats}${stats2}</div>` : ''}
     </div>
