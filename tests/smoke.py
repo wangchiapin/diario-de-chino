@@ -2259,7 +2259,8 @@ def subcard_tests(browser, base):
     print('\n學生頁訂閱卡片')
     P = 'portal/%s/' % TID
     def open_as(expires, group='g_1', vp=None):
-        store = {P + 'students/grp_a': {'v': 1, 'group': group, 'name': 'Ana', 'archived': False, 'lessons': []},
+        store = {P + 'config/groups': {'v': 1, 'list': {'g_1': {'name': '中文健身房', 'on': {}}}},
+                 P + 'students/grp_a': {'v': 1, 'group': group, 'name': 'Ana', 'archived': False, 'lessons': []},
                  P + 'roster/grp_a': {'email': 'ana@example.com', 'name': 'Ana', 'subExpires': expires, 'subPlan': 'monthly', 'subLevel': 'vip', 'subWa': '+521234'}}
         c, pg, er = new_page(browser, base_state(store, {'ana@example.com': {'password': 'x', 'uid': 'u_ana', 'emailVerified': True}}))
         if vp: pg.set_viewport_size(vp)
@@ -2270,6 +2271,7 @@ def subcard_tests(browser, base):
     ctx, page, errs = open_as(day(30))
     t = page.inner_text('.subcard')
     check('卡片：西文、群組、方案、最後有效日是到期日前一天、剩 30 天', all(x in t for x in ('Tu suscripción', 'Grupo VIP', 'Plan mensual', 'Válida hasta el ' + day(29), 'Quedan 30 días')), t)
+    check('卡片：顯示群組名稱，照老師打的字、不轉簡體', page.inner_text('.subgname') == '中文健身房', page.inner_text('.subcard'))
     check('還早：沒有續訂按鈕、不顯示 WhatsApp', page.locator('.subrenew').count() == 0 and '+521234' not in page.inner_text('#app'))
     page.screenshot(path='/tmp/shot_sub_m.png', full_page=True); ctx.close()
     ctx, page, errs = open_as(day(5), vp={'width': 1280, 'height': 720})
@@ -2299,6 +2301,11 @@ def group_tests(browser, base):
     get = lambda expr: page.evaluate(expr)
     keys = lambda: get('Object.keys(window.__fb.store)')
     check('側邊欄順序：學生、群組、作業…', page.locator('#tabbar button').evaluate_all('a => a.map(b => b.dataset.t)')[:3] == ['stu', 'grp', 'hw'])
+    fs = page.eval_on_selector('#tabbar button', 'b => getComputedStyle(b).fontSize')
+    check('左側選單字體：寬螢幕 18px，窄螢幕不變', fs == ('18px' if page.viewport_size['width'] >= 1024 else '14px' if page.viewport_size['width'] > 640 else '13px'), [fs, page.viewport_size])
+    page.set_viewport_size({'width': 1280, 'height': 800}); page.wait_for_timeout(200)
+    check('寬螢幕左側選單：18px', page.eval_on_selector('#tabbar button', 'b => getComputedStyle(b).fontSize') == '18px')
+    page.screenshot(path='/tmp/shot_side.png')
     tab(page, 'grp'); page.fill('#grpName', '中文健身房'); page.click('#grpAdd'); page.wait_for_timeout(300)
     cfg = get("window.__fb.store['%sconfig/groups']" % P)
     gid = list(cfg['list'])[0]

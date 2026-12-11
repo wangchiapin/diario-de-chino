@@ -34,6 +34,7 @@ body{height:100vh;height:100dvh;box-sizing:border-box}
 .home{display:flex;flex-direction:column}
 .colA,.colB,.colC{display:contents}
 .hello .tzbox{display:none}
+.subgname{font-weight:600;overflow-wrap:anywhere}
 .subuntil{font-size:18px;font-weight:700;margin:4px 0 2px}
 .subwarn{color:var(--warn);font-weight:600}
 .subrenew{display:inline-block;text-decoration:none;margin-top:8px}
@@ -469,8 +470,10 @@ function subCardHtml(){
   const t = GRP_SUB_TEXT[lang] || GRP_SUB_TEXT.es;
   const info = [v.level && t[v.level], v.plan && t[v.plan]].filter(Boolean).join(' · ');
   const left = v.days > 1 ? t.left.replace('{n}', v.days) : v.days === 1 ? t.today : t.over;
+  const gname = String(((groupsCfg && groupsCfg.list && groupsCfg.list[gid()]) || {}).name || '');   // 老師打的群組名稱，原樣顯示
   const url = GRP_RENEW_URL + (lang === 'tc' || lang === 'sc' ? '?lang=zh' : '');
   return `<div class="card subcard"><h2>${esc(uiS(t.title))}</h2>
+    ${gname ? `<div class="subgname">${esc(uiS(gname))}</div>` : ''}
     ${info ? `<div class="muted">${esc(uiS(info))}</div>` : ''}
     ${v.days > 0 ? `<div class="subuntil">${esc(uiS(t.until.replace('{d}', v.last)))}</div>` : ''}
     <div class="${v.days > GRP_RENEW_DAYS ? 'muted' : 'subwarn'}">${esc(uiS(left))}</div>

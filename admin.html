@@ -97,9 +97,9 @@ details.nd summary{cursor:pointer;font-size:14px}
 /* 電腦版（寬螢幕）：左邊固定側邊選單、內容放右邊、表單並排。手機版的規則都在上面和下面，這裡不影響 */
 @media (min-width:1024px){
 .wrap:has(#tabbar){max-width:1280px}
-#app:has(>#tabbar){display:grid;grid-template-columns:150px minmax(0,1fr);column-gap:20px;align-items:start}
+#app:has(>#tabbar){display:grid;grid-template-columns:170px minmax(0,1fr);column-gap:20px;align-items:start}
 #app>#tabbar{grid-column:1;position:sticky;top:12px;flex-direction:column;margin:0;gap:4px}
-#app>#tabbar button{text-align:left;border-radius:10px;padding:10px 14px;border-color:transparent}
+#app>#tabbar button{text-align:left;font-size:18px;border-radius:10px;padding:10px 14px;border-color:transparent}
 #app>#tabbar button.on{border-color:var(--accent)}
 #app>.tabp{grid-column:2;min-width:0}
 td.em{min-width:260px}
