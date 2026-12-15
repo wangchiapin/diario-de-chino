@@ -85,6 +85,27 @@ function dmUnreadBySid(msgs, seen) {
   return out;
 }
 
+/* 紅點上的數字：只在「算得出新增幾個」時給數字，算不出就沒有這一項（畫面退回只亮紅點）。
+   seen：學生上次看過時記下的特徵；sigs：現在的特徵；lists：{ board/wall/dm: 項目陣列（要已經挑掉不算新的）}。
+   公布欄／留言板／私訊：數「比上次看過的時間更新」的幾則；學習各分頁：特徵開頭的數量比上次多幾個。 */
+function newCounts(seen, sigs, lists) {
+  var out = {};
+  Object.keys(sigs || {}).forEach(function (k) {
+    var cur = sigs[k], old = seen && seen[k];
+    if (cur === null || cur === undefined || old === undefined || String(cur) === String(old)) return;
+    var n = 0;
+    if (k === 'board' || k === 'wall' || k === 'dm') {
+      n = ((lists && lists[k]) || []).filter(function (x) { return x && (+x.ts || 0) > (+old || 0); }).length;
+    } else {
+      var a = String(cur).split('|')[0].split('/'), b = String(old).split('|')[0].split('/');
+      var sum = function (v) { return v.reduce(function (m, x) { return m + (+x || 0); }, 0); };
+      n = sum(a) - sum(b);
+    }
+    if (n > 0) out[k] = n;
+  });
+  return out;
+}
+
 /* 紅點：sigs 是每個項目「現在的內容特徵」（資料還沒載入好就給 null）；seen 是學生看過時記下的特徵。
    第一次（沒記錄）不亮，直接記下現在的；之後特徵變了就亮，看過之後呼叫的人把特徵存回 seen。
    回傳 { dot:{項目:true/false}, seed:{第一次要記下的} } */

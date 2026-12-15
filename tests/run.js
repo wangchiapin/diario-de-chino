@@ -455,6 +455,18 @@ test('紅點：第一次不亮（記下現在的）；之後特徵變了才亮�
   r = N({ log: '3|a', files: '1|5' }, { log: '4|b', files: '1|5' });
   assert.strictEqual(J(r.dot), J({ log: true, files: false }));
 });
+test('紅點數字：公布欄數新的幾則；學習數量比上次多幾個；算不出來就沒有', () => {
+  const K = C('newCounts');
+  const lists = { board: [{ ts: 5 }, { ts: 9 }, { ts: 12 }], wall: [], dm: [{ ts: 3 }] };
+  let r = K({ board: '5', dm: '3', wall: '0' }, { board: '12', dm: '3', wall: '0' }, lists);
+  assert.strictEqual(J(r), J({ board: 2 }));
+  r = K({ log: '3|a|x', review: '2/1', ability: '1|7', files: '1|5' }, { log: '5|b|x', review: '4/2', ability: '3|9', files: '2|8' }, {});
+  assert.strictEqual(J(r), J({ log: 2, review: 3, ability: 2, files: 1 }));
+  r = K({ log: '5|a|x', files: '3|5' }, { log: '5|a|y', files: '2|9' }, {});
+  assert.strictEqual(J(r), '{}');
+  r = K({}, { log: '3|a', files: null }, {});
+  assert.strictEqual(J(r), '{}');
+});
 test('學習分頁的紅點特徵：沒載入好的是 null；內容變了特徵就變', () => {
   const L = C('learnSigs'), tot = { words: [1, 2], points: [1] };
   const base = { studentDoc: { log: [{ d: '2026-11-10', p: '把' }], next: { n: '可以' } }, hwDocs: {}, hwLoaded: true, tot, listReady: true, files: [] };
