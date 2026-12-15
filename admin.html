@@ -1239,9 +1239,10 @@ function gradeItems(sid, wid){
       else if(t === 'zh2es'){ q = esc(it.zh || ''); mine = a || ''; }
       else if(t === 'sentence'){ q = esc(it.cue || ''); es = it.es || ''; mine = a || ''; }
       else if(t === 'match'){ q = esc(it.zh || ''); const r = typeof a === 'number' && perm[a] != null ? items[perm[a]] : null; mine = r ? hwLetter(a) + '　' + r.es : ''; }
-      const row = { id: it.id, type: t, no: qi + 1, secNo: si, first: qi === 0, q, es, mine, key: hwKeyText(t, it), keyEn: hwKeyTextEn(t, it), note: String(it.note || it.tip || ''), max: au.max, manual: !au.auto,
+      const row = { id: it.id, type: t, no: qi + 1, secNo: si, first: qi === 0, q, es, mine, key: hwKeyText(t, it), keyEn: hwKeyTextEn(t, it), tip: String(it.tip || ''), tipEs: String(it.tipEs || ''), tipEn: String(it.tipEn || ''), note: String(it.note || ''), max: au.max,
+        keys: t === 'cloze' ? (it.answers || []).map(String) : null, fix: '', fixBase: MANUAL[t] ? '' : nl2br(mine), comment: '', open: false, manual: !au.auto,
         got: au.auto ? au.got : null, blanks: au.blanks ? au.blanks.slice() : null, mark: MANUAL[t] ? nl2br(mine) : '' };
-      if(o){ if(o.got != null) row.got = o.got; if(o.blanks) row.blanks = o.blanks.slice(); if(typeof o.mark === 'string' && o.mark) row.mark = o.mark; }
+      if(o){ if(o.got != null) row.got = o.got; if(o.blanks) row.blanks = o.blanks.slice(); if(typeof o.mark === 'string' && o.mark) row.mark = o.mark; if(o.fix) row.fix = o.fix; if(o.comment) row.comment = o.comment; row.open = !!(o.fix || o.comment); }
       list.push(row);
     });
   });
@@ -1250,12 +1251,12 @@ function gradeItems(sid, wid){
 const GDKEY = (sid, wid) => 'dc.grade.' + uid + '.' + sid + '.' + wid;
 function gradeSaveLocal(){ if(!gradeOpen || !gdraft) return;
   if(gdraft.word){ try{ localStorage.setItem(GDKEY(gradeOpen.sid, gradeOpen.wid), JSON.stringify({ word: 1, t: Date.now(), mark: gdraft.list[0].mark, got: gdraft.wordGot, note: gdraft.note, hide: !!gdraft.hideScore })); }catch(e){} return; }
-  try{ localStorage.setItem(GDKEY(gradeOpen.sid, gradeOpen.wid), JSON.stringify({ t: Date.now(), items: gdraft.list.map(r => ({ id: r.id, got: r.got, blanks: r.blanks, mark: r.mark })), note: gdraft.note, hide: !!gdraft.hideScore })); }catch(e){} }
+  try{ localStorage.setItem(GDKEY(gradeOpen.sid, gradeOpen.wid), JSON.stringify({ t: Date.now(), items: gdraft.list.map(r => ({ id: r.id, got: r.got, blanks: r.blanks, mark: r.mark, fix: r.fix, comment: r.comment })), note: gdraft.note, hide: !!gdraft.hideScore })); }catch(e){} }
 function gradeLoadLocal(sid, wid, g){
   try{
     const d = (hw[sid] || {})[wid], raw = localStorage.getItem(GDKEY(sid, wid)); if(!raw || !d || d.status !== 'submitted') return false;
     const sv = JSON.parse(raw), by = {}; sv.items.forEach(x => by[x.id] = x);
-    g.list.forEach(r => { const x = by[r.id]; if(!x) return; if(x.got != null) r.got = x.got; if(x.blanks) r.blanks = x.blanks; if(typeof x.mark === 'string') r.mark = x.mark; });
+    g.list.forEach(r => { const x = by[r.id]; if(!x) return; if(x.got != null) r.got = x.got; if(x.blanks) r.blanks = x.blanks; if(typeof x.mark === 'string') r.mark = x.mark; if(x.fix) r.fix = x.fix; if(typeof x.comment === 'string') r.comment = x.comment; r.open = !!(r.fix || r.comment); });
     g.note = sv.note || ''; g.hideScore = !!sv.hide; return true;
   }catch(e){ return false; }
 }
@@ -1313,23 +1314,41 @@ function gbtn(r, label, val, cls){
   const on = r.got === val;
   return `<button class="${cls}${on ? ' on' : ''}" data-v="${val}">${label}</button>`;
 }
+const GTOOLS = '<div class="gtools"><span class="sep">選取文字後按：</span><button data-f="bold"><b>B</b></button><button data-f="underline"><u>U</u></button><button data-f="strikeThrough"><s>S</s></button><button data-f="hl" data-c="#fff0a8" style="background:#fff0a8">黃</button><button data-f="hl" data-c="#cfe6c9" style="background:#cfe6c9">綠</button><button data-f="hl" data-c="#f6cfc6" style="background:#f6cfc6">紅</button><button data-f="hl" data-c="#cde0f5" style="background:#cde0f5">藍</button><button data-f="ins" data-t="→ ">→</button><button data-f="ins" data-t="✓ ">✓</button><button data-f="redstrike" style="background:#f6cfc6"><s>紅刪</s></button><button data-f="checkblue"><span style="background:#cde0f5">✓</span>藍</button><button data-f="ins" data-t="❗ ">❗</button><button data-f="ins" data-t="💡 ">💡</button><button data-f="mejor" style="background:#cfe6c9">Mejor</button><button data-f="removeFormat">清除</button></div>';
+/* 每題的標準答案、錯誤說明、備註（分開列） */
+function gKeyHtml(r, label){
+  return `<div class="gk"><span class="lab">${label}</span>${esc(r.key)}${r.tip ? `<span class="nt">說明：${esc(r.tip)}</span>` : ''}${r.tipEs ? `<span class="nt">西文：${esc(r.tipEs)}</span>` : ''}${r.tipEn ? `<span class="nt">英文：${esc(r.tipEn)}</span>` : ''}${r.note ? `<span class="nt">備註：${esc(r.note)}</span>` : ''}</div>`;
+}
+/* 每題的「訂正／評語」：手寫題本來就能直接改，所以只有評語 */
+function gFixHtml(r){
+  let h = `<div style="margin-top:8px"><button class="tiny quiet" data-fixopen="1">✏️ ${r.manual ? '評語' : '訂正／評語'}${r.open ? ' ▲' : ''}</button></div>`;
+  if(!r.open) return h;
+  if(!r.manual) h += `${GTOOLS}<div class="gedit" contenteditable="true" data-fix="1" spellcheck="false">${r.fix || r.fixBase || '<br>'}</div>`;
+  return h + `<textarea class="gnotebox" data-cm="1" maxlength="500" style="margin-top:8px" placeholder="這一題的評語（學生看得到）">${esc(r.comment)}</textarea>`;
+}
+/* 訂正框沒有改過（或清空了）就不存 */
+function gFixValue(r){
+  if(r.manual || !r.fix) return '';
+  const html = hwCleanMark(r.fix), box = document.createElement('div'); box.innerHTML = html;
+  return box.textContent.trim() && html !== hwCleanMark(r.fixBase) ? html : '';
+}
 function gcardHtml(r){
   let h = `<div class="gi${r.got == null && r.manual && gdraft.showNeed ? ' need' : ''}" data-id="${esc(r.id)}"><div class="gq"><span class="no">${r.no}</span>${r.q}${r.es ? `<span class="es">${esc(r.es)}</span>` : ''}</div>`;
   if(r.type === 'cloze'){
     h += `<div class="ga"><span class="lab">學生（點一下可改對錯）</span>${(r.blanks || []).map((ok, k) => `<span class="gblank ${ok ? 'y' : 'n'}" data-bl="${k}">${k + 1}. ${esc((gdraft.clozeMine[r.id] || [])[k] || '＿')} ${ok ? '✓' : '✗'}</span>`).join('')}</div>`;
-    h += `<div class="gk"><span class="lab">標準答案</span>${esc(r.key)}</div>`;
+    h += gKeyHtml(r, '標準答案');
   }else if(r.manual){
-    h += `<div class="gk"><span class="lab">${r.type === 'sentence' ? '示範答案' : '標準答案'}</span>${esc(r.key)}${r.note ? `<span class="nt">${esc(r.note)}</span>` : ''}</div>`;
-    h += `<div class="gtools"><span class="sep">選取文字後按：</span><button data-f="bold"><b>B</b></button><button data-f="underline"><u>U</u></button><button data-f="strikeThrough"><s>S</s></button><button data-f="hl" data-c="#fff0a8" style="background:#fff0a8">黃</button><button data-f="hl" data-c="#cfe6c9" style="background:#cfe6c9">綠</button><button data-f="hl" data-c="#f6cfc6" style="background:#f6cfc6">紅</button><button data-f="hl" data-c="#cde0f5" style="background:#cde0f5">藍</button><button data-f="ins" data-t="→ ">→</button><button data-f="ins" data-t="✓ ">✓</button><button data-f="redstrike" style="background:#f6cfc6"><s>紅刪</s></button><button data-f="checkblue"><span style="background:#cde0f5">✓</span>藍</button><button data-f="ins" data-t="❗ ">❗</button><button data-f="ins" data-t="💡 ">💡</button><button data-f="mejor" style="background:#cfe6c9">Mejor</button><button data-f="removeFormat">清除</button></div>
+    h += gKeyHtml(r, r.type === 'sentence' ? '示範答案' : '標準答案');
+    h += `${GTOOLS}
       <div class="gedit" contenteditable="true" data-edit="1" spellcheck="false">${r.mark || '<br>'}</div>`;
   }else{
     h += `<div class="ga"><span class="lab">學生</span>${r.mine ? `<b>${esc(r.mine)}</b>` : '<span class="muted">（沒有作答）</span>'}</div>`;
-    h += `<div class="gk"><span class="lab">標準答案</span>${esc(r.key)}${r.note ? `<span class="nt">${esc(r.note)}</span>` : ''}</div>`;
+    h += gKeyHtml(r, '標準答案');
   }
   if(r.type !== 'cloze'){
     h += `<div class="gb">${gbtn(r, '✓ 對', r.max, 'y')}${r.manual ? gbtn(r, '½ 一半', r.max / 2, 'h') : ''}${gbtn(r, '✗ 錯', 0, 'n')}</div>`;
   }
-  return h + '</div>';
+  return h + gFixHtml(r) + '</div>';
 }
 function gradeBottomHtml(d, g){
   return `<div class="card"><h2>給學生的話（選填）</h2><textarea class="gnotebox" id="gNote" placeholder="例如：整體很棒，注意「把」字句的位置。">${esc(g.note)}</textarea>
@@ -1342,7 +1361,7 @@ function gradeWordRender(){
   let h = `<div class="gbar"><button class="quiet" id="gBack">‹ 返回</button><div><b>${esc(s.name || '')}</b> <span class="muted">${esc(d.title || '')}</span></div></div>`;
   h += `<div class="gnote">${d.status === 'graded' ? '這份已經批改過了。改完按「更新批改」。' : (o.restored ? '已接回你上次沒按完成的批改。' : '這位學生是用 Word 交的。下面是他的內容，選取文字就能標記（底線、刪除線、底色、粗體），也可以直接打字修改；最後給一個總分。')}</div>`;
   h += `<div class="card"><h2>學生的 Word：${esc(g.fileName || '')}</h2><div class="row"><button class="tiny quiet" id="gDl">下載原檔</button></div>${g.warn ? `<div class="gmsg err">${esc(g.warn)}</div>` : ''}
-    <div class="gi gword" data-id="__word"><div class="gtools"><span class="sep">選取文字後按：</span><button data-f="bold"><b>B</b></button><button data-f="underline"><u>U</u></button><button data-f="strikeThrough"><s>S</s></button><button data-f="hl" data-c="#fff0a8" style="background:#fff0a8">黃</button><button data-f="hl" data-c="#cfe6c9" style="background:#cfe6c9">綠</button><button data-f="hl" data-c="#f6cfc6" style="background:#f6cfc6">紅</button><button data-f="hl" data-c="#cde0f5" style="background:#cde0f5">藍</button><button data-f="ins" data-t="→ ">→</button><button data-f="ins" data-t="✓ ">✓</button><button data-f="redstrike" style="background:#f6cfc6"><s>紅刪</s></button><button data-f="checkblue"><span style="background:#cde0f5">✓</span>藍</button><button data-f="ins" data-t="❗ ">❗</button><button data-f="ins" data-t="💡 ">💡</button><button data-f="mejor" style="background:#cfe6c9">Mejor</button><button data-f="removeFormat">清除</button></div>
+    <div class="gi gword" data-id="__word">${GTOOLS}
     <div class="gedit gword" contenteditable="true" data-edit="1" spellcheck="false">${r.mark || '<br>'}</div></div></div>`;
   h += `<div class="card"><h2>總分</h2><div class="row"><input type="number" id="gGot" min="0" max="${g.total}" step="0.5" style="width:100px" value="${g.wordGot == null ? '' : g.wordGot}" placeholder="分數"><span>／ ${g.total}</span></div></div>`;
   h += gradeBottomHtml(d, g);
@@ -1391,7 +1410,7 @@ function bindGrade(root){
     const id = card.dataset.id, r = gdraft.list.find(x => x.id === id); if(!r) return;
     const fb = e.target.closest('.gtools button');
     if(fb){
-      const edit = card.querySelector('[data-edit]'); edit.focus();
+      const edit = card.querySelector('[data-edit],[data-fix]'); edit.focus();
       document.execCommand('styleWithCSS', false, true);
       if(fb.dataset.f === 'redstrike'){ if(!document.execCommand('hiliteColor', false, '#f6cfc6')) document.execCommand('backColor', false, '#f6cfc6'); document.execCommand('strikeThrough', false, null); }
       else if(fb.dataset.f === 'checkblue'){ document.execCommand('insertHTML', false, '<span style="background-color:#cde0f5">✓</span>&nbsp;'); }
@@ -1399,7 +1418,11 @@ function bindGrade(root){
       else if(fb.dataset.f === 'ins'){ document.execCommand('insertText', false, fb.dataset.t); }
       else if(fb.dataset.f === 'hl'){ if(!document.execCommand('hiliteColor', false, fb.dataset.c)) document.execCommand('backColor', false, fb.dataset.c); }
       else document.execCommand(fb.dataset.f, false, null);
-      r.mark = edit.innerHTML; gradeSaveLocal(); return;
+      r[edit.dataset.fix ? 'fix' : 'mark'] = edit.innerHTML; gradeSaveLocal(); return;
+    }
+    if(e.target.closest('[data-fixopen]')){
+      const edit = card.querySelector('[data-edit]'); if(edit) r.mark = edit.innerHTML;
+      r.open = !r.open; gradeRedrawCard(root, id); return;
     }
     const bl = e.target.closest('[data-bl]');
     if(bl){ const k = +bl.dataset.bl; r.blanks[k] = !r.blanks[k]; r.got = r.blanks.filter(Boolean).length; gradeRedrawCard(root, id); gradeUpdateScore(); return; }
@@ -1411,11 +1434,13 @@ function bindGrade(root){
     }
   };
   root.oninput = e => {
-    const ed = e.target.closest && e.target.closest('[data-edit]'); if(!ed) return;
-    const r = gdraft.list.find(x => x.id === ed.closest('.gi').dataset.id); if(r){ r.mark = ed.innerHTML; gradeSaveLocal(); }
+    const ed = e.target.closest && e.target.closest('[data-edit],[data-fix],[data-cm]'); if(!ed) return;
+    const r = gdraft.list.find(x => x.id === ed.closest('.gi').dataset.id); if(!r) return;
+    if(ed.dataset.cm) r.comment = ed.value; else r[ed.dataset.fix ? 'fix' : 'mark'] = ed.innerHTML;
+    gradeSaveLocal();
   };
   // 貼上時只貼純文字，免得帶進奇怪的格式
-  root.onpaste = e => { const ed = e.target.closest && e.target.closest('[data-edit]'); if(!ed) return; e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text')); };
+  root.onpaste = e => { const ed = e.target.closest && e.target.closest('[data-edit],[data-fix]'); if(!ed) return; e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text')); };
 }
 function setGmsg(text, ok){ gmsg = { text, ok }; const el = $('gMsg'); if(el){ el.textContent = text; el.className = 'gmsg ' + (ok ? 'ok' : 'err'); } }
 async function gradeFinishWord(){
@@ -1442,8 +1467,10 @@ async function gradeFinish(){
   g.list.forEach(r => {
     const it = { got: r.got, max: r.max, key: r.key };
     if(r.keyEn) it.keyEn = r.keyEn;
-    if(r.note) it.note = r.note;
-    if(r.blanks) it.blanks = r.blanks;
+    ['tip', 'tipEs', 'tipEn', 'note'].forEach(k => { if(r[k]) it[k] = r[k]; });
+    if(r.blanks){ it.blanks = r.blanks; it.keys = r.keys; }
+    const fx = gFixValue(r); if(fx) it.fix = fx;
+    const cm = (r.comment || '').trim(); if(cm) it.comment = cm;
     if(r.manual) it.mark = hwCleanMark(r.mark);
     items[r.id] = it;
   });

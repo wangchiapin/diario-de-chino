@@ -530,7 +530,7 @@ def hw_grade_tests(browser, base):
     check('學生：看到分數、老師的話', '1.5' in txt and '很棒！' in txt and '老師的話' in txt, txt[:300])
     check('學生：答對的標對，答錯的標錯並看到標準答案和備註', '答對了' in txt and '答錯了' in txt and '我把書放好' in txt and '把字句：把＋物品＋動作' in txt)
     check('學生：造句看到老師的標記（刪除線、底線）和示範答案，標記裡的程式碼被拿掉', page.locator('.mk s').count() == 1 and page.locator('.mk u').count() == 1 and page.locator('.mk script').count() == 0 and '示範答案' in txt)
-    check('學生：批改後所有輸入都不能改', page.locator('input[data-id=f1]').is_disabled())
+    check('學生：批改後所有輸入都不能改', page.locator('input[data-id=f1]').count() == 0 and page.locator('#app input:not([disabled]), #app textarea:not([disabled])').count() == 0 and page.locator('.bk.y').count() == 1)
     check('沒有錯誤訊息', not errs, errs); ctx.close()
 
     # 不顯示分數：只藏分數，對錯和標準答案還在
@@ -594,6 +594,72 @@ def hw_back_tests(browser, base):
     page.check('[data-backok]'); page.click(row + '[data-a=backgo]'); page.wait_for_timeout(300)
     k = keys()
     check('勾選後收回已交的作業，Pedro 的不受影響', P + 'students/s2/hw/w1' not in k and P + 'students/s2/hwFiles/w1' not in k and P + 'students/s1/hw/w1' in k, k)
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+
+
+def hw_fix_tests(browser, base):
+    import json
+    print('\n批改：訂正／評語、西文說明、填空自動標示')
+    teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True}}
+    path = 'portal/%s/students/s1/hw/w1' % TID
+    state = {'meta': {'title': '了'}, 'sections': [
+        {'id': 's1', 'type': 'cloze', 'enabled': True, 'bank': ['洗澡', '半小時'], 'items': [{'id': 'z1', 'enabled': True, 'text': '我{1}了{2}。', 'answers': ['洗澡', '半小時']}]},
+        {'id': 's2', 'type': 'fix', 'enabled': True, 'bank': [], 'items': [{'id': 'x1', 'enabled': True, 'wrong': '他比我很高。', 'correct': '他比我高。', 'tip': '不能放「很」。', 'tipEs': 'No se pone 很.', 'tipEn': 'Do not use 很.', 'note': '也可以說高很多。'}]},
+        {'id': 's3', 'type': 'fill', 'enabled': True, 'bank': ['把'], 'items': [{'id': 'f1', 'enabled': True, 'zh': '請你__書放好。', 'answer': '把'}]}]}
+    d = {'v': 1, 'wid': 'w1', 'title': '了', 'total': 4, 'assignedAt': 1, 'submittedAt': 2, 'status': 'submitted',
+         'answers': {'z1': ['半小時', '半小時'], 'x1': '他比我很高', 'f1': '被'}, 'sections': [
+        {'id': 's1', 'type': 'cloze', 'bank': ['洗澡', '半小時'], 'items': [{'id': 'z1', 'text': '我{1}了{2}。', 'n': 2}]},
+        {'id': 's2', 'type': 'fix', 'bank': [], 'items': [{'id': 'x1', 'wrong': '他比我很高。'}]},
+        {'id': 's3', 'type': 'fill', 'bank': ['把'], 'items': [{'id': 'f1', 'zh': '請你__書放好。'}]}]}
+    store = {'portal/%s/students/s1' % TID: {'v': 1, 'name': 'Pedro', 'archived': False, 'pay': 'single', 'taught': 1, 'tz': '', 'lessons': []},
+             'portal/%s/roster/s1' % TID: {'email': 'pedro@example.com', 'name': 'Pedro', 'nudge': {'on': False}},
+             'portal/%s/hwPool/w1' % TID: {'id': 'w1', 'ts': 1, 'upd': 1, 'name': '了', 'count': 3, 'data': json.dumps(state)},
+             path: d}
+    ctx, page, errs = new_page(browser, base_state(store, teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
+    page.goto(base + 'admin.html'); page.wait_for_timeout(600)
+    tab(page, 'hw'); page.click('[data-g=s1]'); page.wait_for_timeout(300)
+    txt = page.inner_text('#app')
+    check('老師：說明、西文、備註分開列', '說明：不能放' in txt and '西文：No se pone' in txt and '備註：也可以說' in txt, txt[:600])
+    page.click('.gi[data-id=x1] [data-fixopen]')
+    check('老師：訂正框先帶出學生的句子', page.inner_text('.gi[data-id=x1] [data-fix]').strip() == '他比我很高')
+    page.evaluate("""(()=>{const e=document.querySelector('.gi[data-id=x1] [data-fix]'); const t=e.firstChild; const r=document.createRange(); r.setStart(t,3); r.setEnd(t,4); const s=getSelection(); s.removeAllRanges(); s.addRange(r);})()""")
+    page.click('.gi[data-id=x1] [data-f=redstrike]')
+    page.fill('.gi[data-id=x1] [data-cm]', '¡Casi! <b>')
+    page.click('.gi[data-id=x1] .gb button.n')
+    check('老師：按對／錯後訂正和評語還在', page.input_value('.gi[data-id=x1] [data-cm]') == '¡Casi! <b>' and 'line-through' in page.inner_html('.gi[data-id=x1] [data-fix]'))
+    page.click('.gi[data-id=f1] [data-fixopen]')   # 打開但沒改
+    page.click('#gDone'); page.wait_for_timeout(400)
+    g = page.evaluate("window.__fb.store['%s']" % path)
+    it = g['review']['items']
+    check('存檔：訂正、評語、三種說明、備註', 'line-through' in it['x1']['fix'] and it['x1']['comment'] == '¡Casi! <b>' and it['x1']['tipEs'] == 'No se pone 很.' and it['x1']['note'] == '也可以說高很多。' and it['z1']['keys'] == ['洗澡', '半小時'], it)
+    check('存檔：打開但沒改的訂正框不存', 'fix' not in it['f1'] and 'comment' not in it['f1'], it['f1'])
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+
+    store[path] = g
+    ctx, page, errs = new_page(browser, base_state(store))
+    page.goto(base + 'index.html?t=' + TID); page.wait_for_timeout(300)
+    page.fill('#em', 'pedro@example.com'); page.fill('#pw', 'secret1'); page.click('#btnAuth'); page.wait_for_timeout(600)
+    page.click('[data-hw=w1]'); page.wait_for_timeout(200)
+    txt = page.inner_text('#app')
+    check('學生西文：西文說明在前、中文在下、有備註和評語', 0 <= txt.find('No se pone') < txt.find('不能放') and '也可以说高很多' in txt and '¡Casi! <b>' in txt and 'Comentario' in txt, txt[:800])
+    check('學生：看到老師紅刪的訂正', page.locator('.rv .tfix .mk span[style*=line-through]').count() == 1)
+    check('學生：填空錯格紅刪＋正確答案、對格淡綠', page.locator('.bk.n').count() == 2 and page.locator('.bk.y').count() == 1 and '→ 洗澡' in txt and '→ 把' in txt and page.locator('input[data-id=z1]').count() == 0, txt[:800])
+    os.makedirs('/tmp/shot', exist_ok=True); page.screenshot(path='/tmp/shot/student.png', full_page=True)
+    page.click('#langBar button[data-l=en]'); page.wait_for_timeout(200)
+    check('學生英文：英文說明＋中文', 'Do not use' in page.inner_text('#app') and '不能放' in page.inner_text('#app') and 'No se pone' not in page.inner_text('#app'))
+    page.click('#langBar button[data-l=tc]'); page.wait_for_timeout(200)
+    check('學生中文：只顯示中文說明', '不能放' in page.inner_text('#app') and 'Do not use' not in page.inner_text('#app') and 'No se pone' not in page.inner_text('#app'))
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+
+    # 改版前批改過的作業：沒有 keys／tip 也要照常顯示，填空一樣自動標示
+    old = dict(g); old['review'] = {'items': {'z1': {'got': 1, 'max': 2, 'key': '洗澡、半小時', 'blanks': [False, True]}, 'x1': {'got': 0, 'max': 1, 'key': '他比我高。', 'note': '舊的說明'}, 'f1': {'got': 0, 'max': 1, 'key': '把'}}, 'note': ''}
+    store[path] = old
+    ctx, page, errs = new_page(browser, base_state(store))
+    page.goto(base + 'index.html?t=' + TID); page.wait_for_timeout(300)
+    page.fill('#em', 'pedro@example.com'); page.fill('#pw', 'secret1'); page.click('#btnAuth'); page.wait_for_timeout(600)
+    page.click('[data-hw=w1]'); page.wait_for_timeout(200)
+    check('舊的批改：填空照樣標示、舊說明還在', '→ 洗澡' in page.inner_text('#app') and '旧的说明' in page.inner_text('#app'))
     check('沒有錯誤訊息', not errs, errs); ctx.close()
 
 
@@ -2404,6 +2470,7 @@ with sync_playwright() as p:
     hw_grade_tests(browser, base)
     hw_back_tests(browser, base)
     hw_word_tests(browser, base)
+    hw_fix_tests(browser, base)
     nudge_tests(browser, base)
     nudge_admin_tests(browser, base)
     admin_tabs_tests(browser, base)

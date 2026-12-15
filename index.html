@@ -205,6 +205,8 @@ button.link{background:none;border:0;color:var(--accent);font:inherit;font-size:
 .rv{margin:6px 0 2px;padding:8px 10px;border-radius:8px;font-size:14px;line-height:1.7}
 .rv.y{background:#dbe7da}.rv.n{background:#f3dfd9}.rv.h{background:#f0e2c3}
 .rv .k{display:block;color:var(--text)}.rv .lab{font-size:12px;color:var(--sub);margin-right:6px}.rv .nt{display:block;font-size:12px;color:var(--sub)}
+.rv .tfix{margin-top:6px;color:var(--text)}.rv .tfix .mk{margin:2px 0 0}.rv .cm{white-space:pre-wrap}
+.bk{display:inline-block;margin:0 3px;padding:0 8px;border-radius:6px}.bk.y{background:#cfe6c9;color:#222}.bk.n{background:#f6cfc6;color:#222;text-decoration:line-through}.bkk{font-weight:700;margin-right:3px}
 .mk{margin-top:6px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:17px;line-height:1.8;white-space:pre-wrap}
 .tnote{background:#f0ece1;border-radius:8px;padding:10px 12px;font-size:15px;margin-top:10px;white-space:pre-wrap}
 .rvb{font-size:13px;font-weight:600;margin-right:6px}
@@ -417,7 +419,8 @@ function tryGrade(d){
   hwActiveSections(tryState).forEach(sec => hwActiveItems(sec).forEach(it => {
     const r = au.items[it.id], o = { got: r.auto ? r.got : r.max, max: r.max, key: hwKeyText(sec.type, it) };
     const ke = hwKeyTextEn(sec.type, it); if(ke) o.keyEn = ke;
-    if(r.blanks) o.blanks = r.blanks;
+    ['tip', 'tipEs', 'tipEn', 'note'].forEach(k => { if(it[k]) o[k] = String(it[k]); });
+    if(r.blanks){ o.blanks = r.blanks; o.keys = it.answers; }
     if(!r.auto) o.tryManual = 1;
     items[it.id] = o;
   }));
@@ -1118,16 +1121,29 @@ function hwTa(q, a, D){
 /* 英文介面時優先用題目的英文欄位（沒有就退回西文） */
 const hwTr = (q, k) => (lang === 'en' && q[k === 'es' ? 'en' : k + 'En']) || q[k] || '';
 const hwTitleOf = d => (lang === 'en' && d.titleEn) || d.title || '';
+/* 錯誤說明（西文／英文介面先顯示翻譯，下面附中文）、備註、老師的訂正和評語 */
+function hwExplainHtml(rv){
+  const tr = lang === 'es' ? rv.tipEs : lang === 'en' ? rv.tipEn : '';
+  return [tr, rv.tip, rv.note].filter(Boolean).map(x => `<span class="nt">${esc(x)}</span>`).join('')
+    + (rv.fix ? `<div class="tfix"><span class="lab">${esc(T('hwMarked'))}</span><div class="mk">${hwCleanMark(rv.fix)}</div></div>` : '')
+    + (rv.comment ? `<div class="tfix"><span class="lab">${esc(T('hwComment'))}</span><span class="cm">${escRaw(rv.comment)}</span></div>` : '');
+}
+/* 批改後的填空格：對的淡綠；錯的紅刪，旁邊寫正確答案 */
+function hwBlankMark(ans, ok, key){
+  if(ok) return `<span class="bk y">${ans ? escRaw(ans) : esc(key)}</span>`;
+  return `<span class="bk n">${ans ? escRaw(ans) : '＿＿'}</span><span class="bkk">→ ${esc(key)}</span>`;
+}
+const hwRvOf = id => { const d = hwDocs[hwOpen]; return d && d.status === 'graded' && d.review && d.review.items && d.review.items[id] || null; };
 function hwReviewHtml(sec, q){
   const d = hwDocs[hwOpen], rv = d && d.status === 'graded' && d.review && d.review.items && d.review.items[q.id];
   if(!rv) return '';
-  if(rv.tryManual) return `<div class="rv"><span class="k"><span class="lab">${esc(T(sec.type === 'sentence' ? 'hwSample' : 'hwKey'))}</span>${esc((lang === 'en' && rv.keyEn) || rv.key || '')}</span></div>`;
+  if(rv.tryManual) return `<div class="rv"><span class="k"><span class="lab">${esc(T(sec.type === 'sentence' ? 'hwSample' : 'hwKey'))}</span>${esc((lang === 'en' && rv.keyEn) || rv.key || '')}</span>${hwExplainHtml(rv)}</div>`;
   const cls = rv.got >= rv.max ? 'y' : rv.got > 0 ? 'h' : 'n';
   const ico = cls === 'y' ? '✓' : cls === 'h' ? '½' : '✗';
   const word = T(cls === 'y' ? 'hwRight' : cls === 'h' ? 'hwHalf' : 'hwWrong');
   const pts = !hwHideScore(d) && (sec.type === 'cloze' || cls === 'h') ? ` (${rv.got}/${rv.max})` : '';
   const keyLab = sec.type === 'sentence' ? 'hwSample' : 'hwKey';
-  return `<div class="rv ${cls}"><span class="rvb">${ico} ${esc(word)}${esc(pts)}</span>${cls === 'y' && ['translate','zh2es','sentence'].indexOf(sec.type) < 0 ? '' : `<span class="k"><span class="lab">${esc(T(keyLab))}</span>${esc((lang === 'en' && rv.keyEn) || rv.key || '')}</span>`}${rv.note ? `<span class="nt">${esc(rv.note)}</span>` : ''}</div>`;
+  return `<div class="rv ${cls}"><span class="rvb">${ico} ${esc(word)}${esc(pts)}</span>${cls === 'y' && ['translate','zh2es','sentence'].indexOf(sec.type) < 0 ? '' : `<span class="k"><span class="lab">${esc(T(keyLab))}</span>${esc((lang === 'en' && rv.keyEn) || rv.key || '')}</span>`}${hwExplainHtml(rv)}</div>`;
 }
 
 /* 作業的讀音：練習單設了「練習頁加拼音／注音」，學生那份就有 rb；中文字上方加讀音（照繁體算，再照學生選的字體顯示） */
@@ -1150,13 +1166,15 @@ function hwItemHtml(sec, q, no, dis){
   switch(sec.type){
     case 'fill': {
       const i = q.zh.indexOf('__'), rc = rbChars(q.zh);
-      const inp = `<input type="text" class="blank" data-k="txt" data-id="${esc(q.id)}" value="${escRaw(a || '')}" autocomplete="off" autocapitalize="off"${D}>`;
+      const rv = hwRvOf(q.id);
+      const inp = rv && !rv.tryManual ? hwBlankMark(a, rv.got >= rv.max, rv.key) : `<input type="text" class="blank" data-k="txt" data-id="${esc(q.id)}" value="${escRaw(a || '')}" autocomplete="off" autocapitalize="off"${D}>`;
       return `<div class="hwq${hwRb() ? ' rb' : ''}">${head}<span class="zh">${i < 0 ? rc.join('') + inp : rc.slice(0, i).join('') + inp + rc.slice(i + 2).join('')}</span>${es}</div>`;
     }
     case 'cloze': {
       const arr = Array.isArray(a) ? a : [];
       const rc = rbChars(q.text); let html = '', at = 0, mm; const re = /\{(\d+)\}/g;
-      const inp = n => `<input type="text" class="blank" data-k="cz" data-id="${esc(q.id)}" data-n="${n - 1}" placeholder="${n}" value="${escRaw(arr[n - 1] || '')}" autocomplete="off" autocapitalize="off"${D}>`;
+      const rv = hwRvOf(q.id), keys = rv && (rv.keys || String(rv.key || '').split('、'));
+      const inp = n => rv && rv.blanks ? hwBlankMark(arr[n - 1], rv.blanks[n - 1], keys[n - 1] || '') : `<input type="text" class="blank" data-k="cz" data-id="${esc(q.id)}" data-n="${n - 1}" placeholder="${n}" value="${escRaw(arr[n - 1] || '')}" autocomplete="off" autocapitalize="off"${D}>`;
       while((mm = re.exec(q.text))){ html += rc.slice(at, mm.index).join('') + inp(mm[1]); at = mm.index + mm[0].length; }
       html += rc.slice(at).join('');
       return `<div class="hwq${hwRb() ? ' rb' : ''}"><div class="zh">${html}</div></div>`;
