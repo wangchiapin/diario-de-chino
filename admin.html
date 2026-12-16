@@ -44,6 +44,8 @@ a.pv{font-size:13px;color:var(--accent);margin-left:6px}
 .chip{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:var(--accent-soft);margin:2px 4px 2px 0}
 #ntBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:50;width:min(420px,calc(100% - 24px));max-height:45vh;overflow:auto;box-sizing:border-box;background:#fff;border:1px solid #d9d3c5;border-radius:14px;padding:12px 14px;box-shadow:0 6px 24px rgba(60,50,30,.16)}
 #ntBar[hidden]{display:none}
+#ntLate>summary{cursor:pointer;font-weight:600}
+#ntLate[open]>summary{margin-bottom:6px}
 .ntList{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 a.ntWa{display:block;text-align:center;text-decoration:none;background:#dbe7da;color:#35553a;border-radius:10px;padding:10px 12px;font-weight:600}
 a.ntWa.done{background:#f0ece1;color:#7b7467;font-weight:400}
@@ -294,12 +296,14 @@ async function ntEvent(kind, sids, extra, titleOf){
   if(mine !== ntItems) return;
   ntLine = line; ntBarRender();
 }
+let ntLateOpen = false;   // 「3 天還沒交」預設收合；展開後重畫也保持展開
+document.addEventListener('toggle', e => { const d = e.target; if(d && d.id === 'ntLate') ntLateOpen = d.open; }, true);
 function ntLateHtml(active){
   if(!ntOn('late')) return '';
   const list = ntLateList(active, hw, Date.now());
   if(!list.length) return '';
-  return `<div class="card" id="ntLate"><h2>3 天還沒交（${list.length}）</h2>${list.map(x => { const l = ntLink('late', x.sid, ntTitle(x.sid, hw[x.sid][x.wid]));
-    return `<div class="row" style="padding:5px 0"><b>${esc(l.name)}</b><span class="muted">${esc(x.title)}</span><span class="muted small">已發 ${x.days} 天</span>${l.url ? `<a class="ntWa sm" href="${esc(l.url)}" target="_blank" rel="noopener">WhatsApp 催一下</a>` : '<span class="muted small">還沒填 WhatsApp 號碼</span>'}</div>`; }).join('')}</div>`;
+  return `<details class="card" id="ntLate" ${ntLateOpen ? 'open' : ''}><summary>3 天還沒交（${list.length}）</summary>${list.map(x => { const l = ntLink('late', x.sid, ntTitle(x.sid, hw[x.sid][x.wid]));
+    return `<div class="row" style="padding:5px 0"><b>${esc(l.name)}</b><span class="muted">${esc(x.title)}</span><span class="muted small">已發 ${x.days} 天</span>${l.url ? `<a class="ntWa sm" href="${esc(l.url)}" target="_blank" rel="noopener">WhatsApp 催一下</a>` : '<span class="muted small">還沒填 WhatsApp 號碼</span>'}</div>`; }).join('')}</details>`;
 }
 function ntCells(id, r){
   if(!r) return '<div class="muted small">填了電子郵件後，才能設定通知</div>';
