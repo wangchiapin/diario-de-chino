@@ -29,6 +29,7 @@ body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,Bli
 <div class="wrap"><div class="brand">Diario de chino · 每天一分鐘</div><div id="app"></div></div>
 <script src="placement-bank.js"></script>
 <script src="placement.js"></script>
+<script src="portal-notify.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, collection, addDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -40,7 +41,7 @@ const db = getFirestore(initializeApp({
 }));
 const app = document.getElementById('app');
 if(!tid){ app.innerHTML = '<div style="padding:20px;text-align:center">Enlace incompleto. Pide a tu profesor el enlace correcto.</div>'; }
-else plRender(app, { lang: new URLSearchParams(location.search).get('lang') || 'es', needName: true, onDone: rec => addDoc(collection(db, 'portal', tid, 'placements'), Object.assign({ src: 'web' }, rec)) });
+else plRender(app, { lang: new URLSearchParams(location.search).get('lang') || 'es', needName: true, onDone: rec => addDoc(collection(db, 'portal', tid, 'placements'), Object.assign({ src: 'web' }, rec)).then(ref => { if(ref && ref.id) ntPing({ type: 'placement', id: ref.id }); return ref; }) });
 </script>
 </body>
 </html>

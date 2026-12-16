@@ -42,6 +42,17 @@ a.pv{font-size:13px;color:var(--accent);margin-left:6px}
 @media(min-width:700px){.hwrow > .row > .toR{margin-left:auto}}   /* 電腦版：作業／問卷列的按鈕靠右 */
 .hwrow:first-of-type{border-top:0}
 .chip{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:var(--accent-soft);margin:2px 4px 2px 0}
+#ntBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:50;width:min(420px,calc(100% - 24px));max-height:45vh;overflow:auto;box-sizing:border-box;background:#fff;border:1px solid #d9d3c5;border-radius:14px;padding:12px 14px;box-shadow:0 6px 24px rgba(60,50,30,.16)}
+#ntBar[hidden]{display:none}
+.ntList{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+a.ntWa{display:block;text-align:center;text-decoration:none;background:#dbe7da;color:#35553a;border-radius:10px;padding:10px 12px;font-weight:600}
+a.ntWa.done{background:#f0ece1;color:#7b7467;font-weight:400}
+a.ntWa.sm{padding:6px 12px;font-size:13px}
+.ntset{display:flex;gap:6px;margin-top:6px}
+.ntset input{min-width:0;flex:1;font:inherit;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.ntset select{font:inherit;padding:7px 6px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.ntrow{display:flex;gap:10px;align-items:baseline;padding:7px 0}
+.ntrow input{width:auto}
 .chip.todo{background:#e8e4db;color:#7b7467}.chip.submitted{background:#f0e2c3;color:#5a4624}.chip.graded{background:#dbe7da;color:#35553a}
 .picks label{display:inline-flex;align-items:center;gap:6px;margin:4px 14px 4px 0;font-size:14px}
 .picks input{width:auto}
@@ -139,6 +150,7 @@ td.em{min-width:260px}
 .tabbar .bd{display:inline-block;min-width:18px;height:18px;line-height:18px;border-radius:9px;background:var(--warn);color:#fff;font-size:11px;text-align:center;margin-left:5px;padding:0 4px}
 @media (max-width:640px){
   .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:20;margin:0;gap:2px;background:var(--card);border-top:1px solid var(--line);padding:6px 6px calc(18px + env(safe-area-inset-bottom));overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  #ntBar{bottom:calc(84px + env(safe-area-inset-bottom))}
   .tabbar::-webkit-scrollbar{display:none}
   .tabbar button{flex:1 0 auto;border:0;border-radius:10px;padding:10px 10px;font-size:13px;white-space:nowrap}
   .tabbar button.on{background:var(--accent-soft);color:var(--text);font-weight:600}
@@ -170,6 +182,7 @@ td.em{min-width:260px}
 <script src="portal-board.js"></script>
 <script src="portal-survey.js"></script>
 <script src="portal-group.js"></script>
+<script src="portal-notify.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -238,6 +251,99 @@ function fmtTime(ms){
   const d = new Date(ms), p = n => String(n).padStart(2, '0');
   return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
+/* ───────── 通知：寄信交給 Apps Script；WhatsApp 是下方浮出來的按鈕，老師自己按送出 ───────── */
+let ntCfgDoc = {}, ntSetMsg = null, ntItems = [], ntLine = null, waDrafts = {};
+const ntOn = k => ntCfgDoc[k] !== false;
+function ntLink(kind, sid, title){
+  const r = roster[sid], phone = ntPhone(r), name = (students[sid] && students[sid].name) || (r && r.name) || '';
+  return { name, phone, url: phone ? ntWaUrl(phone, ntWaText(kind, r, name, title, studentUrl()), navigator.userAgent, navigator.maxTouchPoints) : '' };
+}
+function ntTitle(sid, d){ return (ntLang(roster[sid]) === 'en' && d && d.titleEn) || (d && d.title) || ''; }
+function ntBarRender(){
+  let el = $('ntBar');
+  if(!el){ el = document.createElement('div'); el.id = 'ntBar'; document.body.appendChild(el); }
+  el.hidden = !uid || (!ntLine && !ntItems.some(x => ntPhone(roster[x.sid])));   // 沒有信的結果、也沒有可按的 WhatsApp，就不跳出來
+  if(el.hidden){ el.innerHTML = ''; $('app').style.paddingBottom = ''; return; }
+  el.innerHTML = `<div class="row" style="justify-content:space-between"><b>通知學生</b><button class="tiny quiet" id="ntClose">關閉</button></div>
+    ${ntLine ? `<div class="small ${ntLine.ok ? 'ok' : 'err'}" id="ntLine" style="margin-top:4px">${esc(ntLine.text)}</div>` : ''}
+    <div class="ntList">${ntItems.map(x => { const l = ntLink(x.kind, x.sid, x.title);
+      return l.url ? `<a class="ntWa${x.done ? ' done' : ''}" href="${esc(l.url)}" target="_blank" rel="noopener" data-nt="${esc(x.kind + '|' + x.sid)}">${x.done ? '✓ 已開啟：' : '用 WhatsApp 通知 '}${esc(l.name)}</a>`
+                   : `<div class="small muted">${esc(l.name)}：還沒填 WhatsApp 號碼（到學生名單填）</div>`; }).join('')}</div>`;
+  $('app').style.paddingBottom = (el.offsetHeight + 28) + 'px';   // 讓下面的按鈕捲得出來，不會被這個框擋住
+  $('ntClose').onclick = () => { ntItems = []; ntLine = null; ntBarRender(); };
+  el.querySelectorAll('a.ntWa').forEach(a => a.addEventListener('click', () => {
+    const x = ntItems.find(i => i.kind + '|' + i.sid === a.dataset.nt);
+    if(x){ x.done = true; setTimeout(ntBarRender, 300); }
+  }));
+}
+/* 事情「已經存成功」之後才呼叫；不等它、也不會丟錯誤，所以不影響發作業、批改 */
+async function ntEvent(kind, sids, extra, titleOf){
+  if(!sids.length || !ntOn(kind)) return;
+  ntItems = sids.map(sid => ({ kind, sid, title: titleOf ? titleOf(sid) : '', done: false }));
+  if(!ntUrl()){ ntLine = null; return ntBarRender(); }
+  ntLine = { ok: true, text: '寄信中…' }; ntBarRender();
+  const mine = ntItems;
+  let line;
+  try{
+    const res = await ntCall(Object.assign({ type: kind, sids, token: await auth.currentUser.getIdToken() }, extra));
+    if(res.off) line = null;
+    else if(res.ok) line = { ok: true, text: res.sent ? `✓ Email 已寄給 ${res.sent} 位` : '這封之前寄過了，沒有重寄' };
+    else if(res.failed && res.failed.length) line = { ok: false, text: (res.sent ? `Email 寄出 ${res.sent} 封；` : '') + '信沒寄成功：' + res.failed.map(f => `${students[f.sid] ? students[f.sid].name : f.sid}（${f.why}）`).join('、') };
+    else line = { ok: false, text: '信沒寄成功：' + (res.error || '原因不明') };
+  }catch(e){ console.error(e); line = { ok: false, text: '信沒寄成功（連不到寄信程式）。作業／問卷本身沒問題。' }; }
+  if(mine !== ntItems) return;
+  ntLine = line; ntBarRender();
+}
+function ntLateHtml(active){
+  if(!ntOn('late')) return '';
+  const list = ntLateList(active, hw, Date.now());
+  if(!list.length) return '';
+  return `<div class="card" id="ntLate"><h2>3 天還沒交（${list.length}）</h2>${list.map(x => { const l = ntLink('late', x.sid, ntTitle(x.sid, hw[x.sid][x.wid]));
+    return `<div class="row" style="padding:5px 0"><b>${esc(l.name)}</b><span class="muted">${esc(x.title)}</span><span class="muted small">已發 ${x.days} 天</span>${l.url ? `<a class="ntWa sm" href="${esc(l.url)}" target="_blank" rel="noopener">WhatsApp 催一下</a>` : '<span class="muted small">還沒填 WhatsApp 號碼</span>'}</div>`; }).join('')}</div>`;
+}
+function ntCells(id, r){
+  if(!r) return '<div class="muted small">填了電子郵件後，才能設定通知</div>';
+  return `<div class="ntset"><input type="tel" class="waIn" value="${esc(waDrafts[id] != null ? waDrafts[id] : (r.wa || (r.subWa || '')))}" placeholder="WhatsApp +52…" aria-label="WhatsApp 號碼">
+    <select class="mlSel" aria-label="通知語言"><option value="es"${ntLang(r) === 'es' ? ' selected' : ''}>西文</option><option value="en"${ntLang(r) === 'en' ? ' selected' : ''}>English</option></select></div>`;
+}
+function ntSetHtml(){
+  return `<div class="card" id="ntSet"><h2>通知</h2>
+    ${ntUrl() ? '' : '<div class="small err" style="margin-bottom:6px">寄信還沒接上，目前只有 WhatsApp 按鈕會出現。</div>'}
+    ${NT_EVENTS.map(e => `<label class="ntrow"><input type="checkbox" data-ntk="${e[0]}" ${ntOn(e[0]) ? 'checked' : ''}><span><b>${esc(e[1])}</b><span class="muted small">　給${esc(e[2])}・${esc(e[3])}</span></span></label>`).join('')}
+    <div class="row" style="margin-top:10px">${ntUrl() ? '<button class="quiet" id="ntTest">寄一封測試信給我</button>' : ''}<span class="small ${ntSetMsg && !ntSetMsg.ok ? 'err' : 'ok'}">${esc(ntSetMsg ? ntSetMsg.text : '')}</span></div></div>`;
+}
+function bindNt(root){
+  root.querySelectorAll('[data-ntk]').forEach(c => c.onchange = async () => {
+    try{ await setDoc(doc(db, 'portal', uid, 'config', 'notify'), { [c.dataset.ntk]: c.checked }, { merge: true }); ntCfgDoc = Object.assign({}, ntCfgDoc, { [c.dataset.ntk]: c.checked }); ntSetMsg = { text: '✓ 已儲存', ok: true }; }
+    catch(e){ console.error(e); ntSetMsg = { text: '儲存失敗，請再試一次', ok: false }; }
+    render();
+  });
+  const t = root.querySelector('#ntTest');
+  if(t) t.onclick = async () => {
+    ntSetMsg = { text: '寄送中…', ok: true }; render();
+    try{ const res = await ntCall({ type: 'test', token: await auth.currentUser.getIdToken() }); ntSetMsg = res.ok ? { text: '✓ 已寄出，去信箱看看', ok: true } : { text: '沒寄成功：' + (res.error || '原因不明'), ok: false }; }
+    catch(e){ ntSetMsg = { text: '連不到寄信程式', ok: false }; }
+    render();
+  };
+  root.querySelectorAll('tr[data-id]').forEach(tr => {
+    const id = tr.dataset.id, wa = tr.querySelector('.waIn'), ml = tr.querySelector('.mlSel');
+    const save = async (data, text) => {
+      try{ await updateDoc(doc(db, 'portal', uid, 'roster', id), data); roster[id] = Object.assign({}, roster[id], data); delete waDrafts[id]; rowMsg[id] = { text, ok: true }; }
+      catch(e){ console.error(e); rowMsg[id] = { text: '儲存失敗，請再試一次', ok: false }; }
+      render();
+    };
+    if(wa){
+      wa.oninput = () => { waDrafts[id] = wa.value; };
+      wa.onchange = () => {
+        const v = wa.value.trim(), n = v.replace(/\D/g, '');
+        if(v && (n.length < 8 || n.length > 15)){ rowMsg[id] = { text: '號碼看起來不對，要含國碼，例如 +52 55 1234 5678', ok: false }; return render(); }
+        save({ wa: v }, '✓ WhatsApp 號碼已存');
+      };
+    }
+    if(ml) ml.onchange = () => save({ mailLang: ml.value }, '✓ 通知語言已存');
+  });
+}
+
 function studentUrl(){ return location.href.replace(/admin\.html.*$/, '') + '?t=' + uid; }
 
 function poolState(id){
@@ -300,6 +406,7 @@ async function confirmReq(k, sid){
     await setDoc(doc(db, 'portal', uid, 'roster', sid), data); roster[sid] = data;
     await deleteDoc(doc(db, 'portal', uid, 'requests', k)); delete reqs[k]; delete reqSel[k]; delete reqMsg[k];
     rowMsg[sid] = { text: '✓ 已確認，學生可以登入了', ok: true };
+    ntEvent('confirmed', [sid], {});
   }catch(err){
     console.error(err);
     reqMsg[k] = { text: err && err.code === 'permission-denied' ? '沒有權限：Firestore 規則還沒加 requests 那段' : '失敗，請再試一次', ok: false };
@@ -336,7 +443,7 @@ function grpMemberRows(sids){
     return `<tr data-id="${esc(id)}">
       <td><b>${esc(s.name)}</b>${grpSubLine(r)}</td>
       <td>${r ? `<select class="zhSel" title="學生頁一打開時的中文字"><option value="sc"${r.script !== 'tc' ? ' selected' : ''}>簡體</option><option value="tc"${r.script === 'tc' ? ' selected' : ''}>繁體</option></select>` : '<span class="muted small">—</span>'}</td>
-      <td class="em"><input type="email" class="emIn" value="${esc(drafts[id] != null ? drafts[id] : (r ? r.email : ''))}" placeholder="student@example.com" autocapitalize="off"></td>
+      <td class="em"><input type="email" class="emIn" value="${esc(drafts[id] != null ? drafts[id] : (r ? r.email : ''))}" placeholder="student@example.com" autocapitalize="off">${ntCells(id, r)}</td>
       <td><button class="save">儲存</button> <a class="pv" href="index.html?preview=${encodeURIComponent(id)}" target="_blank" rel="noopener">預覽</a> <button class="tiny quiet mDel">刪除</button><div class="small ${m && !m.ok ? 'err' : 'ok'}">${esc(m ? m.text : (r ? '已設定' : ''))}</div></td></tr>`;
   }).join('');
 }
@@ -636,7 +743,7 @@ function nudReadFormRaw(root){
 }
 
 function hwHtml(active){
-  let h = pendingHtml(active) + `<div class="card"><h2>作業（從練習單產生器發布）</h2>`;
+  let h = pendingHtml(active) + ntLateHtml(active) + `<div class="card"><h2>作業（從練習單產生器發布）</h2>`;
   const ids = Object.keys(pool).sort((a, b) => (pool[b].upd || pool[b].ts || 0) - (pool[a].upd || pool[a].ts || 0));
   if(!poolLoaded){ h += '<div class="muted">載入中…</div>'; }
   else if(!ids.length){ h += `<div class="muted small">還沒有作業。</div>${helpBox('hw0', '到練習單產生器，登入 Google 後按「發布給學生頁」，作業就會出現在這裡。第一次要先在下面「發布帳號」設定。')}`; }
@@ -1205,12 +1312,13 @@ async function sendAssign(wid){
   const pick = Object.keys(sel).filter(sid => sel[sid] && students[sid] && !students[sid].archived && !(hw[sid] || {})[wid]);
   if(!pick.length){ hwNote[wid] = { text: '請先勾選要發給哪些學生', ok: false }; return render(); }
   if(!st || !st.sections){ hwNote[wid] = { text: '這份作業的內容讀不出來，請回產生器重新發布', ok: false }; return render(); }
-  let okN = 0, failN = 0;
+  let okN = 0, failN = 0; const okSids = [], docs = {};
   for(const sid of pick){
-    try{ await setDoc(doc(db, 'portal', uid, 'students', sid, 'hw', wid), hwAssignDoc(wid, st, Date.now())); okN++; }
+    try{ const hd = hwAssignDoc(wid, st, Date.now()); await setDoc(doc(db, 'portal', uid, 'students', sid, 'hw', wid), hd); okN++; okSids.push(sid); docs[sid] = hd; }
     catch(err){ console.error(err); failN++; }
   }
   assignSel[wid] = {};
+  ntEvent('assign', okSids, { wid }, sid => ntTitle(sid, docs[sid]));
   hwNote[wid] = failN ? { text: `發出 ${okN} 位，${failN} 位失敗（可能是規則還沒加）`, ok: false } : { text: `✓ 已發給 ${okN} 位學生`, ok: true };
   render();
 }
@@ -1447,11 +1555,13 @@ async function gradeFinishWord(){
   const o = gradeOpen, g = gdraft, btn = $('gDone');
   if(g.wordGot == null){ setGmsg('請先填總分', false); const el = $('gGot'); if(el) el.focus(); return; }
   const res = { got: g.wordGot, max: g.total }; btn.disabled = true; setGmsg('送出中…', true);
+  const before = (hw[o.sid] || {})[o.wid], first = !before || before.status !== 'graded';
   try{
     await updateDoc(doc(db, 'portal', uid, 'students', o.sid, 'hw', o.wid), { status: 'graded', result: res, review: { word: { mark: hwCleanMark(g.list[0].mark), keys: g.keys }, note: (g.note || '').trim(), hideScore: !!g.hideScore, gradedAt: Date.now() } });
     gradeClearLocal(o.sid, o.wid);
     gradeOpen = null; gdraft = null; gmsg = null; render(); toTop();
-  }catch(err){ console.error(err); btn.disabled = false; setGmsg('送出失敗，請再試一次', false); }
+  }catch(err){ console.error(err); btn.disabled = false; setGmsg('送出失敗，請再試一次', false); return; }
+  if(first) ntEvent('graded', [o.sid], { wid: o.wid }, sid => ntTitle(sid, before));
 }
 async function gradeFinish(){
   if(gdraft.word) return gradeFinishWord();
@@ -1475,11 +1585,13 @@ async function gradeFinish(){
     items[r.id] = it;
   });
   const res = hwSumReview(items), btn = $('gDone'); btn.disabled = true; setGmsg('送出中…', true);
+  const first = !d || d.status !== 'graded';
   try{
     await updateDoc(doc(db, 'portal', uid, 'students', o.sid, 'hw', o.wid), { status: 'graded', result: res, review: { items, note: (g.note || '').trim(), hideScore: !!g.hideScore, gradedAt: Date.now() } });
     gradeClearLocal(o.sid, o.wid);
     gradeOpen = null; gdraft = null; gmsg = null; render(); toTop();
-  }catch(err){ console.error(err); btn.disabled = false; setGmsg('送出失敗，請再試一次', false); }
+  }catch(err){ console.error(err); btn.disabled = false; setGmsg('送出失敗，請再試一次', false); return; }
+  if(first) ntEvent('graded', [o.sid], { wid: o.wid }, sid => ntTitle(sid, d));
 }
 async function gradeRedo(){
   const o = gradeOpen;
@@ -1535,15 +1647,16 @@ async function svSend(){
   if(!pick.length){ svSetMsg('請先勾選要發給哪些學生', false); return render(); }
   const err = svValidate(s); if(err){ svSetMsg(err, false); return render(); }
   const rid = svNewId('r'), qs = svPublishQs(s), now = Date.now(), intro = svPublishIntro(s);
-  let okN = 0, failN = 0;
+  let okN = 0, failN = 0; const okSids = [];
   for(const sid of pick){
-    try{ await setDoc(doc(db, 'portal', uid, 'students', sid, 'sv', rid), Object.assign({ rid, title: s.title, qs, zh: svPub.zh, fl: svPub.fl, status: 'todo', answers: {}, assignedAt: now }, intro ? { intro } : {})); okN++; }
+    try{ await setDoc(doc(db, 'portal', uid, 'students', sid, 'sv', rid), Object.assign({ rid, title: s.title, qs, zh: svPub.zh, fl: svPub.fl, status: 'todo', answers: {}, assignedAt: now }, intro ? { intro } : {})); okN++; okSids.push(sid); }
     catch(e){ console.error(e); failN++; }
   }
   if(okN){
     try{ await setDoc(doc(db, 'portal', uid, 'svRounds', rid), Object.assign({ surveyId: svPub.id, title: s.title, qs, zh: svPub.zh, fl: svPub.fl, sids: pick, createdAt: now }, intro ? { intro } : {})); }catch(e){ console.error(e); failN++; }
   }
   svPub = null;
+  ntEvent('survey', okSids, { rid });
   svSetMsg(failN ? `發出 ${okN} 位，${failN} 件失敗（可能是規則還沒加）` : `✓ 已發給 ${okN} 位學生，到下面「已發布的問卷」看填寫狀況`, !failN);
   render();
 }
@@ -1904,7 +2017,7 @@ function render(){
         <td class="small" style="white-space:nowrap">${spanCell(s)}</td>
         <td class="small">${esc(s.tz || '（沒設定）')}</td><td class="small">${esc(fmtTime(s.updatedAt))}</td>
         <td>${r ? `<select class="zhSel" title="學生頁一打開時的中文字；學生自己改過就以他的為準"><option value="sc"${r.script !== 'tc' ? ' selected' : ''}>簡體</option><option value="tc"${r.script === 'tc' ? ' selected' : ''}>繁體</option></select>` : '<span class="muted small">—</span>'}</td>
-        <td class="em"><input type="email" class="emIn" value="${esc(drafts[id] != null ? drafts[id] : (r ? r.email : ''))}" placeholder="student@example.com" autocapitalize="off"></td>
+        <td class="em"><input type="email" class="emIn" value="${esc(drafts[id] != null ? drafts[id] : (r ? r.email : ''))}" placeholder="student@example.com" autocapitalize="off">${ntCells(id, r)}</td>
         <td><button class="save">儲存</button> <a class="pv" href="index.html?preview=${encodeURIComponent(id)}" target="_blank" rel="noopener">預覽</a><div class="small ${m && !m.ok ? 'err' : 'ok'}">${esc(m ? m.text : (r ? '已設定' : ''))}</div></td></tr>`;
     });
     html += `</tbody></table></div>`;
@@ -1917,7 +2030,8 @@ function render(){
   if(!TABS.some(t => t[0] === adminTab)) adminTab = 'stu';
   const pane = (k, h) => `<section class="tabp ${adminTab === k ? '' : 'hidden'}" data-p="${k}">${h}</section>`;
   root.innerHTML = `<nav class="tabbar" id="tabbar">${TABS.map(t => `<button class="${adminTab === t[0] ? 'on' : ''}" data-t="${t[0]}">${t[1]}${t[0] === 'pub' && bbUnreadTotal ? `<span class="bd">${bbUnreadTotal}</span>` : ''}${t[0] === 'hw' && pend ? `<span class="bd">${pend}</span>` : ''}${t[0] === 'stu' && reqN ? `<span class="bd">${reqN}</span>` : ''}</button>`).join('')}</nav>`
-    + pane('stu', reqHtml(active) + html) + pane('grp', grpHtml(active)) + pane('hw', hwHtml(active)) + pane('voc', vocHtml(active)) + pane('plc', plcHtml(active)) + pane('sv', svHtml(active)) + pane('pub', bbHtml(active)) + pane('nud', nudHtml(active)) + pane('set', grpSetHtml() + themeHtml() + pubHtml());
+    + pane('stu', reqHtml(active) + html) + pane('grp', grpHtml(active)) + pane('hw', hwHtml(active)) + pane('voc', vocHtml(active)) + pane('plc', plcHtml(active)) + pane('sv', svHtml(active)) + pane('pub', bbHtml(active)) + pane('nud', nudHtml(active)) + pane('set', grpSetHtml() + ntSetHtml() + themeHtml() + pubHtml());
+  bindNt(root);
   root.querySelectorAll('#tabbar button').forEach(b => b.onclick = () => {
     adminTab = b.dataset.t; try{ localStorage.setItem('dc.adminTab', adminTab); }catch(e){}
     root.querySelectorAll('#tabbar button').forEach(x => x.classList.toggle('on', x === b));
@@ -1992,6 +2106,7 @@ function start(){
   unsubs.push(onSnapshot(collection(db, 'portal', uid, 'hwPool'), snap => { pool = {}; snap.forEach(d => pool[d.id] = d.data()); poolLoaded = true; render(); }, err => { console.error(err); poolLoaded = true; render(); }));
   unsubs.push(onSnapshot(doc(db, 'portal', uid, 'config', 'groups'), s => { groupsCfg = s.exists() ? s.data() : null; groupsLoaded = true; renderSoftA(); syncMembers(); }, err => console.error(err)));
   unsubs.push(onSnapshot(doc(db, 'portal', uid, 'config', 'theme'), s => { themeCfg = s.exists() ? s.data() : null; render(); }, err => console.error(err)));
+  unsubs.push(onSnapshot(doc(db, 'portal', uid, 'config', 'notify'), s => { ntCfgDoc = s.exists() ? s.data() : {}; render(); }, err => console.error(err)));
   unsubs.push(onSnapshot(doc(db, 'portal', uid, 'config', 'nudge'), s => { nudCfg = s.exists() ? s.data() : null; render(); }, err => console.error(err)));
   unsubs.push(onSnapshot(collection(db, 'portal', uid, 'requests'), snap => { reqs = {}; snap.forEach(d => reqs[d.id] = d.data()); render(); }, err => console.error(err)));
   unsubs.push(onSnapshot(query(collection(db, 'portal', uid, 'board'), orderBy('ts', 'desc'), limit(50)), snap => { bbPosts = snap.docs.map(d => Object.assign({ id: d.id }, d.data())); renderSoftA(); }, err => console.error(err)));
@@ -2012,7 +2127,7 @@ function start(){
 }
 
 try{ ptLoad().then(() => render()); }catch(e){}
-$('btnLogout').onclick = () => signOut(auth);
+$('btnLogout').onclick = () => { ntItems = []; ntLine = null; ntBarRender(); signOut(auth); };
 onAuthStateChanged(auth, user => {
   authReady = true; uid = user ? user.uid : null; loginErr = ''; gradeOpen = null; gdraft = null;
   if(uid) start(); else { stop(); render(); }

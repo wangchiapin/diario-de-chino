@@ -125,6 +125,7 @@ def new_page(browser, init):
         route.fulfill(status=200, content_type='application/javascript', body=STUBS[name])
     page.route('**/www.gstatic.com/**', handle)
     page.route('**/cdn.jsdelivr.net/npm/pinyin-pro**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=FAKE_PINYIN))
+    page.add_init_script("window.__ntUrl = '';")   # 測試不打真的通知網址
     page.add_init_script('window.__fb = %s;' % init)
     errs = []
     page.on('pageerror', lambda e: errs.append(str(e)))
@@ -296,6 +297,59 @@ HW_STATE = {'meta': {'title': '把字句', 'grammar': '把字句'}, 'opts': {'cu
     {'id': 's1', 'type': 'fill', 'enabled': True, 'bank': ['放'], 'items': [{'id': 'f1', 'enabled': True, 'zh': '請你__書放好。', 'answer': '把', 'es': 'Pon el libro.'}]},
     {'id': 's2', 'type': 'choice', 'enabled': True, 'bank': [], 'items': [{'id': 'c1', 'enabled': True, 'es': 'Elige', 'options': ['我書把放好', '我把書放好', '把我書放好'], 'answer': 1}]},
     {'id': 's3', 'type': 'sentence', 'enabled': True, 'bank': [], 'items': [{'id': 'se1', 'enabled': True, 'cue': '把', 'es': '', 'answer': '我把書放好。'}]}]}
+
+
+def notify_tests(browser, base):
+    import json, time as _t
+    print('\n通知：Email 與 WhatsApp 按鈕')
+    teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True}}
+    now = int(_t.time() * 1000)
+    store = {'portal/%s/students/s1' % TID: {'v': 1, 'name': 'María', 'archived': False, 'pay': 'single', 'taught': 1, 'tz': '', 'lessons': []},
+             'portal/%s/students/s2' % TID: {'v': 1, 'name': 'Pedro', 'archived': False, 'pay': 'single', 'taught': 1, 'tz': '', 'lessons': []},
+             'portal/%s/roster/s1' % TID: {'email': 'maria@example.com', 'name': 'María', 'wa': '+52 55 1234 5678'},
+             'portal/%s/roster/s2' % TID: {'email': 'pedro@example.com', 'name': 'Pedro', 'wa': '+34 600 111 222'},
+             'portal/%s/students/s2/hw/w0' % TID: {'wid': 'w0', 'title': '比較句', 'status': 'todo', 'assignedAt': now - 4 * 86400000, 'sections': [], 'answers': {}},
+             'portal/%s/hwPool/w1' % TID: {'id': 'w1', 'ts': now, 'upd': now, 'name': '把字句練習', 'grammar': '把字句', 'count': 3, 'data': json.dumps(HW_STATE)}}
+    calls = []
+    ctx, page, errs = new_page(browser, base_state(store, teacher))
+    def mail(route):
+        calls.append(json.loads(route.request.post_data))
+        route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body='{"ok":true,"sent":1}')
+    page.route('https://notify.test/**', mail)
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com'; window.__ntUrl = 'https://notify.test/exec';")
+    page.route('**/www.gstatic.com/**/firebase-auth.js', lambda r: r.fulfill(status=200, content_type='application/javascript', body=STUBS['firebase-auth.js'].replace('export function getAuth', 'export function __getAuth') + "\nexport function getAuth(a){ const x = __getAuth(a); let p = x; return new Proxy(x, { get(t, k){ if(k === 'currentUser') return Object.assign({}, t.currentUser, { getIdToken: async () => 'tok' }); return t[k]; } }); }"))
+    page.goto(base + 'admin.html'); page.wait_for_timeout(900)
+    check('學生名單有 WhatsApp 號碼欄', page.input_value('tr[data-id=s1] .waIn') == '+52 55 1234 5678')
+    page.select_option('tr[data-id=s2] .mlSel', 'en'); page.wait_for_timeout(250)
+    check('可以把學生的通知語言改成英文', page.evaluate("window.__fb.store['portal/%s/roster/s2'].mailLang" % TID) == 'en')
+    tab(page, 'hw')
+    late = page.locator('#ntLate a.ntWa')
+    check('3 天還沒交：出現催的按鈕，英文、開網頁版', late.count() == 1 and late.get_attribute('href').startswith('https://web.whatsapp.com/send?phone=34600111222&text=Hi%20Pedro'))
+    check('還沒做任何事：沒有通知框', not page.locator('#ntBar').is_visible())
+    page.click('.hwrow[data-wid=w1] [data-a=assign]'); page.check('.picks input[data-sid=s1]')
+    page.click('.hwrow[data-wid=w1] [data-a=send]'); page.wait_for_timeout(900)
+    check('發作業後請腳本寄信，只給學生代號，不給信箱', len(calls) == 1 and calls[0] == {'type': 'assign', 'sids': ['s1'], 'token': 'tok', 'wid': 'w1'}, calls)
+    check('顯示信已寄出', 'Email 已寄給 1 位' in page.inner_text('#ntBar'))
+    href = page.get_attribute('#ntBar a.ntWa', 'href')
+    check('出現 WhatsApp 按鈕，號碼正確、字已打好', href.startswith('https://web.whatsapp.com/send?phone=525512345678&text=%C2%A1Hola%20Mar'), href)
+    if os.environ.get('SHOTS'):
+        page.set_viewport_size({'width': 1100, 'height': 620}); page.wait_for_timeout(300); page.screenshot(path='/tmp/shots/nt_assign.png')
+    page.set_viewport_size({'width': 390, 'height': 800}); page.wait_for_timeout(300)
+    bb, tb = page.locator('#ntBar').bounding_box(), page.locator('#tabbar').bounding_box()
+    check('手機上通知框在分頁列上面，不擋按鈕', bb['y'] + bb['height'] <= tb['y'], [bb, tb])
+    page.click('#ntClose'); tab(page, 'set')
+    check('設定頁有 9 個開關', page.locator('#ntSet [data-ntk]').count() == 9)
+    if os.environ.get('SHOTS'):
+        page.set_viewport_size({'width': 1100, 'height': 620}); page.wait_for_timeout(300); page.screenshot(path='/tmp/shots/nt_set.png')
+    page.uncheck('#ntSet [data-ntk=late]'); page.wait_for_timeout(300)
+    tab(page, 'hw')
+    check('關掉「3 天還沒交」：卡片消失', page.locator('#ntLate').count() == 0)
+    if os.environ.get('SHOTS'):
+        page.evaluate("window.__fb.store['portal/%s/config/notify'] = {}; window.__fb.subs.forEach(s => s.fire())" % TID)
+        tab(page, 'stu'); page.set_viewport_size({'width': 390, 'height': 780}); page.wait_for_timeout(400)
+        page.locator('tr[data-id=s1]').scroll_into_view_if_needed(); page.screenshot(path='/tmp/shots/nt_phone.png')
+    check('通知：沒有頁面錯誤', not errs, errs)
+    ctx.close()
 
 
 def hw_admin_tests(browser, base):
@@ -2465,6 +2519,7 @@ with sync_playwright() as p:
     sync_tests(browser, base)
     subcard_tests(browser, base)
     preview_tests(browser, base)
+    notify_tests(browser, base)
     hw_admin_tests(browser, base)
     hw_student_tests(browser, base)
     hw_grade_tests(browser, base)

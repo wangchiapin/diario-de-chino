@@ -256,6 +256,7 @@ button.link{background:none;border:0;color:var(--accent);font:inherit;font-size:
 <script src="portal-survey.js"></script>
 <script src="portal-pinyin.js"></script>
 <script src="portal-group.js"></script>
+<script src="portal-notify.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -552,7 +553,7 @@ function renderNotListed(root, user){
   if(!reqTried && !PREVIEW){
     reqTried = true;
     setDoc(doc(db, 'portal', tid, 'requests', user.uid), { email: String(user.email).toLowerCase(), uid: user.uid, at: Date.now() })
-      .then(() => { reqOk = true; render(); }).catch(err => console.error(err));
+      .then(() => { reqOk = true; render(); ntPing({ type: 'register', id: user.uid }); }).catch(err => console.error(err));
   }
 }
 function renderError(root){
@@ -746,7 +747,7 @@ async function placeLoad(){
 function placeSave(rec){
   const data = Object.assign({ src: 'portal', sid: studentId }, rec, { name: String(studentDoc.name || '').slice(0, 40) || 'student' });
   if(PREVIEW) return Promise.resolve();
-  return addDoc(collection(db, 'portal', tid, 'placements'), data).then(() => { placeHist = [data].concat(placeHist || []); });
+  return addDoc(collection(db, 'portal', tid, 'placements'), data).then(ref => { if(ref && ref.id) ntPing({ type: 'placement', id: ref.id }); placeHist = [data].concat(placeHist || []); });
 }
 function placeHistHtml(){
   if(!placeHist || !placeHist.length) return '';
@@ -984,7 +985,8 @@ async function sendBoard(kind){
   boardBusy = true; boardMsg = ''; render();
   try{
     const data = kind === 'wall' ? { sid: studentId, name: String(studentDoc.name || ''), text: txt, ts: Date.now() } : { sid: studentId, from: 's', text: txt, ts: Date.now() };
-    await addDoc(collection(db, 'portal', tid, kind), data);
+    const ref = await addDoc(collection(db, 'portal', tid, kind), data);
+    if(kind === 'dm' && ref && ref.id) ntPing({ type: 'dm', id: ref.id });
     if(kind === 'wall') wallDraft = ''; else dmDraft = '';
   }catch(e){ console.error(e); boardMsg = BT('sendErr'); }
   boardBusy = false; render();
@@ -1332,7 +1334,9 @@ function hwActionDraw(d){
     $('hwYes').onclick = async () => {
       clearTimeout(hwTimer); $('hwYes').disabled = true;
       if(TRYHW) return tryGrade(d);
+      const wid = hwOpen;
       const ok = await hwSave({ status: 'submitted', submittedAt: Date.now() });
+      if(ok && wid) ntPing({ type: 'submitted', sid: studentId, id: wid });
       if(!ok){ hwConfirming = false; hwActionDraw(d); }
     };
   }

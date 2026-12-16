@@ -197,3 +197,11 @@ python3 tests/smoke.py     # 用瀏覽器開學生頁與後台（Firebase 用假
 後台「作業」每份作業旁有「試寫」按鈕，開 `index.html?try=作業編號`（要先登入後台）。畫面和學生作答頁一樣，可切換 ES／EN／繁／简；交卷後在本機自動批改（選擇、填空、排序、配對有分數；翻譯、造句不計分，只對照標準答案）。答案不寫進任何資料。
 
 - 作業的拼音／注音：練習單選了「練習頁加注音／拼音」，發給學生時作業會帶 `rb`（`pinyin`／`zhuyin`），學生頁在題目、選項、字詞庫、排序字塊的中文字上方加讀音（拼音照 GoodTeacher 讀音，注音由拼音轉換，`portal-pinyin.js` 的轉換和練習單產生器要保持一致）。已經發出去的舊作業沒有 `rb`，要重新發一次才會有。
+
+### 通知（Email 與 WhatsApp）
+
+- 給學生（Email 自動＋後台浮出「用 WhatsApp 通知」按鈕）：發作業、第一次完成批改、發問卷、確認註冊。「作業 3 天還沒交」只有 WhatsApp 按鈕（後台「作業」分頁）。
+- 給老師（Email）：學生交作業、新學生註冊、學生私訊（10 分鐘內一封）、有人做完能力測驗。
+- 開關在後台「設定 → 通知」，存在 `config/notify`。學生的 WhatsApp 號碼和通知語言在學生名單填，存在 `roster/{sid}` 的 `wa`、`mailLang`（群組成員沒填 `wa` 時用 `subWa`）。不用改 Firestore 規則。
+- 寄信程式是 `apps-script/Notify.gs`，貼在跟日誌 `Code.gs` 同一個 Apps Script 專案、部署成網頁應用程式；網址填在 `portal-notify.js` 的 `NT_URL`（空的就不寄信）。防亂寄的做法寫在 `Notify.gs` 開頭。改了作業、問卷、私訊、註冊、測驗或 roster 的欄位，記得一起改這支。
+- 測試：`node tests/notify.js`（含寄信程式，Google 服務用假的），畫面測試在 `tests/smoke.py` 的 `notify_tests`。
