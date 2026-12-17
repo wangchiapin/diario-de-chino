@@ -2669,6 +2669,53 @@ def nolog_tests(browser, base):
     check('不用日誌的學生：不跳視窗', popup('lucia@example.com') == 0)
 
 
+def reddot_tests(browser, base):
+    print('\n問卷、能力測驗紅點')
+    old, new = 1700000000000, 1790000000000
+    seen0 = 1750000000000
+    def pl(ts, n): return {'src': 'web', 'name': n, 'mode': 'quick', 'ts': ts, 'reached': 2, 'cefr': 'A2', 'tocfl': '2', 'right': 10, 'total': 20, 'by': {}, 'py': False}
+    st = {
+        'portal/%s/students/s1' % TID: {'v': 1, 'name': 'Pedro', 'archived': False, 'lessons': [], 'log': []},
+        'portal/%s/svRounds/r1' % TID: {'title': '年度問卷', 'createdAt': old, 'sids': ['s1'], 'qs': [], 'zh': 'tc', 'fl': 'es', 'pub': True, 'open': True},
+        'portal/%s/students/s1/sv/r1' % TID: {'status': 'submitted', 'assignedAt': old, 'submittedAt': new, 'answers': {}, 'questions': []},
+        'portal/%s/svResp/a' % TID: {'rid': 'r1', 'name': 'Ana', 'answers': {}, 'ts': new},
+        'portal/%s/svResp/b' % TID: {'rid': 'r1', 'name': 'Old', 'answers': {}, 'ts': old},
+        'portal/%s/placements/p1' % TID: pl(new, 'Nueva'),
+        'portal/%s/placements/p2' % TID: pl(old, 'Vieja'),
+        'portal/%s/config/seen' % TID: {'base': seen0, 'sv': {}},
+    }
+    teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': False}}
+    def open_admin(store):
+        ctx, page, errs = new_page(browser, base_state(store, teacher))
+        page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
+        page.goto(base + 'admin.html'); page.wait_for_timeout(1200)
+        return ctx, page, errs
+    dot = lambda page, k: page.locator('#tabbar [data-t=%s] .bd' % k)
+    ctx, page, errs = open_admin(st)
+    check('問卷分頁紅點 2（學生交的＋公開連結，舊的不算）', dot(page, 'sv').count() == 1 and dot(page, 'sv').inner_text() == '2')
+    check('測驗分頁紅點 1（舊的不算）', dot(page, 'plc').count() == 1 and dot(page, 'plc').inner_text() == '1')
+    page.click('#tabbar [data-t=sv]'); page.wait_for_timeout(200)
+    check('那一份問卷寫「2 份新的」', page.inner_text('[data-rid=r1] .svNew') == '2 份新的')
+    check('只點進分頁、還沒看結果：紅點還在', dot(page, 'sv').count() == 1)
+    page.click('[data-rid=r1] [data-a=res]'); page.wait_for_timeout(400)
+    check('按「看結果」：問卷紅點消掉', dot(page, 'sv').count() == 0 and page.locator('.svNew').count() == 0)
+    check('測驗紅點不受影響', dot(page, 'plc').count() == 1)
+    page.click('#tabbar [data-t=plc]'); page.wait_for_timeout(400)
+    check('點進「測驗」：紅點消掉', dot(page, 'plc').count() == 0)
+    check('新的那一筆標「新」，只有一筆', page.locator('.plNew').count() == 1)
+    saved = page.evaluate("window.__fb.store['portal/%s/config/seen']" % TID)
+    check('看過的時間有存起來', saved.get('plc', 0) >= new and saved['sv'].get('r1', 0) >= new, saved)
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+    st2 = dict(st); st2['portal/%s/config/seen' % TID] = saved
+    ctx, page, errs = open_admin(st2)
+    check('重開後台：兩個紅點都不會再出現', dot(page, 'sv').count() == 0 and dot(page, 'plc').count() == 0); ctx.close()
+    st3 = dict(st); del st3['portal/%s/config/seen' % TID]
+    for k in ['portal/%s/placements/p1' % TID, 'portal/%s/svResp/a' % TID, 'portal/%s/students/s1/sv/r1' % TID]: del st3[k]
+    ctx, page, errs = open_admin(st3)
+    check('第一次啟用：原本就有的問卷和測驗都當作看過', dot(page, 'sv').count() == 0 and dot(page, 'plc').count() == 0)
+    check('第一次啟用：記下起算時間', page.evaluate("(window.__fb.store['portal/%s/config/seen'] || {}).base > 0" % TID)); ctx.close()
+
+
 srv, base = serve()
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
@@ -2701,6 +2748,7 @@ with sync_playwright() as p:
     theme_tests(browser, base)
     recap_tests(browser, base)
     nolog_tests(browser, base)
+    reddot_tests(browser, base)
     browser.close()
 print('\n' + ('有 %d 項沒通過（通過 %d 項）' % (failed, passed) if failed else '全部通過（%d 項）' % passed) + '\n')
 sys.exit(1 if failed else 0)
