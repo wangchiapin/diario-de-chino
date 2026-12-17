@@ -1113,13 +1113,15 @@ async function sendBoard(kind){
   boardBusy = false; render();
 }
 
-let rosterReady = false, nudCfg = null, nudCfgTried = false, nudEntered = false, nudTimer = null, nudBox = null;
+let rosterReady = false, nudSkip = false, nudCfg = null, nudCfgTried = false, nudEntered = false, nudTimer = null, nudBox = null;
 const nudOn = () => !!(studentDoc && !studentDoc.archived && feat('nud') && !(rosterData && rosterData.nudge && rosterData.nudge.on === false));
 const nudSeen = () => { try{ return JSON.parse(LS.get('dc.seen.' + studentId) || '{}') || {}; }catch(e){ return {}; } };
 const nudMarkSeen = id => { if(PREVIEW) return; const s = nudSeen(); s[id] = 1; LS.set('dc.seen.' + studentId, JSON.stringify(s)); };
 async function nudLoadCfg(){
   if(nudCfgTried) return; nudCfgTried = true;
   try{ const s = await getDoc(doc(db, 'portal', tid, 'config', 'nudge')); nudCfg = s.exists() ? s.data() : null; }catch(e){ nudCfg = null; }
+  // 老師標成「不用日誌」的學生，不跳視窗
+  try{ const s = await getDoc(doc(db, 'portal', tid, 'config', 'nolog')); nudSkip = !!(s.exists() && (s.data().ids || {})[studentId]); }catch(e){ nudSkip = false; }
 }
 function nudClose(){ if(nudBox){ nudBox.remove(); nudBox = null; } }
 function nudShow(item){
@@ -1143,6 +1145,7 @@ async function nudMaybeStart(){
   if(nudEntered || !rosterReady || !docLoaded || !hwLoaded || !studentDoc || hwOpen || !nudOn()) return;
   nudEntered = true;
   await nudLoadCfg();
+  if(nudSkip) return;
   const todayLocal = pcLocalParts(Date.now(), effectiveTz()).date;
   const vars = { n: studentDoc.taught || 0, t: nudSpan(studentDoc.since, todayLocal, lang) };
   const item = nudOnEnter({ cfg: nudCfg, lang, pool: nudPoolNow(), vars, reminders: nudReminders(nudCfg, nudReminderCtx()) }, Math.random);
@@ -1155,7 +1158,7 @@ function nudTick(){
   const q = nudMakeQuestion(nudPoolNow(), lang, Math.random);
   if(q) nudShow(q);
 }
-function nudStop(){ clearInterval(nudTimer); nudTimer = null; nudClose(); nudEntered = false; rosterReady = false; rosterData = null; nudCfgTried = false; nudCfg = null; }
+function nudStop(){ clearInterval(nudTimer); nudTimer = null; nudClose(); nudEntered = false; rosterReady = false; rosterData = null; nudCfgTried = false; nudCfg = null; nudSkip = false; }
 
 /* ───────── 作業 ───────── */
 let hwDocs = {}, hwLoaded = false, hwErr = false, unsubHw = null;

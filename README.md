@@ -214,3 +214,6 @@ python3 tests/smoke.py     # 用瀏覽器開學生頁與後台（Firebase 用假
 - 程式在 `portal-recap.js`（年份 `RECAP_YEAR`、文字 `RECAP_TEXT`）。
 
 年度回顧的 Q 版圖在 `recap-img/`，哪一頁用哪張圖、放幾發煙火，改 `portal-recap.js` 的 `RECAP_BEN`。系統開了「減少動態效果」時不播動畫。
+
+### 不用日誌的學生
+還在上課、但不會用學生日誌的一對一學生，在後台「學生」分頁他那一列按「不用日誌」，會收到下面的「不用日誌」區：不出現在派作業、問卷、單字、彈跳視窗、年度回顧的名單，不寄信給他（確認註冊的信除外），也不跳視窗。按「改回有用日誌」就回來。存在 `portal/{tid}/config/nolog` 的 `ids`。

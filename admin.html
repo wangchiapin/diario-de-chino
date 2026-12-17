@@ -281,6 +281,7 @@ function ntBarRender(){
 }
 /* 事情「已經存成功」之後才呼叫；不等它、也不會丟錯誤，所以不影響發作業、批改 */
 async function ntEvent(kind, sids, extra, titleOf){
+  if(kind !== 'confirmed') sids = sids.filter(sid => !isNolog(sid));
   if(!sids.length || !ntOn(kind)) return;
   ntItems = sids.map(sid => ({ kind, sid, title: titleOf ? titleOf(sid) : '', done: false }));
   if(!ntUrl()){ ntLine = null; return ntBarRender(); }
@@ -747,8 +748,8 @@ function nudReadFormRaw(root){
   return { enc: { tc: root.querySelector('#eTc').value, sc: root.querySelector('#eSc').value, es: root.querySelector('#eEs').value, en: root.querySelector('#eEn').value }, rem };
 }
 
-function hwHtml(active){
-  let h = pendingHtml(active) + ntLateHtml(active) + `<div class="card"><h2>作業（從練習單產生器發布）</h2>`;
+function hwHtml(active, using){
+  let h = pendingHtml(active) + ntLateHtml(using) + `<div class="card"><h2>作業（從練習單產生器發布）</h2>`;
   const ids = Object.keys(pool).sort((a, b) => (pool[b].upd || pool[b].ts || 0) - (pool[a].upd || pool[a].ts || 0));
   if(!poolLoaded){ h += '<div class="muted">載入中…</div>'; }
   else if(!ids.length){ h += `<div class="muted small">還沒有作業。</div>${helpBox('hw0', '到練習單產生器，登入 Google 後按「發布給學生頁」，作業就會出現在這裡。第一次要先在下面「發布帳號」設定。')}`; }
@@ -762,11 +763,11 @@ function hwHtml(active){
     if(back && back.wid === wid) h += backPanelHtml(rows.find(x => x.sid === back.sid));
     if(assignOpen === wid){
       const sel = assignSel[wid] || {};
-      h += `${picksHtml(active, sid => {
+      h += `${picksHtml(using, sid => {
         const done = (hw[sid] || {})[wid], noMail = !roster[sid];
         return `<label><input type="checkbox" data-sid="${esc(sid)}" ${done ? 'disabled' : ''} ${sel[sid] && !done ? 'checked' : ''}>${esc(students[sid].name)}${done ? '（已發過）' : ''}${noMail && !done ? '（還沒填電子郵件）' : ''}</label>`;
       })}
-      <div class="row" style="margin-top:6px">${hasSections(active) ? '' : '<button class="tiny quiet" data-a="all">全選</button>'}<button class="tiny" data-a="send">發出</button><span class="small ${hwNote[wid] && !hwNote[wid].ok ? 'err' : 'ok'}">${esc(hwNote[wid] ? hwNote[wid].text : '')}</span></div>`;
+      <div class="row" style="margin-top:6px">${hasSections(using) ? '' : '<button class="tiny quiet" data-a="all">全選</button>'}<button class="tiny" data-a="send">發出</button><span class="small ${hwNote[wid] && !hwNote[wid].ok ? 'err' : 'ok'}">${esc(hwNote[wid] ? hwNote[wid].text : '')}</span></div>`;
     }
     h += '</div>';
   });
@@ -1314,7 +1315,7 @@ async function addAdmin(){
 }
 async function sendAssign(wid){
   const st = poolState(wid), sel = assignSel[wid] || {};
-  const pick = Object.keys(sel).filter(sid => sel[sid] && students[sid] && !students[sid].archived && !(hw[sid] || {})[wid]);
+  const pick = Object.keys(sel).filter(sid => sel[sid] && students[sid] && !students[sid].archived && !isNolog(sid) && !(hw[sid] || {})[wid]);
   if(!pick.length){ hwNote[wid] = { text: '請先勾選要發給哪些學生', ok: false }; return render(); }
   if(!st || !st.sections){ hwNote[wid] = { text: '這份作業的內容讀不出來，請回產生器重新發布', ok: false }; return render(); }
   let okN = 0, failN = 0; const okSids = [], docs = {};
@@ -1648,7 +1649,7 @@ async function svDelete(id){
 async function svSend(){
   const s = surveys[svPub.id];
   if(!s){ svPub = null; return render(); }
-  const pick = Object.keys(svPub.sel).filter(sid => svPub.sel[sid] && students[sid] && !students[sid].archived);
+  const pick = Object.keys(svPub.sel).filter(sid => svPub.sel[sid] && students[sid] && !students[sid].archived && !isNolog(sid));
   if(!pick.length){ svSetMsg('請先勾選要發給哪些學生', false); return render(); }
   const err = svValidate(s); if(err){ svSetMsg(err, false); return render(); }
   const rid = svNewId('r'), qs = svPublishQs(s), now = Date.now(), intro = svPublishIntro(s);
@@ -1894,7 +1895,7 @@ function svResultsHtml(rid, active){
     ${pubRows ? `<div class="svpub"><div class="muted small" style="margin:6px 0 2px">公開連結收到的回覆：幫每份選是哪位學生（可以不選）</div>${pubRows}</div>` : ''}
     ${body}</div>`;
 }
-function svHtml(active){
+function svHtml(active, using){
   if(svEdit) return svEditHtml();
   const sids = Object.keys(surveys).sort((a, b) => (surveys[b].updatedAt || 0) - (surveys[a].updatedAt || 0));
   const rids = Object.keys(svRounds).sort((a, b) => (svRounds[b].createdAt || 0) - (svRounds[a].createdAt || 0));
@@ -1910,8 +1911,8 @@ function svHtml(active){
     if(svPub && svPub.id === id){
       h += `<div style="margin-top:8px"><div class="row small"><span class="muted">中文</span><label><input type="radio" name="svzh" value="tc" ${svPub.zh === 'tc' ? 'checked' : ''}> 繁體</label><label><input type="radio" name="svzh" value="sc" ${svPub.zh === 'sc' ? 'checked' : ''}> 簡體</label>
         <span class="muted" style="margin-left:10px">外語</span><label><input type="radio" name="svfl" value="es" ${svPub.fl === 'es' ? 'checked' : ''}> Español</label><label><input type="radio" name="svfl" value="en" ${svPub.fl === 'en' ? 'checked' : ''}> English</label></div>
-        ${picksHtml(active, sid => `<label><input type="checkbox" data-sid="${esc(sid)}" ${svPub.sel[sid] ? 'checked' : ''}>${esc(students[sid].name)}${!roster[sid] ? '（還沒填電子郵件）' : ''}</label>`)}
-        <div class="row" style="margin-top:6px">${hasSections(active) ? '' : '<button class="tiny quiet" data-a="all">全選</button>'}<button class="tiny" data-a="send">發給勾選的學生</button><span class="muted small">或</span><button class="tiny" data-a="pubLink">建立公開連結（給沒用日誌的學生）</button></div></div>`;
+        ${picksHtml(using, sid => `<label><input type="checkbox" data-sid="${esc(sid)}" ${svPub.sel[sid] ? 'checked' : ''}>${esc(students[sid].name)}${!roster[sid] ? '（還沒填電子郵件）' : ''}</label>`)}
+        <div class="row" style="margin-top:6px">${hasSections(using) ? '' : '<button class="tiny quiet" data-a="all">全選</button>'}<button class="tiny" data-a="send">發給勾選的學生</button><span class="muted small">或</span><button class="tiny" data-a="pubLink">建立公開連結（給沒用日誌的學生）</button></div></div>`;
     }
     h += '</div>';
   });
@@ -1995,6 +1996,7 @@ function render(){
   const archived = ids.filter(id => students[id].archived && !students[id].group);   // 停用的群組成員列在群組分頁
   const solo = active.filter(id => !students[id].group);   // 一對一（日誌來的）；群組成員另外列在群組卡片
   const missingTz = solo.filter(id => !students[id].tz).length;
+  const using = active.filter(id => !isNolog(id)), soloUse = solo.filter(id => !isNolog(id)), soloNo = solo.filter(isNolog);
 
   let html = `<div class="card c-half">
     <h2>學生網址</h2>
@@ -2012,10 +2014,10 @@ function render(){
   if(!ids.some(id => !students[id].group)){
     html += `<div class="card">還沒有學生資料。請先打開「華語教學日誌」，到 ⚙️ 設定 → 🎓 學生頁，按「立即更新學生頁」。</div>`;
   }else{
-    html += `<div class="card"><h2>對照表：學生 ↔ 電子郵件（${solo.length} 位在學）</h2>
+    html += `<div class="card"><h2>對照表：學生 ↔ 電子郵件（${solo.length} 位在學）</h2>${nologMsg ? `<div class="small err">${esc(nologMsg)}</div>` : ''}
       ${missingTz ? `<div class="muted small" style="margin-bottom:6px">有 ${missingTz} 位學生還沒設定所在地。</div>${helpBox('tz', '學生頁會先用他們裝置的時區；到日誌「課表及學生設定」選好所在地就會自動帶入。')}` : ''}
       <table><thead><tr><th>學生</th><th>付費</th><th>已上</th><th>上了多久</th><th>時區</th><th>日誌更新</th><th>中文字</th><th>登入用電子郵件</th><th></th></tr></thead><tbody>`;
-    solo.forEach(id => {
+    soloUse.forEach(id => {
       const s = students[id], r = roster[id], m = rowMsg[id];
       html += `<tr data-id="${esc(id)}">
         <td><b>${esc(s.name)}</b></td><td${s.pay === 'package' && s.remaining < 0 ? ' class="err"' : ''}>${esc(payText(s))}</td><td>${s.taught || 0} 堂</td>
@@ -2023,10 +2025,11 @@ function render(){
         <td class="small">${esc(s.tz || '（沒設定）')}</td><td class="small">${esc(fmtTime(s.updatedAt))}</td>
         <td>${r ? `<select class="zhSel" title="學生頁一打開時的中文字；學生自己改過就以他的為準"><option value="sc"${r.script !== 'tc' ? ' selected' : ''}>簡體</option><option value="tc"${r.script === 'tc' ? ' selected' : ''}>繁體</option></select>` : '<span class="muted small">—</span>'}</td>
         <td class="em"><input type="email" class="emIn" value="${esc(drafts[id] != null ? drafts[id] : (r ? r.email : ''))}" placeholder="student@example.com" autocapitalize="off">${ntCells(id, r)}</td>
-        <td><button class="save">儲存</button> <a class="pv" href="index.html?preview=${encodeURIComponent(id)}" target="_blank" rel="noopener">預覽</a><div class="small ${m && !m.ok ? 'err' : 'ok'}">${esc(m ? m.text : (r ? '已設定' : ''))}</div></td></tr>`;
+        <td><button class="save">儲存</button> <a class="pv" href="index.html?preview=${encodeURIComponent(id)}" target="_blank" rel="noopener">預覽</a> <button class="tiny quiet nlSet" data-nl="${esc(id)}" title="還在上課但不會用學生日誌：收起來，不派作業、不寄信、不跳視窗">不用日誌</button><div class="small ${m && !m.ok ? 'err' : 'ok'}">${esc(m ? m.text : (r ? '已設定' : ''))}</div></td></tr>`;
     });
     html += `</tbody></table></div>`;
-    html += recapAdminHtml(solo);
+    if(soloNo.length) html += `<div class="card" id="nlBox"><details><summary>不用日誌（${soloNo.length} 位）</summary><div class="small muted" style="margin:6px 0">還在上課，課表和堂數照常記。不會出現在派作業、問卷、年度回顧的名單，也不寄信、不跳視窗。</div>${soloNo.map(id => `<div class="row" style="padding:5px 0"><b>${esc(students[id].name)}</b><button class="tiny quiet nlBack" data-nl="${esc(id)}">改回有用日誌</button></div>`).join('')}</details></div>`;
+    html += recapAdminHtml(soloUse);
     if(archived.length) html += `<div class="card"><details><summary class="muted">已停課的學生（${archived.length} 位）</summary><div class="small muted" style="margin-top:6px">${archived.map(id => esc(students[id].name)).join('、')}　（他們看不到任何資料）</div></details></div>`;
   }
   const pend = active.reduce((n, sid) => n + Object.keys(hw[sid] || {}).filter(w => hw[sid][w].status === 'submitted').length, 0);
@@ -2036,7 +2039,7 @@ function render(){
   if(!TABS.some(t => t[0] === adminTab)) adminTab = 'stu';
   const pane = (k, h) => `<section class="tabp ${adminTab === k ? '' : 'hidden'}" data-p="${k}">${h}</section>`;
   root.innerHTML = `<nav class="tabbar" id="tabbar">${TABS.map(t => `<button class="${adminTab === t[0] ? 'on' : ''}" data-t="${t[0]}">${t[1]}${t[0] === 'pub' && bbUnreadTotal ? `<span class="bd">${bbUnreadTotal}</span>` : ''}${t[0] === 'hw' && pend ? `<span class="bd">${pend}</span>` : ''}${t[0] === 'stu' && reqN ? `<span class="bd">${reqN}</span>` : ''}</button>`).join('')}</nav>`
-    + pane('stu', reqHtml(active) + html) + pane('grp', grpHtml(active)) + pane('hw', hwHtml(active)) + pane('voc', vocHtml(active)) + pane('plc', plcHtml(active)) + pane('sv', svHtml(active)) + pane('pub', bbHtml(active)) + pane('nud', nudHtml(active)) + pane('set', grpSetHtml() + ntSetHtml() + themeHtml() + pubHtml());
+    + pane('stu', reqHtml(active) + html) + pane('grp', grpHtml(active)) + pane('hw', hwHtml(active, using)) + pane('voc', vocHtml(using)) + pane('plc', plcHtml(active)) + pane('sv', svHtml(active, using)) + pane('pub', bbHtml(active)) + pane('nud', nudHtml(using)) + pane('set', grpSetHtml() + ntSetHtml() + themeHtml() + pubHtml());
   bindNt(root);
   root.querySelectorAll('#tabbar button').forEach(b => b.onclick = () => {
     adminTab = b.dataset.t; try{ localStorage.setItem('dc.adminTab', adminTab); }catch(e){}
@@ -2045,7 +2048,8 @@ function render(){
     toTop();
   });
   bindRecap(root);
-  bindHw(root, active); bindSv(root, active); bindNud(root); bindReq(root); bindVoc(root); bindBb(root); bindGrp(root); bindGrpSet(root);
+  root.querySelectorAll('.nlSet, .nlBack').forEach(b => b.onclick = () => setNolog(b.dataset.nl, b.classList.contains('nlSet')));
+  bindHw(root, using); bindSv(root, using); bindNud(root); bindReq(root); bindVoc(root); bindBb(root); bindGrp(root); bindGrpSet(root);
   root.querySelectorAll('tr[data-pid] .plDel').forEach(b => b.onclick = async () => {
     const id = b.closest('tr').dataset.pid;
     if(!confirm('刪除這筆測驗結果？')) return;
@@ -2144,11 +2148,23 @@ function syncHw(){
       err => console.error(err));
   });
 }
-function stop(){ unsubs.forEach(u => u()); unsubs = []; Object.keys(hwUnsubs).forEach(id => hwUnsubs[id]()); hwUnsubs = {}; hw = {}; Object.keys(svUnsubs).forEach(id => svUnsubs[id]()); svUnsubs = {}; sv = {}; surveys = {}; svRounds = {}; svResps = []; svTr = {}; svTrMsg = ''; svEdit = null; svPub = null; svView = null; svMsg = null; pool = {}; poolLoaded = false; admins = {}; reqs = {}; lists = {}; marks = {}; bbPosts = []; bbWall = []; bbDm = []; placements = []; notes = {}; noteDraft = {}; members = {}; membersLoaded = false; membersErr = false; dmSeen = {}; groupsCfg = null; groupsLoaded = false; grpDraft = { name: '', add: {}, rename: {} }; grpMsg = {}; grpSync = null; }
+/* 「不用日誌」的一對一學生：還在上課，但不出現在派作業、問卷、回顧等名單，也不寄信給他。存在 config/nolog 的 ids */
+let nolog = {}, nologMsg = '';
+const isNolog = id => !!nolog[id] && !(students[id] && students[id].group);
+async function setNolog(id, v){
+  const ids = Object.assign({}, nolog);
+  if(v) ids[id] = true; else delete ids[id];
+  nologMsg = '';
+  try{ await setDoc(doc(db, 'portal', uid, 'config', 'nolog'), { ids }); nolog = ids; }
+  catch(err){ console.error(err); nologMsg = '儲存失敗，請再試一次'; }
+  render();
+}
+function stop(){ nolog = {}; nologMsg = ''; unsubs.forEach(u => u()); unsubs = []; Object.keys(hwUnsubs).forEach(id => hwUnsubs[id]()); hwUnsubs = {}; hw = {}; Object.keys(svUnsubs).forEach(id => svUnsubs[id]()); svUnsubs = {}; sv = {}; surveys = {}; svRounds = {}; svResps = []; svTr = {}; svTrMsg = ''; svEdit = null; svPub = null; svView = null; svMsg = null; pool = {}; poolLoaded = false; admins = {}; reqs = {}; lists = {}; marks = {}; bbPosts = []; bbWall = []; bbDm = []; placements = []; notes = {}; noteDraft = {}; members = {}; membersLoaded = false; membersErr = false; dmSeen = {}; groupsCfg = null; groupsLoaded = false; grpDraft = { name: '', add: {}, rename: {} }; grpMsg = {}; grpSync = null; }
 function start(){
   stop(); students = {}; roster = {}; studentsLoaded = rosterLoaded = false; loadErr = '';
   const onErr = err => { console.error(err); loadErr = err && err.code === 'permission-denied' ? '沒有權限讀取：Firestore 規則還沒加 portal 那段（見 README）。' : '讀取失敗，請重新整理。'; render(); };
   unsubs.push(onSnapshot(collection(db, 'portal', uid, 'students'), snap => { students = {}; snap.forEach(d => students[d.id] = d.data()); studentsLoaded = true; syncHw(); render(); syncMembers(); }, onErr));
+  unsubs.push(onSnapshot(doc(db, 'portal', uid, 'config', 'nolog'), s => { nolog = s.exists() ? (s.data().ids || {}) : {}; render(); }, err => console.error(err)));
   unsubs.push(onSnapshot(collection(db, 'portal', uid, 'hwPool'), snap => { pool = {}; snap.forEach(d => pool[d.id] = d.data()); poolLoaded = true; render(); }, err => { console.error(err); poolLoaded = true; render(); }));
   unsubs.push(onSnapshot(doc(db, 'portal', uid, 'config', 'groups'), s => { groupsCfg = s.exists() ? s.data() : null; groupsLoaded = true; renderSoftA(); syncMembers(); }, err => console.error(err)));
   unsubs.push(onSnapshot(doc(db, 'portal', uid, 'config', 'theme'), s => { themeCfg = s.exists() ? s.data() : null; render(); }, err => console.error(err)));

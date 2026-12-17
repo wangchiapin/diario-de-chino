@@ -2617,6 +2617,58 @@ def recap_tests(browser, base):
     check('寄信流程沒有錯誤訊息', not errs, errs); ctx.close()
 
 
+def nolog_tests(browser, base):
+    print('\n不用日誌')
+    stu = lambda n: {'v': 1, 'name': n, 'archived': False, 'pay': 'single', 'taught': 3, 'tz': 'America/Mexico_City', 'lessons': [], 'log': []}
+    st = {
+        'portal/%s/students/s1' % TID: stu('Pedro'), 'portal/%s/students/s2' % TID: stu('Lucia'),
+        'portal/%s/roster/s1' % TID: {'email': 'pedro@example.com', 'name': 'Pedro'},
+        'portal/%s/roster/s2' % TID: {'email': 'lucia@example.com', 'name': 'Lucia'},
+    }
+    teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': False}}
+    ctx, page, errs = new_page(browser, base_state(st, teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
+    page.goto(base + 'admin.html'); page.wait_for_timeout(900)
+    check('一開始兩位都在名單、沒有收合區', page.locator('tr[data-id]').count() == 2 and page.locator('#nlBox').count() == 0)
+    page.click('tr[data-id=s2] .nlSet'); page.wait_for_timeout(400)
+    check('按「不用日誌」：存進 config/nolog', page.evaluate("window.__fb.store['portal/%s/config/nolog']" % TID) == {'ids': {'s2': True}})
+    check('學生列表只剩 Pedro', page.locator('tr[data-id]').count() == 1 and page.locator('tr[data-id=s1]').count() == 1)
+    check('Lucia 收在「不用日誌（1 位）」', '不用日誌（1 位）' in page.inner_text('#nlBox'))
+    check('年度回顧名單沒有 Lucia', page.locator('tr[data-rc=s2]').count() == 0 and page.locator('tr[data-rc=s1]').count() == 1)
+    check('彈跳視窗名單沒有 Lucia', page.locator('tr[data-nid=s2]').count() == 0 and page.locator('tr[data-nid=s1]').count() == 1)
+    check('派作業、問卷用的名單沒有 Lucia', page.evaluate("document.querySelector('[data-p=voc]').innerHTML.includes('Lucia')") is False)
+    check('課表資料沒被動到、沒變成停課', page.evaluate("window.__fb.store['portal/%s/students/s2'].archived" % TID) is False)
+    page.click('#nlBox summary'); page.click('#nlBox .nlBack'); page.wait_for_timeout(400)
+    check('按「改回有用日誌」：回到列表', page.locator('tr[data-id]').count() == 2 and page.locator('#nlBox').count() == 0)
+    check('後台沒有錯誤訊息', not errs, errs); ctx.close()
+    import json
+    calls = []
+    st['portal/%s/config/nolog' % TID] = {'ids': {'s2': True}}
+    ctx, page, errs = new_page(browser, base_state(st, teacher))
+    def mail(route):
+        calls.append(route.request.post_data)
+        route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body='{"ok":true,"sent":1}')
+    page.route('https://notify.test/**', mail)
+    html = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'admin.html')).read().replace('async function ntEvent(', 'window.__ntEvent = ntEvent;\nasync function ntEvent(', 1)
+    page.route('**/admin.html', lambda r: r.fulfill(status=200, content_type='text/html; charset=utf-8', body=html))
+    page.route('**/www.gstatic.com/**/firebase-auth.js', lambda r: r.fulfill(status=200, content_type='application/javascript', body=STUBS['firebase-auth.js'].replace('export function getAuth', 'export function __getAuth') + "\nexport function getAuth(a){ const x = __getAuth(a); return new Proxy(x, { get(t, k){ if(k === 'currentUser') return Object.assign({}, t.currentUser, { getIdToken: async () => 'tok' }); return t[k]; } }); }"))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com'; window.__ntUrl = 'https://notify.test/exec';")
+    page.goto(base + 'admin.html'); page.wait_for_timeout(900)
+    check('重新打開後台：分類還在', '不用日誌（1 位）' in page.inner_text('#nlBox'))
+    for k in ['assign', 'graded', 'survey', 'recap']:
+        page.evaluate("k => window.__ntEvent(k, ['s2'], {})", k)
+    check('作業、批改、問卷、回顧的信都不寄給不用日誌的學生', calls == [], calls)
+    page.evaluate("window.__ntEvent('assign', ['s1', 's2'], {})"); page.wait_for_timeout(400)
+    check('一起發的時候，只寄給有用日誌的那位', len(calls) == 1 and json.loads(calls[0])['sids'] == ['s1'], calls); ctx.close()
+    def popup(email):
+        ctx, page, errs = new_page(browser, base_state(st))
+        page.add_init_script("window.__fb.autoLogin = '%s';" % email)
+        page.goto(base + 'index.html?t=' + TID); page.wait_for_timeout(1500)
+        n = page.locator('.nud').count(); ctx.close(); return n
+    check('有用日誌的學生：彈跳視窗照常', popup('pedro@example.com') == 1)
+    check('不用日誌的學生：不跳視窗', popup('lucia@example.com') == 0)
+
+
 srv, base = serve()
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
@@ -2648,6 +2700,7 @@ with sync_playwright() as p:
     lang_link_tests(browser, base)
     theme_tests(browser, base)
     recap_tests(browser, base)
+    nolog_tests(browser, base)
     browser.close()
 print('\n' + ('有 %d 項沒通過（通過 %d 項）' % (failed, passed) if failed else '全部通過（%d 項）' % passed) + '\n')
 sys.exit(1 if failed else 0)
