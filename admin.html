@@ -165,6 +165,9 @@ td.em{min-width:260px}
   td{border:0;padding:3px 2px}
   td.em{min-width:0}
 }
+.stuhead{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;align-items:flex-start}
+.stuhead .urlbox{flex:0 1 460px;min-width:min(260px,100%);margin-left:auto}
+.stuhead .urlbox input{min-width:0!important}
 </style>
 </head>
 <body>
@@ -1998,7 +2001,7 @@ function render(){
   const missingTz = solo.filter(id => !students[id].tz).length;
   const using = active.filter(id => !isNolog(id)), soloUse = solo.filter(id => !isNolog(id)), soloNo = solo.filter(isNolog);
 
-  let html = `<div class="card c-half">
+  const urlBox = `<div class="urlbox">
     <h2>學生網址</h2>
     <div class="row"><input id="link" readonly value="${esc(studentUrl())}" style="flex:1;min-width:200px"><button id="copy">複製</button></div>
     ${helpBox('url', `把這個網址傳給學生。學生第一次要用自己的電子郵件「建立帳號」並驗證信箱，之後用密碼登入。<ol style="margin:6px 0 0;padding-left:18px">
@@ -2006,16 +2009,14 @@ function render(){
       <li>填了電子郵件的學生，才看得到自己的課表和付費狀況；看不到別人的。</li>
       <li>學生資料來自日誌；日誌開著時，有變動約 1 分鐘內會自動更新。</li>
     </ol>`)}</div>`;
+  let html = '';
 
-  html += `<div class="card c-half"><h2>能力分級測驗連結</h2><div class="muted small" style="margin-bottom:6px">給新學生（還沒有帳號也能做）。測完學生會複製結果貼給你。</div>
-    <div class="row" style="gap:8px"><input id="plLink" readonly value="${esc(placementUrl())}" style="flex:1"><button id="plCopy">複製連結</button></div>
-    <div class="row" style="gap:8px;margin-top:6px"><input id="plLinkEn" readonly value="${esc(placementUrl() + '&lang=en')}" style="flex:1"><button id="plCopyEn">複製英文版連結</button></div></div>`;
 
   if(!ids.some(id => !students[id].group)){
-    html += `<div class="card">還沒有學生資料。請先打開「華語教學日誌」，到 ⚙️ 設定 → 🎓 學生頁，按「立即更新學生頁」。</div>`;
+    html += `<div class="card">${urlBox}</div><div class="card">還沒有學生資料。請先打開「華語教學日誌」，到 ⚙️ 設定 → 🎓 學生頁，按「立即更新學生頁」。</div>`;
   }else{
-    html += `<div class="card"><h2>對照表：學生 ↔ 電子郵件（${solo.length} 位在學）</h2>${nologMsg ? `<div class="small err">${esc(nologMsg)}</div>` : ''}
-      ${missingTz ? `<div class="muted small" style="margin-bottom:6px">有 ${missingTz} 位學生還沒設定所在地。</div>${helpBox('tz', '學生頁會先用他們裝置的時區；到日誌「課表及學生設定」選好所在地就會自動帶入。')}` : ''}
+    html += `<div class="card"><div class="stuhead"><div><h2>對照表：學生 ↔ 電子郵件（${solo.length} 位在學）</h2>${nologMsg ? `<div class="small err">${esc(nologMsg)}</div>` : ''}
+      ${missingTz ? `<div class="muted small" style="margin-bottom:6px">有 ${missingTz} 位學生還沒設定所在地。</div>${helpBox('tz', '學生頁會先用他們裝置的時區；到日誌「課表及學生設定」選好所在地就會自動帶入。')}` : ''}</div>${urlBox}</div>
       <table><thead><tr><th>學生</th><th>付費</th><th>已上</th><th>上了多久</th><th>時區</th><th>日誌更新</th><th>中文字</th><th>登入用電子郵件</th><th></th></tr></thead><tbody>`;
     soloUse.forEach(id => {
       const s = students[id], r = roster[id], m = rowMsg[id];
@@ -2032,6 +2033,9 @@ function render(){
     html += recapAdminHtml(soloUse);
     if(archived.length) html += `<div class="card"><details><summary class="muted">已停課的學生（${archived.length} 位）</summary><div class="small muted" style="margin-top:6px">${archived.map(id => esc(students[id].name)).join('、')}　（他們看不到任何資料）</div></details></div>`;
   }
+  const plLinkHtml = `<div class="card"><h2>能力分級測驗連結</h2><div class="muted small" style="margin-bottom:6px">給新學生（還沒有帳號也能做）。測完學生會複製結果貼給你。</div>
+    <div class="row" style="gap:8px"><input id="plLink" readonly value="${esc(placementUrl())}" style="flex:1"><button id="plCopy">複製連結</button></div>
+    <div class="row" style="gap:8px;margin-top:6px"><input id="plLinkEn" readonly value="${esc(placementUrl() + '&lang=en')}" style="flex:1"><button id="plCopyEn">複製英文版連結</button></div></div>`;
   const pend = active.reduce((n, sid) => n + Object.keys(hw[sid] || {}).filter(w => hw[sid][w].status === 'submitted').length, 0);
   const reqN = pendingReqs().length;
   const svN = Object.keys(svRounds).reduce((n, rid) => n + svNew(rid), 0), plN = plcNew();
@@ -2040,7 +2044,7 @@ function render(){
   if(!TABS.some(t => t[0] === adminTab)) adminTab = 'stu';
   const pane = (k, h) => `<section class="tabp ${adminTab === k ? '' : 'hidden'}" data-p="${k}">${h}</section>`;
   root.innerHTML = `<nav class="tabbar" id="tabbar">${TABS.map(t => `<button class="${adminTab === t[0] ? 'on' : ''}" data-t="${t[0]}">${t[1]}${t[0] === 'pub' && bbUnreadTotal ? `<span class="bd">${bbUnreadTotal}</span>` : ''}${t[0] === 'hw' && pend ? `<span class="bd">${pend}</span>` : ''}${t[0] === 'stu' && reqN ? `<span class="bd">${reqN}</span>` : ''}${t[0] === 'sv' && svN ? `<span class="bd">${svN}</span>` : ''}${t[0] === 'plc' && plN ? `<span class="bd">${plN}</span>` : ''}</button>`).join('')}</nav>`
-    + pane('stu', reqHtml(active) + html) + pane('grp', grpHtml(active)) + pane('hw', hwHtml(active, using)) + pane('voc', vocHtml(using)) + pane('plc', plcHtml(active)) + pane('sv', svHtml(active, using)) + pane('pub', bbHtml(active)) + pane('nud', nudHtml(using)) + pane('set', grpSetHtml() + ntSetHtml() + themeHtml() + pubHtml());
+    + pane('stu', reqHtml(active) + html) + pane('grp', grpHtml(active)) + pane('hw', hwHtml(active, using)) + pane('voc', vocHtml(using)) + pane('plc', plLinkHtml + plcHtml(active)) + pane('sv', svHtml(active, using)) + pane('pub', bbHtml(active)) + pane('nud', nudHtml(using)) + pane('set', grpSetHtml() + ntSetHtml() + themeHtml() + pubHtml());
   bindNt(root);
   root.querySelectorAll('#tabbar button').forEach(b => b.onclick = () => {
     adminTab = b.dataset.t; try{ localStorage.setItem('dc.adminTab', adminTab); }catch(e){}

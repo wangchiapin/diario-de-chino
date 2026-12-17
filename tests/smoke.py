@@ -2693,6 +2693,7 @@ def reddot_tests(browser, base):
     dot = lambda page, k: page.locator('#tabbar [data-t=%s] .bd' % k)
     ctx, page, errs = open_admin(st)
     check('問卷分頁紅點 2（學生交的＋公開連結，舊的不算）', dot(page, 'sv').count() == 1 and dot(page, 'sv').inner_text() == '2')
+    check('能力分級測驗連結在「測驗」分頁，不在「學生」分頁', page.locator('[data-p=plc] #plLink').count() == 1 and page.locator('[data-p=stu] #plLink').count() == 0)
     check('測驗分頁紅點 1（舊的不算）', dot(page, 'plc').count() == 1 and dot(page, 'plc').inner_text() == '1')
     page.click('#tabbar [data-t=sv]'); page.wait_for_timeout(200)
     check('那一份問卷寫「2 份新的」', page.inner_text('[data-rid=r1] .svNew') == '2 份新的')
