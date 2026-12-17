@@ -2542,7 +2542,10 @@ def recap_tests(browser, base):
     page.click('#rcGo'); page.wait_for_timeout(600)
     pages = [page.inner_text('.rc-body')]
     for i in range(7):
-        page.click('.rc [data-rn]'); page.wait_for_timeout(80); pages.append(page.inner_text('.rc-body'))
+        page.click('.rc [data-rn]'); page.wait_for_timeout(1700); pages.append(page.inner_text('.rc-body'))
+        check('第 %d 頁 Q 版圖有載入' % (i + 2), page.evaluate("(() => { const e = document.querySelector('.rc-ben'); return !!e && e.complete && e.naturalWidth > 0; })()"))
+        if i == 6:
+            check('最後一頁有煙火', page.evaluate("(() => { const c = document.querySelector('.rc-fx'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for(let k = 3; k < d.length; k += 4) if(d[k]) return true; return false; })()"))
         if os.environ.get('RECAP_SHOTS'): page.screenshot(path='%s/p%d.png' % (os.environ['RECAP_SHOTS'], i + 2))
     check('共 8 頁', page.inner_text('.rc-top .n') == '8 / 8', page.inner_text('.rc-top .n'))
     check('第 1 頁有學生名字', 'Pedro' in pages[0], pages[0])
@@ -2557,7 +2560,7 @@ def recap_tests(browser, base):
     page.click('.rc [data-rn]'); page.wait_for_timeout(80)
     check('再看一次：回到第 1 頁', page.inner_text('.rc-top .n') == '1 / 8')
     page.click('.rc [data-rl=en]'); page.wait_for_timeout(80)
-    check('切英文', 'this was your 2026 in Chinese' in page.inner_text('.rc-body'))
+    check('切英文', 'this was your 2026\nin Chinese' in page.inner_text('.rc-body'))
     page.click('.rc [data-rn]'); page.click('.rc [data-rb]'); page.wait_for_timeout(80)
     check('上一頁', page.inner_text('.rc-top .n') == '1 / 8')
     page.click('.rc [data-rl=es]'); page.wait_for_timeout(80)
@@ -2568,7 +2571,7 @@ def recap_tests(browser, base):
     ctx, page, errs = login(True, placements=False)
     page.click('#rcGo'); page.wait_for_timeout(600)
     for i in range(5): page.click('.rc [data-rn]'); page.wait_for_timeout(80)
-    check('沒做測驗：寫沒有做', 'no hiciste la prueba' in page.inner_text('.rc-body'), page.inner_text('.rc-body')); ctx.close()
+    check('沒做測驗：寫沒有做', 'no hiciste\nla prueba' in page.inner_text('.rc-body'), page.inner_text('.rc-body')); ctx.close()
     teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': False}}
     ctx, page, errs = new_page(browser, base_state(store(False), teacher))
     page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")

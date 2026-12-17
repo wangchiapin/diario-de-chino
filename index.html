@@ -270,20 +270,31 @@ button.link{background:none;border:0;color:var(--accent);font:inherit;font-size:
 .rc button.on{background:#33312c;border-color:#33312c;color:#fff}
 .rc-body{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:18px;padding:24px 0}
 .rc-lab{font-size:14px;letter-spacing:2px;color:#6b675e}
-.rc-title{font-size:34px;line-height:1.35}
-.rc-big{font-size:104px;line-height:1;color:#4f5d4e}
+.rc-title{font-size:31px;line-height:1.35;white-space:pre-line;text-wrap:balance}
+.rc-big{font-size:88px;line-height:1;color:#4f5d4e}
 .rc-unit{font-size:22px}
 .rc-sub{font-size:17px;color:#6b675e}
 .rc-words{display:flex;flex-wrap:wrap;gap:8px 18px;justify-content:center;font-size:28px;color:#777065}
 .rc-log{font-size:25px;line-height:1.5;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .rc-log.rc-now{color:#4f5d4e}
 .rc-line{width:1px;height:48px;background:#c9c3b6}
-.rc-msg{font-size:28px;line-height:1.6}
+.rc-msg{font-size:25px;line-height:1.6;white-space:pre-line;text-wrap:balance}
 .rc-pre{white-space:pre-line}
 .rc-card{align-self:stretch;background:#fffdf8;border:1px solid #ddd7ca;border-radius:16px;padding:26px 20px;display:flex;flex-direction:column;gap:14px;font-size:18px}
 .rc-name{font-size:28px;overflow-wrap:anywhere}
 .rc-ig{font-size:13px;color:#6b675e;overflow-wrap:anywhere}
 .rc-nav{display:flex;gap:10px}
+.rc-sub,.rc-card>div{white-space:pre-line;text-wrap:balance}
+.rc-body{position:relative;z-index:1;gap:14px;padding:12px 0}
+.rc-top,.rc-nav{position:relative;z-index:2}
+.rc-fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+.rc-ben{height:min(27vh,220px);aspect-ratio:2/3;object-fit:contain;animation:rcPop .7s cubic-bezier(.3,1.5,.5,1) both,rcBob 2.6s ease-in-out .7s infinite;transform-origin:50% 100%}
+.rc-body>*:not(.rc-ben){animation:rcUp .55s ease both}
+.rc-body>:nth-child(2){animation-delay:.2s}.rc-body>:nth-child(3){animation-delay:.4s}.rc-body>:nth-child(4){animation-delay:.6s}.rc-body>:nth-child(5){animation-delay:.8s}.rc-body>:nth-child(n+6){animation-delay:1s}
+@keyframes rcPop{from{opacity:0;transform:scale(.3) translateY(40px)}to{opacity:1;transform:none}}
+@keyframes rcBob{50%{transform:translateY(-8px) rotate(2deg)}}
+@keyframes rcUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.rc-body>*{animation:none!important}}
 .rc-nav button.go{flex:1;height:52px;background:#4f5d4e;border-color:#4f5d4e;color:#fff}
 .rc-nav button.bk{width:56px;height:52px}
 </style>
@@ -508,14 +519,44 @@ function recapCardHtml(){
   const t = RECAP_TEXT[rcUiLang()];
   return `<div class="card rccard"><div class="tx"><h2>${escRaw(recapFill(t.card, { y: RECAP_YEAR }))}</h2><div class="muted">${escRaw(t.cardSub)}</div></div><button class="btn" id="rcGo">${escRaw(t.open)}</button></div>`;
 }
-function recapClose(){ rcRun++; if(rcBox){ rcBox.remove(); rcBox = null; document.body.style.overflow = ''; } rcData = rcPages = null; }
+function recapClose(){ rcStop(); rcRun++; if(rcBox){ rcBox.remove(); rcBox = null; document.body.style.overflow = ''; } rcData = rcPages = null; }
+let rcStop = () => {};
+function recapFx(){
+  rcStop();
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  let raf = 0, parts = []; const timers = [];
+  rcStop = () => { timers.forEach(clearTimeout); cancelAnimationFrame(raf); parts = []; raf = 0; };
+  const big = rcBox.querySelector('.rc-big');
+  if(big && /^\d+$/.test(big.textContent)){
+    const N = +big.textContent, t0 = performance.now();
+    const step = now => { const q = Math.min(1, Math.max(0, (now - t0) / 1300)); big.textContent = Math.round(N * (1 - Math.pow(1 - q, 3))); if(q < 1 && big.isConnected) requestAnimationFrame(step); };
+    step(t0);
+  }
+  const ben = rcBox.querySelector('.rc-ben'), cv = rcBox.querySelector('.rc-fx'), n = ben ? +ben.dataset.fw : 0;
+  if(!n || !cv) return;
+  const cx = cv.getContext('2d'), C = ['#e0685e','#e8a33d','#5f9ea0','#7d9a6f','#c77dba'], pick = () => C[Math.random() * 5 | 0];
+  const tick = () => {
+    cx.clearRect(0, 0, cv.width, cv.height);
+    parts = parts.filter(p => { p.x += p.vx; p.y += p.vy; p.vx *= .97; p.vy = p.vy * .97 + .06; p.l -= .013; if(p.l <= 0) return false;
+      cx.globalAlpha = p.l; cx.fillStyle = p.c; cx.beginPath(); cx.arc(p.x, p.y, 1.5 + 2 * p.l, 0, 6.283); cx.fill(); return true; });
+    raf = parts.length && cv.isConnected ? requestAnimationFrame(tick) : 0;
+  };
+  const boom = () => {
+    if(!cv.isConnected) return;
+    cv.width = innerWidth; cv.height = innerHeight;
+    const x = cv.width * (.15 + Math.random() * .7), y = cv.height * (.08 + Math.random() * .38), c = pick();
+    for(let k = 0; k < 60; k++){ const a = Math.random() * 6.283, v = 1 + Math.random() * 4.5; parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 1, c: Math.random() < .25 ? pick() : c }); }
+    if(!raf) raf = requestAnimationFrame(tick);
+  };
+  for(let k = 0; k < n; k++) timers.push(setTimeout(boom, 300 + k * 450));
+}
 function recapDraw(){
   if(!rcBox) return;
   const t = RECAP_TEXT[rcLang];
   rcPages = rcData ? recapPages(rcData, rcLang, escRaw, s => escRaw(zhConv(s))) : null;
   const n = rcPages ? rcPages.length : 0;
   rcIdx = Math.min(rcIdx, Math.max(0, n - 1));
-  rcBox.innerHTML = `<div class="rc-in"><div class="rc-top"><span class="n">${n ? (rcIdx + 1) + ' / ' + n : ''}</span>
+  rcBox.innerHTML = `<canvas class="rc-fx"></canvas><div class="rc-in"><div class="rc-top"><span class="n">${n ? (rcIdx + 1) + ' / ' + n : ''}</span>
     ${['es', 'en'].map(l => `<button data-rl="${l}" class="${l === rcLang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}
     <button data-rx aria-label="${escRaw(t.close)}">✕</button></div>
     <div class="rc-body">${n ? rcPages[rcIdx] : `<div class="rc-sub">${escRaw(rcData === false ? t.err : t.loading)}</div>`}</div>
@@ -524,6 +565,7 @@ function recapDraw(){
   rcBox.querySelector('[data-rx]').onclick = recapClose;
   const nx = rcBox.querySelector('[data-rn]'); if(nx) nx.onclick = () => { rcIdx = (rcIdx + 1) % n; recapDraw(); };
   const bk = rcBox.querySelector('[data-rb]'); if(bk) bk.onclick = () => { rcIdx = Math.max(0, rcIdx - 1); recapDraw(); };
+  recapFx();
 }
 async function recapOpen(){
   recapClose(); nudClose();

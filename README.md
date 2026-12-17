@@ -212,3 +212,5 @@ python3 tests/smoke.py     # 用瀏覽器開學生頁與後台（Firebase 用假
 - 數字在學生頁現算：上課堂數用 `log`（有填進度的才算），作業看今年發的（交出或已批改＝完成），測驗取今年最後一次。
 - 第一次發布會寄信給學生（西文／英文照 `mailLang`）並浮出 WhatsApp 按鈕；寄成功會記 `recap.mailed`，收回再發布不重寄。開關在「設定 → 通知」。改了 `Notify.gs` 要貼進 Apps Script 重新部署。
 - 程式在 `portal-recap.js`（年份 `RECAP_YEAR`、文字 `RECAP_TEXT`）。
+
+年度回顧的 Q 版圖在 `recap-img/`，哪一頁用哪張圖、放幾發煙火，改 `portal-recap.js` 的 `RECAP_BEN`。系統開了「減少動態效果」時不播動畫。

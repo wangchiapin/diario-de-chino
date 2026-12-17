@@ -31,24 +31,26 @@ function recapData(o) {
 }
 var RECAP_TEXT = {
   es: { card: 'Tu {y} en chino', cardSub: 'Mira todo lo que hiciste este año', open: 'Ver', close: 'Cerrar', next: 'Siguiente', again: 'Ver otra vez', back: 'Atrás', loading: 'Preparando tu año…', err: 'No se pudo cargar. Inténtalo otra vez.',
-    k1: 'Tu año en chino', t1: '{n}, este fue tu {y} en chino',
+    k1: 'Tu año en chino', t1: '{n},\neste fue tu {y}\nen chino',
     k2: 'Tus clases', u2: ['clase', 'clases'], s2: 'Tu mes más activo: {m}',
     k3: 'Lo que aprendiste', u3: ['palabra', 'palabras'], s3: ['y {n} punto de gramática', 'y {n} puntos de gramática'],
     k4: 'Mira cuánto avanzaste',
-    k5: 'Tus tareas', u5: ['tarea completada', 'tareas completadas'], s5: ['{n} sin completar', '{n} sin completar'], all5: '¡Las completaste todas!', none5: 'Este año no tuviste tareas aquí',
-    k6: 'Tu prueba de nivel', u6: 'tu último resultado', s6: '{r} de {t} correctas', none6: 'Este año no hiciste la prueba de nivel',
-    k7: 'Ben quiere decirte', t7: '¡Este año te has esforzado mucho!\n¡Sigue así el próximo año!',
-    k8: 'Mi {y} en chino', r1: ['{n} clase', '{n} clases'], r2: ['{n} palabra', '{n} palabras'], r3: ['{n} punto de gramática', '{n} puntos de gramática'], r4: 'Tareas: {a} hechas, {b} sin hacer', r5: 'Nivel: {l}', r5n: 'Prueba de nivel: no' },
+    k5: 'Tus tareas', u5: ['tarea completada', 'tareas completadas'], s5: ['{n} sin completar', '{n} sin completar'], all5: '¡Las completaste todas!', none5: 'Este año\nno tuviste tareas aquí',
+    k6: 'Tu prueba de nivel', u6: 'tu último resultado', s6: '{r} de {t} correctas', none6: 'Este año no hiciste\nla prueba de nivel',
+    k7: 'Ben quiere decirte', t7: '¡Este año\nte has esforzado mucho!\n¡Sigue así\nel próximo año!',
+    k8: 'Mi {y} en chino', r1: ['{n} clase', '{n} clases'], r2: ['{n} palabra', '{n} palabras'], r3: ['{n} punto de gramática', '{n} puntos de gramática'], r4: 'Tareas\n{a} hechas, {b} sin hacer', r5: 'Nivel: {l}', r5n: 'Prueba de nivel: no' },
   en: { card: 'Your {y} in Chinese', cardSub: 'See everything you did this year', open: 'Open', close: 'Close', next: 'Next', again: 'Watch again', back: 'Back', loading: 'Getting your year ready…', err: "Couldn't load. Try again.",
-    k1: 'Your year in Chinese', t1: '{n}, this was your {y} in Chinese',
+    k1: 'Your year in Chinese', t1: '{n},\nthis was your {y}\nin Chinese',
     k2: 'Your classes', u2: ['class', 'classes'], s2: 'Your busiest month: {m}',
     k3: 'What you learned', u3: ['word', 'words'], s3: ['and {n} grammar point', 'and {n} grammar points'],
     k4: 'Look how far you came',
-    k5: 'Your homework', u5: ['assignment completed', 'assignments completed'], s5: ['{n} not completed', '{n} not completed'], all5: 'You completed all of them!', none5: 'You had no homework here this year',
-    k6: 'Your placement test', u6: 'your latest result', s6: '{r} of {t} correct', none6: "You didn't take the placement test this year",
-    k7: 'Ben wants to tell you', t7: 'You worked really hard this year!\nKeep it up next year!',
-    k8: 'My {y} in Chinese', r1: ['{n} class', '{n} classes'], r2: ['{n} word', '{n} words'], r3: ['{n} grammar point', '{n} grammar points'], r4: 'Homework: {a} done, {b} not done', r5: 'Level: {l}', r5n: 'Placement test: not taken' }
+    k5: 'Your homework', u5: ['assignment completed', 'assignments completed'], s5: ['{n} not completed', '{n} not completed'], all5: 'You completed all of them!', none5: 'You had no homework\nhere this year',
+    k6: 'Your placement test', u6: 'your latest result', s6: '{r} of {t} correct', none6: "You didn't take\nthe placement test\nthis year",
+    k7: 'Ben wants to tell you', t7: 'You worked\nreally hard this year!\nKeep it up\nnext year!',
+    k8: 'My {y} in Chinese', r1: ['{n} class', '{n} classes'], r2: ['{n} word', '{n} words'], r3: ['{n} grammar point', '{n} grammar points'], r4: 'Homework\n{a} done, {b} not done', r5: 'Level: {l}', r5n: 'Placement test: not taken' }
 };
+/* 每一頁的 Q 版 Ben 和煙火發數（0 = 沒有煙火） */
+var RECAP_BEN = { k1: ['hello', 4], k2: ['proud', 0], k3: ['nod', 0], k4: ['think', 0], k5: ['cheer', 0], k6: ['proud', 3], k7: ['thanks', 7], k8: ['party', 12] };
 function recapFill(s, p) {
   if (Array.isArray(s)) s = s[p && p.n === 1 ? 0 : 1];
   return String(s).replace(/\{(\w+)\}/g, function (m, k) { return p && p[k] != null ? p[k] : m; });
@@ -59,7 +61,7 @@ function recapPages(d, lang, esc, zh) {
   var t = RECAP_TEXT[lang] || RECAP_TEXT.es;
   var T = function (k, p) { return esc(recapFill(t[k], p)); };
   var mon = function (m) { return new Intl.DateTimeFormat(lang === 'en' ? 'en' : 'es', { month: 'long', timeZone: 'UTC' }).format(Date.UTC(2026, m - 1, 15)); };
-  var lab = function (k, p) { return '<div class="rc-lab">' + T(k, p) + '</div>'; };
+  var lab = function (k, p) { return '<img class="rc-ben" alt="" data-fw="' + RECAP_BEN[k][1] + '" src="recap-img/' + RECAP_BEN[k][0] + '.webp"><div class="rc-lab">' + T(k, p) + '</div>'; };
   var big = function (n) { return '<div class="rc-big">' + esc(n) + '</div>'; };
   var sub = function (x) { return '<div class="rc-sub">' + x + '</div>'; };
   var out = [lab('k1') + '<div class="rc-title">' + T('t1', { n: d.name, y: d.year }) + '</div>'];

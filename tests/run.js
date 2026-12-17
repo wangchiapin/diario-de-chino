@@ -1076,11 +1076,11 @@ vm.runInContext(fs.readFileSync(path.join(root, 'portal-recap.js'), 'utf8'), ctx
   test('八頁齊全，西文與英文都有 Ben 的話', () => {
     const es = C('recapPages')(d, 'es', id, id), en = C('recapPages')(d, 'en', id, id);
     assert.strictEqual(es.length, 8); assert.strictEqual(en.length, 8);
-    assert.ok(es[6].includes('¡Este año te has esforzado mucho!')); assert.ok(en[6].includes('You worked really hard this year!'));
+    assert.ok(es[6].includes('¡Este año\nte has esforzado mucho!')); assert.ok(en[6].includes('You worked\nreally hard this year!'));
   });
   test('沒做測驗：寫沒有', () => {
     const p = C('recapPages')(C('recapData')(Object.assign({}, base, { placements: [] })), 'es', id, id).join('');
-    assert.ok(p.includes('Este año no hiciste la prueba de nivel'));
+    assert.ok(p.includes('Este año no hiciste\nla prueba de nivel'));
   });
   test('測驗資料讀取失敗：不顯示測驗頁，不會誤寫成沒做', () => {
     const p = C('recapPages')(C('recapData')(Object.assign({}, base, { placements: null })), 'es', id, id);
