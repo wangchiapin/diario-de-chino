@@ -286,16 +286,16 @@ async function ntEvent(kind, sids, extra, titleOf){
   if(!ntUrl()){ ntLine = null; return ntBarRender(); }
   ntLine = { ok: true, text: '寄信中…' }; ntBarRender();
   const mine = ntItems;
-  let line;
+  let line, res = null;
   try{
-    const res = await ntCall(Object.assign({ type: kind, sids, token: await auth.currentUser.getIdToken() }, extra));
+    res = await ntCall(Object.assign({ type: kind, sids, token: await auth.currentUser.getIdToken() }, extra));
     if(res.off) line = null;
     else if(res.ok) line = { ok: true, text: res.sent ? `✓ Email 已寄給 ${res.sent} 位` : '這封之前寄過了，沒有重寄' };
     else if(res.failed && res.failed.length) line = { ok: false, text: (res.sent ? `Email 寄出 ${res.sent} 封；` : '') + '信沒寄成功：' + res.failed.map(f => `${students[f.sid] ? students[f.sid].name : f.sid}（${f.why}）`).join('、') };
     else line = { ok: false, text: '信沒寄成功：' + (res.error || '原因不明') };
   }catch(e){ console.error(e); line = { ok: false, text: '信沒寄成功（連不到寄信程式）。作業／問卷本身沒問題。' }; }
-  if(mine !== ntItems) return;
-  ntLine = line; ntBarRender();
+  if(mine === ntItems){ ntLine = line; ntBarRender(); }
+  return res;
 }
 let ntLateOpen = false;   // 「3 天還沒交」預設收合；展開後重畫也保持展開
 document.addEventListener('toggle', e => { const d = e.target; if(d && d.id === 'ntLate') ntLateOpen = d.open; }, true);
@@ -2079,7 +2079,7 @@ function recapAdminHtml(solo){
   solo.forEach(id => {
     const n = (students[id].log || []).filter(r => r && String(r.d || '').indexOf(y + '-') === 0 && String(r.p || '').trim()).length, m = rcMsg[id];
     h += `<tr data-rc="${esc(id)}"><td><b>${esc(students[id].name)}</b></td><td>${n} 堂</td>
-      <td><a class="rcPv" href="index.html?preview=${encodeURIComponent(id)}" target="_blank" rel="noopener">預覽</a>　${roster[id] ? `<button class="tiny rcSet${on(id) ? ' quiet' : ''}">${on(id) ? '收回' : '發布'}</button>${on(id) ? ' <span class="small ok">學生看得到</span>' : ''}` : '<span class="muted small">還沒填電子郵件</span>'}${m ? `<div class="small err">${esc(m)}</div>` : ''}</td></tr>`;
+      <td><a class="rcPv" href="index.html?preview=${encodeURIComponent(id)}" target="_blank" rel="noopener">預覽</a>　${roster[id] ? `<button class="tiny rcSet${on(id) ? ' quiet' : ''}">${on(id) ? '收回' : '發布'}</button>${on(id) ? ` <span class="small ok">學生看得到${roster[id].recap.mailed ? '・信已寄' : ''}</span>${!roster[id].recap.mailed && ntOn('recap') && ntUrl() ? ' <button class="tiny quiet rcMail">寄信</button>' : ''}` : ''}` : '<span class="muted small">還沒填電子郵件</span>'}${m ? `<div class="small err">${esc(m)}</div>` : ''}</td></tr>`;
   });
   return h + '</tbody></table></details></div>';
 }
@@ -2087,12 +2087,25 @@ function bindRecap(root){
   const d = root.querySelector('#rcAdm'); if(d) d.ontoggle = () => { rcOpen = d.open; };
   root.querySelectorAll('tr[data-rc] .rcSet').forEach(b => b.onclick = async () => {
     const id = b.closest('tr').dataset.rc, cur = roster[id] && roster[id].recap;
-    const data = { recap: { year: RECAP_YEAR, on: !(cur && cur.on && cur.year === RECAP_YEAR) } };
+    const same = cur && cur.year === RECAP_YEAR;
+    const data = { recap: Object.assign({ year: RECAP_YEAR, on: !(same && cur.on) }, same && cur.mailed ? { mailed: true } : {}) };
     delete rcMsg[id];
     try{ await updateDoc(doc(db, 'portal', uid, 'roster', id), data); roster[id] = Object.assign({}, roster[id], data); }
-    catch(err){ console.error(err); rcMsg[id] = '儲存失敗，請再試一次'; }
+    catch(err){ console.error(err); rcMsg[id] = '儲存失敗，請再試一次'; return render(); }
     render();
+    if(data.recap.on && !data.recap.mailed) recapNotify(id);
   });
+  root.querySelectorAll('tr[data-rc] .rcMail').forEach(b => b.onclick = () => recapNotify(b.closest('tr').dataset.rc));
+}
+/* 寄出成功才記 mailed，之後收回再發布就不重寄；沒寄成功會留著「寄信」按鈕 */
+async function recapNotify(id){
+  const res = await ntEvent('recap', [id], {});
+  if(!res || !res.ok || !res.sent) return;
+  const cur = roster[id] && roster[id].recap; if(!cur) return;
+  const data = { recap: Object.assign({}, cur, { mailed: true }) };
+  try{ await updateDoc(doc(db, 'portal', uid, 'roster', id), data); roster[id] = Object.assign({}, roster[id], data); }
+  catch(err){ console.error(err); }
+  render();
 }
 
 async function saveEmail(id, raw){

@@ -342,7 +342,7 @@ def notify_tests(browser, base):
     bb, tb = page.locator('#ntBar').bounding_box(), page.locator('#tabbar').bounding_box()
     check('手機上通知框在分頁列上面，不擋按鈕', bb['y'] + bb['height'] <= tb['y'], [bb, tb])
     page.click('#ntClose'); tab(page, 'set')
-    check('設定頁有 9 個開關', page.locator('#ntSet [data-ntk]').count() == 9)
+    check('設定頁有 10 個開關', page.locator('#ntSet [data-ntk]').count() == 10)
     if os.environ.get('SHOTS'):
         page.set_viewport_size({'width': 1100, 'height': 620}); page.wait_for_timeout(300); page.screenshot(path='/tmp/shots/nt_set.png')
     page.uncheck('#ntSet [data-ntk=late]'); page.wait_for_timeout(300)
@@ -2589,6 +2589,29 @@ def recap_tests(browser, base):
     page.click(row + ' .rcSet'); page.wait_for_timeout(300)
     check('後台按收回', page.evaluate("window.__fb.store['portal/%s/roster/s1'].recap.on" % TID) is False)
     check('後台沒有錯誤訊息', not errs, errs); ctx.close()
+    # 發布時寄信
+    calls, reply = [], ['{"ok":false,"error":"unknown"}']
+    ctx, page, errs = new_page(browser, base_state(store(False), teacher))
+    def mail(route):
+        calls.append(json.loads(route.request.post_data))
+        route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=reply[0])
+    page.route('https://notify.test/**', mail)
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com'; window.__ntUrl = 'https://notify.test/exec';")
+    page.route('**/www.gstatic.com/**/firebase-auth.js', lambda r: r.fulfill(status=200, content_type='application/javascript', body=STUBS['firebase-auth.js'].replace('export function getAuth', 'export function __getAuth') + "\nexport function getAuth(a){ const x = __getAuth(a); let p = x; return new Proxy(x, { get(t, k){ if(k === 'currentUser') return Object.assign({}, t.currentUser, { getIdToken: async () => 'tok' }); return t[k]; } }); }"))
+    page.goto(base + 'admin.html'); page.wait_for_timeout(900)
+    page.click('#rcAdm summary'); page.wait_for_timeout(100)
+    page.click(row + ' .rcSet'); page.wait_for_timeout(900)
+    check('按發布：請腳本寄信，只給學生代號', calls == [{'type': 'recap', 'sids': ['s1'], 'token': 'tok'}], calls)
+    check('寄信失敗：有說沒寄成功、留著「寄信」按鈕', '沒寄成功' in page.inner_text('#ntBar') and page.locator(row + ' .rcMail').count() == 1)
+    reply[0] = '{"ok":true,"sent":1}'
+    page.click('#ntClose')
+    page.click(row + ' .rcMail'); page.wait_for_timeout(900)
+    check('按寄信成功：記成已寄、按鈕消失', '信已寄' in page.inner_text(row) and page.locator(row + ' .rcMail').count() == 0)
+    page.click('#ntClose')
+    page.click(row + ' .rcSet'); page.wait_for_timeout(400)
+    page.click(row + ' .rcSet'); page.wait_for_timeout(900)
+    check('收回再發布：不重寄', len(calls) == 2 and '信已寄' in page.inner_text(row), calls)
+    check('寄信流程沒有錯誤訊息', not errs, errs); ctx.close()
 
 
 srv, base = serve()

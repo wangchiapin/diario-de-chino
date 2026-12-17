@@ -70,6 +70,22 @@ e.db['config/notify'] = { survey: false };
 ok('後台關掉的通知：不寄', e.post({ type: 'survey', sids: ['s1'], rid: 'r1', token: 'teacher' }).off === true);
 
 e = make();
+Object.assign(e.db, { 'roster/s1': { email: 'maria@x.com', name: 'María', recap: { year: 2026, on: false } }, 'students/s1': { name: 'María' } });
+let rq = { type: 'recap', sids: ['s1'], token: 'teacher' };
+ok('年度回顧還沒發布：不寄', !e.post(rq).ok && e.mails.length === 0);
+e.db['roster/s1'].recap.on = true;
+ok('年度回顧沒有老師憑證：不寄', !e.post({ type: 'recap', sids: ['s1'] }).ok && e.mails.length === 0);
+ok('年度回顧：西文信', e.post(rq).sent === 1 && e.mails[0].subject === '🎉 Tu 2026 en chino ya está listo' && e.mails[0].body.includes('?t=T'));
+ok('年度回顧再按一次：不重寄', e.post(rq).sent === 0 && e.mails.length === 1);
+e = make();
+Object.assign(e.db, { 'roster/s1': { email: 'tom@x.com', name: 'Tom', mailLang: 'en', recap: { year: 2026, on: true } }, 'students/s1': {} });
+ok('年度回顧：英文信', e.post(rq).sent === 1 && e.mails[0].subject === '🎉 Your 2026 in Chinese is ready');
+e = make();
+Object.assign(e.db, { 'roster/s1': { email: 'tom@x.com', recap: { year: 2026, on: true, mailed: true } }, 'students/s1': {} });
+ok('年度回顧已標記寄過：不重寄', e.post(rq).sent === 0 && e.mails.length === 0);
+ok('年度回顧 WhatsApp 字串', F.ntWaText('recap', {}, 'María', '', 'L') === '¡Hola María! Te preparé un resumen de todo lo que hiciste este año con el chino. Míralo aquí 👉 L');
+
+e = make();
 ok('亂報「交作業」：不寄', !e.post({ type: 'submitted', sid: 's1', id: 'nope' }).ok && e.mails.length === 0);
 e.db['students/s1'] = { name: 'María' };
 e.db['students/s1/hw/w1'] = { status: 'submitted', submittedAt: t, title: '把字句' };

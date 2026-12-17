@@ -25,6 +25,7 @@ var NT_EVENTS = [
   ['graded',    '批改完作業',       '學生',  'Email＋WhatsApp 按鈕'],
   ['survey',    '發問卷',           '學生',  'Email＋WhatsApp 按鈕'],
   ['confirmed', '確認學生的註冊',   '學生',  'Email＋WhatsApp 按鈕'],
+  ['recap',     '發布年度回顧',     '學生',  'Email＋WhatsApp 按鈕'],
   ['late',      '作業 3 天還沒交',  '學生',  '只有 WhatsApp 按鈕'],
   ['submitted', '學生交作業',       '你',    'Email'],
   ['register',  '新學生註冊',       '你',    'Email'],
@@ -37,6 +38,7 @@ var NT_WA_TEXT = {
     assign: '¡Hola {name}! Te envié una tarea nueva{t}. Puedes hacerla aquí 👉 {link}',
     graded: '¡Hola {name}! Ya corregí tu tarea{t}. Puedes verla aquí 👉 {link}',
     survey: '¡Hola {name}! Te envié una encuesta. Me ayudaría mucho si la contestas aquí 👉 {link}',
+    recap: '¡Hola {name}! Te preparé un resumen de todo lo que hiciste este año con el chino. Míralo aquí 👉 {link}',
     confirmed: '¡Hola {name}! Tu cuenta del Diario de chino ya está lista. Puedes entrar aquí 👉 {link}',
     late: '¡Hola {name}! Solo te recuerdo que tienes pendiente la tarea{t}. Cuando puedas, la haces aquí 👉 {link}'
   },
@@ -44,6 +46,7 @@ var NT_WA_TEXT = {
     assign: 'Hi {name}! I sent you new homework{t}. You can do it here 👉 {link}',
     graded: 'Hi {name}! I graded your homework{t}. You can see it here 👉 {link}',
     survey: 'Hi {name}! I sent you a survey. It would help a lot if you could answer it here 👉 {link}',
+    recap: 'Hi {name}! I put together a recap of everything you did with your Chinese this year. Take a look here 👉 {link}',
     confirmed: 'Hi {name}! Your Chinese diary account is ready. You can log in here 👉 {link}',
     late: 'Hi {name}! Just a reminder that you still have this homework{t}. Whenever you can, do it here 👉 {link}'
   }

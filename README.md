@@ -210,4 +210,5 @@ python3 tests/smoke.py     # 用瀏覽器開學生頁與後台（Firebase 用假
 - 一對一學生首頁的「Tu 2026 en chino」卡片，點開 8 頁：開場、上課堂數、單字與語法點、1 月 vs 12 月、作業完成／未完成、能力測驗、Ben 的話、總結卡。可切 ES／EN。
 - 預設不顯示。老師在後台「學生」分頁的「2026 年度回顧」逐位預覽、發布或收回；只寫 `roster/{sid}` 的 `recap: {year, on}`，**不用改 Firestore 規則**。
 - 數字在學生頁現算：上課堂數用 `log`（有填進度的才算），作業看今年發的（交出或已批改＝完成），測驗取今年最後一次。
+- 第一次發布會寄信給學生（西文／英文照 `mailLang`）並浮出 WhatsApp 按鈕；寄成功會記 `recap.mailed`，收回再發布不重寄。開關在「設定 → 通知」。改了 `Notify.gs` 要貼進 Apps Script 重新部署。
 - 程式在 `portal-recap.js`（年份 `RECAP_YEAR`、文字 `RECAP_TEXT`）。

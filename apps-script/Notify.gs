@@ -1,4 +1,4 @@
-// ===== 學生日誌通知信：作業、問卷、註冊、私訊、能力測驗 =====
+// ===== 學生日誌通知信：作業、問卷、註冊、私訊、能力測驗、年度回顧 =====
 // 貼在「跟 Code.gs、MaterialsSync.gs 同一個」Apps Script 專案裡（會用到 Code.gs 的 getAccessToken、fsValueToJs，
 // 和既有的指令碼屬性 FIREBASE_PROJECT_ID、MONEYBOOK_UID），然後「部署 → 新增部署作業 → 網頁應用程式」：
 //   執行身分＝我、誰可以存取＝所有人。部署後的網址（…/exec）填進學生頁 repo 的 portal-notify.js 的 NT_URL。
@@ -12,7 +12,7 @@
 var NT_SITE = 'https://wangchiapin.github.io/diario-de-chino/';
 var NT_RECENT = 2 * 3600 * 1000;                         // 只處理兩小時內發生的事
 var NT_CAP = { submitted: 40, register: 15, dm: 40, placement: 15 };   // 寄給老師的信，每種每天最多幾封
-var NT_TEACHER_ONLY = { assign: 1, graded: 1, survey: 1, confirmed: 1, test: 1 };
+var NT_TEACHER_ONLY = { assign: 1, graded: 1, survey: 1, confirmed: 1, recap: 1, test: 1 };
 
 function doPost(e) {
   var out;
@@ -60,12 +60,13 @@ function ntSend_(to, subject, body) {
 }
 
 function ntStudentMail_(type, lang, name, title, link) {
-  var t = title ? (lang === 'en' ? ' "' + title + '"' : ' «' + title + '»') : '';
+  var t = !title ? '' : type === 'recap' ? ' ' + title : (lang === 'en' ? ' "' + title + '"' : ' «' + title + '»');   // recap 的 title 是年份
   var M = {
     es: {
       assign:    ['📚 Tienes una tarea nueva de chino', 'Ben te envió una tarea nueva' + t + '. Puedes hacerla aquí:'],
       graded:    ['✅ Ben ya corrigió tu tarea', 'Ben ya corrigió tu tarea' + t + '. Puedes verla aquí:'],
       survey:    ['📝 Ben te envió una encuesta', 'Ben te envió una encuesta. Me ayudaría mucho si la contestas aquí:'],
+      recap:     ['🎉 Tu' + t + ' en chino ya está listo', 'Te preparé un resumen de todo lo que hiciste este año con el chino. Míralo aquí:'],
       confirmed: ['🎉 Ya puedes entrar a tu Diario de chino', 'Tu cuenta ya está lista. Puedes entrar aquí:'],
       hi: '¡Hola ' + name + '!'
     },
@@ -73,6 +74,7 @@ function ntStudentMail_(type, lang, name, title, link) {
       assign:    ['📚 You have new Chinese homework', 'Ben sent you new homework' + t + '. You can do it here:'],
       graded:    ['✅ Ben has graded your homework', 'Ben has graded your homework' + t + '. You can see it here:'],
       survey:    ['📝 Ben sent you a survey', 'Ben sent you a survey. It would help a lot if you could answer it here:'],
+      recap:     ['🎉 Your' + t + ' in Chinese is ready', 'I put together a recap of everything you did with your Chinese this year. Take a look here:'],
       confirmed: ['🎉 Your Chinese diary is ready', 'Your account is ready. You can log in here:'],
       hi: 'Hi ' + name + '!'
     }
@@ -116,6 +118,12 @@ function ntToStudents_(C, q) {
         var rid = ntId_(q.rid), v = rid && ntGet_(C, 'students/' + sid + '/sv/' + rid);
         if (!v || !ntRecent_(v.assignedAt)) { failed.push({ sid: sid, why: '查不到這份問卷' }); return; }
         key = 'survey:' + sid + ':' + rid;
+      } else if (type === 'recap') {
+        var rc = r.recap;
+        if (!rc || rc.on !== true || !/^20\d\d$/.test(String(rc.year)) || s.group) { failed.push({ sid: sid, why: '這位學生的年度回顧還沒發布' }); return; }
+        if (rc.mailed === true) return;
+        title = String(rc.year);
+        key = 'recap:' + sid + ':' + rc.year;
       } else {
         if (!ntRecent_(r.updatedAt)) { failed.push({ sid: sid, why: '查不到這次確認' }); return; }
         key = 'confirmed:' + sid + ':' + r.email;
