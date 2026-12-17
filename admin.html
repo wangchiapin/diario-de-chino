@@ -178,6 +178,7 @@ td.em{min-width:260px}
 <script src="portal-hw.js"></script>
 <script src="portal-theme.js"></script>
 <script src="portal-nudge.js"></script>
+<script src="portal-recap.js"></script>
 <script src="portal-learn.js"></script>
 <script src="grammar-map.js"></script>
 <script src="portal-pinyin.js"></script>
@@ -2025,6 +2026,7 @@ function render(){
         <td><button class="save">儲存</button> <a class="pv" href="index.html?preview=${encodeURIComponent(id)}" target="_blank" rel="noopener">預覽</a><div class="small ${m && !m.ok ? 'err' : 'ok'}">${esc(m ? m.text : (r ? '已設定' : ''))}</div></td></tr>`;
     });
     html += `</tbody></table></div>`;
+    html += recapAdminHtml(solo);
     if(archived.length) html += `<div class="card"><details><summary class="muted">已停課的學生（${archived.length} 位）</summary><div class="small muted" style="margin-top:6px">${archived.map(id => esc(students[id].name)).join('、')}　（他們看不到任何資料）</div></details></div>`;
   }
   const pend = active.reduce((n, sid) => n + Object.keys(hw[sid] || {}).filter(w => hw[sid][w].status === 'submitted').length, 0);
@@ -2042,6 +2044,7 @@ function render(){
     root.querySelectorAll('.tabp').forEach(x => x.classList.toggle('hidden', x.dataset.p !== adminTab));
     toTop();
   });
+  bindRecap(root);
   bindHw(root, active); bindSv(root, active); bindNud(root); bindReq(root); bindVoc(root); bindBb(root); bindGrp(root); bindGrpSet(root);
   root.querySelectorAll('tr[data-pid] .plDel').forEach(b => b.onclick = async () => {
     const id = b.closest('tr').dataset.pid;
@@ -2063,6 +2066,32 @@ function render(){
       catch(err){ console.error(err); rowMsg[id] = { text: '儲存失敗，請再試一次', ok: false }; }
       render();
     };
+  });
+}
+
+/* 年度回顧：逐位學生預覽、發布、收回。只寫 roster 的 recap 欄位 */
+let rcOpen = false, rcMsg = {};
+function recapAdminHtml(solo){
+  const y = RECAP_YEAR, on = id => !!(roster[id] && roster[id].recap && roster[id].recap.on && roster[id].recap.year === y);
+  let h = `<div class="card"><details id="rcAdm"${rcOpen ? ' open' : ''}><summary><b>${y} 年度回顧</b>　<span class="muted small">已發布 ${solo.filter(on).length} 位</span></summary>
+    <div class="muted small" style="margin:8px 0">先按「預覽」，進去後按回顧卡片的按鈕就看得到他的版本。按「發布」他的首頁才會出現，隨時可以收回。</div>
+    <table><thead><tr><th>學生</th><th>${y} 上課紀錄</th><th></th></tr></thead><tbody>`;
+  solo.forEach(id => {
+    const n = (students[id].log || []).filter(r => r && String(r.d || '').indexOf(y + '-') === 0 && String(r.p || '').trim()).length, m = rcMsg[id];
+    h += `<tr data-rc="${esc(id)}"><td><b>${esc(students[id].name)}</b></td><td>${n} 堂</td>
+      <td><a class="rcPv" href="index.html?preview=${encodeURIComponent(id)}" target="_blank" rel="noopener">預覽</a>　${roster[id] ? `<button class="tiny rcSet${on(id) ? ' quiet' : ''}">${on(id) ? '收回' : '發布'}</button>${on(id) ? ' <span class="small ok">學生看得到</span>' : ''}` : '<span class="muted small">還沒填電子郵件</span>'}${m ? `<div class="small err">${esc(m)}</div>` : ''}</td></tr>`;
+  });
+  return h + '</tbody></table></details></div>';
+}
+function bindRecap(root){
+  const d = root.querySelector('#rcAdm'); if(d) d.ontoggle = () => { rcOpen = d.open; };
+  root.querySelectorAll('tr[data-rc] .rcSet').forEach(b => b.onclick = async () => {
+    const id = b.closest('tr').dataset.rc, cur = roster[id] && roster[id].recap;
+    const data = { recap: { year: RECAP_YEAR, on: !(cur && cur.on && cur.year === RECAP_YEAR) } };
+    delete rcMsg[id];
+    try{ await updateDoc(doc(db, 'portal', uid, 'roster', id), data); roster[id] = Object.assign({}, roster[id], data); }
+    catch(err){ console.error(err); rcMsg[id] = '儲存失敗，請再試一次'; }
+    render();
   });
 }
 

@@ -1,0 +1,80 @@
+/* 年度回顧：老師在後台替一對一學生打開（roster 文件的 recap: { year, on }），學生首頁才會出現卡片。
+   數字全部在學生頁現算，不另外存。recapData 是純計算（tests/run.js 有測）。 */
+var RECAP_YEAR = 2026;
+function recapYearOf(ms) { return ms ? new Date(+ms + 8 * 3600000).getUTCFullYear() : 0; }   // 台灣時間的年份
+function recapData(o) {
+  var y = o.year || RECAP_YEAR, s = o.student || {}, pre = y + '-';
+  var rows = (Array.isArray(s.log) ? s.log : []).filter(function (r) { return r && /^\d{4}-\d{2}-\d{2}$/.test(r.d || '') && r.d.indexOf(pre) === 0 && String(r.p || '').trim(); })
+    .map(function (r) { return { d: r.d, p: String(r.p).trim() }; })
+    .sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
+  var months = {}, best = 0, bestN = 0;
+  rows.forEach(function (r) { var m = +r.d.slice(5, 7); months[m] = (months[m] || 0) + 1; if (months[m] > bestN) { bestN = months[m]; best = m; } });
+  var tot = learnTotals(o.hwDocs || {}, o.list || null);
+  var inYear = function (x) { return recapYearOf(x.t) === y; };
+  var words = tot.words.filter(inYear);
+  var done = 0, todo = 0;
+  Object.keys(o.hwDocs || {}).forEach(function (id) {
+    var d = o.hwDocs[id];
+    if (!d || recapYearOf(d.assignedAt || d.submittedAt) !== y) return;
+    if (d.status === 'submitted' || d.status === 'graded') done++; else todo++;
+  });
+  var test = null;
+  (o.placements || []).forEach(function (p) { if (p && recapYearOf(p.ts) === y && (!test || p.ts > test.ts)) test = p; });
+  var first = rows[0], last = rows[rows.length - 1];
+  return {
+    year: y, name: s.name || '', lessons: rows.length, bestMonth: best,
+    words: words.length, sample: words.slice(0, 3).map(function (w) { return w.zh; }),
+    points: tot.points.filter(inYear).length,
+    first: rows.length > 1 && first.d !== last.d ? first : null, last: rows.length > 1 && first.d !== last.d ? last : null,
+    done: done, todo: todo, test: test, testKnown: Array.isArray(o.placements)
+  };
+}
+var RECAP_TEXT = {
+  es: { card: 'Tu {y} en chino', cardSub: 'Mira todo lo que hiciste este año', open: 'Ver', close: 'Cerrar', next: 'Siguiente', again: 'Ver otra vez', back: 'Atrás', loading: 'Preparando tu año…', err: 'No se pudo cargar. Inténtalo otra vez.',
+    k1: 'Tu año en chino', t1: '{n}, este fue tu {y} en chino',
+    k2: 'Tus clases', u2: ['clase', 'clases'], s2: 'Tu mes más activo: {m}',
+    k3: 'Lo que aprendiste', u3: ['palabra', 'palabras'], s3: ['y {n} punto de gramática', 'y {n} puntos de gramática'],
+    k4: 'Mira cuánto avanzaste',
+    k5: 'Tus tareas', u5: ['tarea completada', 'tareas completadas'], s5: ['{n} sin completar', '{n} sin completar'], all5: '¡Las completaste todas!', none5: 'Este año no tuviste tareas aquí',
+    k6: 'Tu prueba de nivel', u6: 'tu último resultado', s6: '{r} de {t} correctas', none6: 'Este año no hiciste la prueba de nivel',
+    k7: 'Ben quiere decirte', t7: '¡Este año te has esforzado mucho!\n¡Sigue así el próximo año!',
+    k8: 'Mi {y} en chino', r1: ['{n} clase', '{n} clases'], r2: ['{n} palabra', '{n} palabras'], r3: ['{n} punto de gramática', '{n} puntos de gramática'], r4: 'Tareas: {a} hechas, {b} sin hacer', r5: 'Nivel: {l}', r5n: 'Prueba de nivel: no' },
+  en: { card: 'Your {y} in Chinese', cardSub: 'See everything you did this year', open: 'Open', close: 'Close', next: 'Next', again: 'Watch again', back: 'Back', loading: 'Getting your year ready…', err: "Couldn't load. Try again.",
+    k1: 'Your year in Chinese', t1: '{n}, this was your {y} in Chinese',
+    k2: 'Your classes', u2: ['class', 'classes'], s2: 'Your busiest month: {m}',
+    k3: 'What you learned', u3: ['word', 'words'], s3: ['and {n} grammar point', 'and {n} grammar points'],
+    k4: 'Look how far you came',
+    k5: 'Your homework', u5: ['assignment completed', 'assignments completed'], s5: ['{n} not completed', '{n} not completed'], all5: 'You completed all of them!', none5: 'You had no homework here this year',
+    k6: 'Your placement test', u6: 'your latest result', s6: '{r} of {t} correct', none6: "You didn't take the placement test this year",
+    k7: 'Ben wants to tell you', t7: 'You worked really hard this year!\nKeep it up next year!',
+    k8: 'My {y} in Chinese', r1: ['{n} class', '{n} classes'], r2: ['{n} word', '{n} words'], r3: ['{n} grammar point', '{n} grammar points'], r4: 'Homework: {a} done, {b} not done', r5: 'Level: {l}', r5n: 'Placement test: not taken' }
+};
+function recapFill(s, p) {
+  if (Array.isArray(s)) s = s[p && p.n === 1 ? 0 : 1];
+  return String(s).replace(/\{(\w+)\}/g, function (m, k) { return p && p[k] != null ? p[k] : m; });
+}
+/* 回傳每一頁的 HTML。沒有資料的頁（沒上課紀錄、沒單字）會跳過；作業和測驗一定有一頁。
+   esc：一般文字；zh：中文內容（跟著學生的繁／簡設定） */
+function recapPages(d, lang, esc, zh) {
+  var t = RECAP_TEXT[lang] || RECAP_TEXT.es;
+  var T = function (k, p) { return esc(recapFill(t[k], p)); };
+  var mon = function (m) { return new Intl.DateTimeFormat(lang === 'en' ? 'en' : 'es', { month: 'long', timeZone: 'UTC' }).format(Date.UTC(2026, m - 1, 15)); };
+  var lab = function (k, p) { return '<div class="rc-lab">' + T(k, p) + '</div>'; };
+  var big = function (n) { return '<div class="rc-big">' + esc(n) + '</div>'; };
+  var sub = function (x) { return '<div class="rc-sub">' + x + '</div>'; };
+  var out = [lab('k1') + '<div class="rc-title">' + T('t1', { n: d.name, y: d.year }) + '</div>'];
+  if (d.lessons) out.push(lab('k2') + big(d.lessons) + '<div class="rc-unit">' + T('u2', { n: d.lessons }) + '</div>' + sub(T('s2', { m: mon(d.bestMonth) })));
+  if (d.words || d.points) out.push(lab('k3') + big(d.words) + '<div class="rc-unit">' + T('u3', { n: d.words }) + '</div>' + (d.points ? sub(T('s3', { n: d.points })) : '') + (d.sample.length ? '<div class="rc-words">' + d.sample.map(function (w) { return '<span>' + zh(w) + '</span>'; }).join('') + '</div>' : ''));
+  if (d.first) out.push(lab('k4') + sub(esc(mon(+d.first.d.slice(5, 7)))) + '<div class="rc-log">' + zh(d.first.p) + '</div><div class="rc-line"></div>' + sub(esc(mon(+d.last.d.slice(5, 7)))) + '<div class="rc-log rc-now">' + zh(d.last.p) + '</div>');
+  out.push(lab('k5') + (d.done + d.todo ? big(d.done) + '<div class="rc-unit">' + T('u5', { n: d.done }) + '</div>' + sub(d.todo ? T('s5', { n: d.todo }) : T('all5')) : '<div class="rc-msg">' + T('none5') + '</div>'));
+  if (d.testKnown) out.push(lab('k6') + (d.test ? big(d.test.cefr || '—') + '<div class="rc-unit">' + T('u6') + '</div>' + sub(esc(mon(new Date(d.test.ts + 8 * 3600000).getUTCMonth() + 1)) + ' · ' + T('s6', { r: d.test.right, t: d.test.total })) : '<div class="rc-msg">' + T('none6') + '</div>'));
+  out.push(lab('k7') + '<div class="rc-msg rc-pre">' + T('t7') + '</div>' + sub('— Ben'));
+  var rows = [];
+  if (d.lessons) rows.push(T('r1', { n: d.lessons }));
+  if (d.words) rows.push(T('r2', { n: d.words }));
+  if (d.points) rows.push(T('r3', { n: d.points }));
+  if (d.done + d.todo) rows.push(T('r4', { a: d.done, b: d.todo }));
+  if (d.testKnown) rows.push(d.test ? T('r5', { l: d.test.cefr || '—' }) : T('r5n'));
+  out.push(lab('k8', { y: d.year }) + '<div class="rc-card"><div class="rc-name">' + esc(d.name) + '</div>' + rows.map(function (r) { return '<div>' + r + '</div>'; }).join('') + '<div class="rc-ig">@cadadiaunosminutos_ben_chino</div></div>');
+  return out;
+}

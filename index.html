@@ -257,6 +257,36 @@ button.link{background:none;border:0;color:var(--accent);font:inherit;font-size:
 <script src="portal-pinyin.js"></script>
 <script src="portal-group.js"></script>
 <script src="portal-notify.js"></script>
+<script src="portal-recap.js"></script>
+<style>
+.rccard{display:flex;align-items:center;gap:12px}
+.rccard .tx{flex:1}
+.rccard h2{margin:0 0 2px}
+.rc{position:fixed;inset:0;z-index:60;background:#f4f1ea;color:#33312c;overflow-y:auto;color-scheme:light}
+.rc-in{box-sizing:border-box;max-width:440px;min-height:100%;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));display:flex;flex-direction:column}
+.rc-top{display:flex;align-items:center;gap:6px}
+.rc-top .n{flex:1;font-size:13px;color:#6b675e}
+.rc button{font:inherit;cursor:pointer;border:1px solid #c9c3b6;background:transparent;color:#33312c;border-radius:26px;min-width:48px;height:44px}
+.rc button.on{background:#33312c;border-color:#33312c;color:#fff}
+.rc-body{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:18px;padding:24px 0}
+.rc-lab{font-size:14px;letter-spacing:2px;color:#6b675e}
+.rc-title{font-size:34px;line-height:1.35}
+.rc-big{font-size:104px;line-height:1;color:#4f5d4e}
+.rc-unit{font-size:22px}
+.rc-sub{font-size:17px;color:#6b675e}
+.rc-words{display:flex;flex-wrap:wrap;gap:8px 18px;justify-content:center;font-size:28px;color:#777065}
+.rc-log{font-size:25px;line-height:1.5;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.rc-log.rc-now{color:#4f5d4e}
+.rc-line{width:1px;height:48px;background:#c9c3b6}
+.rc-msg{font-size:28px;line-height:1.6}
+.rc-pre{white-space:pre-line}
+.rc-card{align-self:stretch;background:#fffdf8;border:1px solid #ddd7ca;border-radius:16px;padding:26px 20px;display:flex;flex-direction:column;gap:14px;font-size:18px}
+.rc-name{font-size:28px;overflow-wrap:anywhere}
+.rc-ig{font-size:13px;color:#6b675e;overflow-wrap:anywhere}
+.rc-nav{display:flex;gap:10px}
+.rc-nav button.go{flex:1;height:52px;background:#4f5d4e;border-color:#4f5d4e;color:#fff}
+.rc-nav button.bk{width:56px;height:52px}
+</style>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -468,6 +498,54 @@ function render(){
   renderHome(root);
 }
 
+/* 年度回顧：老師在後台開了（roster.recap.on）才出現；老師預覽一律看得到 */
+let rcBox = null, rcPages = null, rcData = null, rcIdx = 0, rcLang = 'es', rcRun = 0;
+const rcUiLang = () => lang === 'en' ? 'en' : 'es';
+function recapCardHtml(){
+  if(!studentDoc || studentDoc.group) return '';
+  const r = rosterData && rosterData.recap;
+  if(!PREVIEW && !(r && r.on === true && r.year === RECAP_YEAR)) return '';
+  const t = RECAP_TEXT[rcUiLang()];
+  return `<div class="card rccard"><div class="tx"><h2>${escRaw(recapFill(t.card, { y: RECAP_YEAR }))}</h2><div class="muted">${escRaw(t.cardSub)}</div></div><button class="btn" id="rcGo">${escRaw(t.open)}</button></div>`;
+}
+function recapClose(){ rcRun++; if(rcBox){ rcBox.remove(); rcBox = null; document.body.style.overflow = ''; } rcData = rcPages = null; }
+function recapDraw(){
+  if(!rcBox) return;
+  const t = RECAP_TEXT[rcLang];
+  rcPages = rcData ? recapPages(rcData, rcLang, escRaw, s => escRaw(zhConv(s))) : null;
+  const n = rcPages ? rcPages.length : 0;
+  rcIdx = Math.min(rcIdx, Math.max(0, n - 1));
+  rcBox.innerHTML = `<div class="rc-in"><div class="rc-top"><span class="n">${n ? (rcIdx + 1) + ' / ' + n : ''}</span>
+    ${['es', 'en'].map(l => `<button data-rl="${l}" class="${l === rcLang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}
+    <button data-rx aria-label="${escRaw(t.close)}">✕</button></div>
+    <div class="rc-body">${n ? rcPages[rcIdx] : `<div class="rc-sub">${escRaw(rcData === false ? t.err : t.loading)}</div>`}</div>
+    ${n ? `<div class="rc-nav"><button class="bk" data-rb aria-label="${escRaw(t.back)}">‹</button><button class="go" data-rn>${escRaw(rcIdx === n - 1 ? t.again : t.next)}</button></div>` : ''}</div>`;
+  rcBox.querySelectorAll('[data-rl]').forEach(b => b.onclick = () => { rcLang = b.dataset.rl; recapDraw(); });
+  rcBox.querySelector('[data-rx]').onclick = recapClose;
+  const nx = rcBox.querySelector('[data-rn]'); if(nx) nx.onclick = () => { rcIdx = (rcIdx + 1) % n; recapDraw(); };
+  const bk = rcBox.querySelector('[data-rb]'); if(bk) bk.onclick = () => { rcIdx = Math.max(0, rcIdx - 1); recapDraw(); };
+}
+async function recapOpen(){
+  recapClose(); nudClose();
+  const run = ++rcRun, sid = studentId;
+  rcIdx = 0; rcLang = rcUiLang(); rcData = null;
+  rcBox = document.createElement('div'); rcBox.className = 'rc';
+  document.body.appendChild(rcBox); document.body.style.overflow = 'hidden';
+  recapDraw();
+  const col = c => collection(db, 'portal', tid, c);
+  try{
+    const [hs, list, pl] = await Promise.all([
+      getDocs(collection(db, 'portal', tid, 'students', sid, 'hw')),
+      getDoc(doc(db, 'portal', tid, 'lists', sid)).then(s => s.exists() ? s.data() : null).catch(() => null),
+      getDocs(query(col('placements'), where('sid', '==', sid))).then(s => { const a = []; s.forEach(d => a.push(d.data())); return a; }).catch(e => { console.error(e); return null; })
+    ]);
+    const docs = {}; hs.forEach(d => docs[d.id] = d.data());
+    if(run !== rcRun) return;
+    rcData = recapData({ student: studentDoc, hwDocs: docs, list, placements: pl });
+  }catch(e){ console.error(e); if(run !== rcRun) return; rcData = false; }
+  recapDraw();
+}
+
 /* 群組成員的訂閱卡片：資料是老師在後台「從訂閱簿同步」帶來的 */
 function subCardHtml(){
   const v = studentDoc && studentDoc.group ? grpSubView(rosterData, grpToday()) : null;
@@ -641,7 +719,7 @@ function renderHome(root){
   root.innerHTML = `<div class="home">
     <div class="card hello"><div class="muted hi">${esc(T('hello', { name: studentDoc.name || '' }))}</div>${ptHelloDeco(lang)}${les ? `<label class="tzbox muted" title="${esc(srcLabel)}">${esc(T('timezone'))}<select id="tzSel2">${opts}</select></label>` : ''}</div>
     <div class="colA">
-    <div class="it" style="order:0">${subCardHtml()}</div>
+    <div class="it" style="order:0">${recapCardHtml()}${subCardHtml()}</div>
     ${les ? `<div class="it" style="order:1"><div class="card"><h2>${esc(T('nextClass'))}</h2>${nextHtml}</div></div>
     <div class="it" style="order:5">${stats}${stats2}</div>` : ''}
     </div>
@@ -672,6 +750,7 @@ function renderHome(root){
   if(les) $('calPrev').onclick = () => { calMonth = calMonth.m === 1 ? { y: calMonth.y - 1, m: 12 } : { y: calMonth.y, m: calMonth.m - 1 }; render(); };
   if(les) $('calNext').onclick = () => { calMonth = calMonth.m === 12 ? { y: calMonth.y + 1, m: 1 } : { y: calMonth.y, m: calMonth.m + 1 }; render(); };
   if(les) ['tzSel', 'tzSel2'].forEach(id => $(id).onchange = e => { tzSetting = e.target.value; if(!PREVIEW) LS.set('dc.tz.' + tid, tzSetting); selDay = null; render(); });
+  const rcGo = $('rcGo'); if(rcGo) rcGo.onclick = recapOpen;
   bindLogout(); bindHwCard(root); bindSvCard(root); bindLearnCard(root); nudMaybeStart();
 }
 
@@ -1029,6 +1108,7 @@ async function nudMaybeStart(){
   nudTimer = setInterval(nudTick, window.__nudEvery || 5 * 60 * 1000);
 }
 function nudTick(){
+  if(rcBox) return;
   if(document.hidden || nudBox || hwOpen || !nudOn() || !auth.currentUser) return;
   const q = nudMakeQuestion(nudPoolNow(), lang, Math.random);
   if(q) nudShow(q);
@@ -1516,7 +1596,7 @@ async function startPreview(user){
 onAuthStateChanged(auth, user => {
   authReady = true;
   if(unsubDoc){ unsubDoc(); unsubDoc = null; }
-  ptSetCfg(null);
+  ptSetCfg(null); recapClose();
   stopHw(); stopSv(); stopBoard(); learnDataDone = false; nudStop(); reqTried = false; reqOk = false; learnOpen = false; placeOpen = false; placeHist = null; matDoc = null; matLoaded = false; matTried = false; listDoc = null; cloudMarks = null; learnDataTried = false;
   studentDoc = null; docLoaded = false; studentId = null; groupsCfg = null; rosterState = 'loading'; busyErr = busyMsg = '';
   if(PREVIEW){ if(user) startPreview(user); else render(); return; }

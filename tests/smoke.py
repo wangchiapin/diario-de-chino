@@ -2514,6 +2514,83 @@ def group_tests(browser, base):
         ctx.close()
 
 
+def recap_tests(browser, base):
+    print('\n年度回顧')
+    import json
+    y26 = 1780000000000
+    def store(on, placements=True):
+        st = {
+            'portal/%s/students/s1' % TID: {'v': 1, 'name': 'Pedro', 'archived': False, 'pay': 'single', 'taught': 3, 'tz': 'America/Mexico_City', 'lessons': [],
+                'log': [{'d': '2026-01-10', 'p': '我想喝茶'}, {'d': '2026-05-03', 'p': '把字句'}, {'d': '2026-12-10', 'p': '要不是'}]},
+            'portal/%s/students/s1/hw/a' % TID: {'status': 'graded', 'assignedAt': y26, 'title': 'a', 'sections': [], 'vocab': [{'zh': '茶', 'es': 'té'}]},
+            'portal/%s/students/s1/hw/b' % TID: {'status': 'todo', 'assignedAt': y26, 'title': 'b', 'sections': []},
+            'portal/%s/roster/s1' % TID: {'email': 'pedro@example.com', 'name': 'Pedro', 'nudge': {'on': False}},
+        }
+        if on: st['portal/%s/roster/s1' % TID]['recap'] = {'year': 2026, 'on': True}
+        if placements:
+            st['portal/%s/placements/p1' % TID] = {'sid': 's1', 'ts': y26, 'cefr': 'A2', 'right': 37, 'total': 48}
+        return st
+    def login(on, placements=True):
+        ctx, page, errs = new_page(browser, base_state(store(on, placements)))
+        page.add_init_script("window.__fb.autoLogin = 'pedro@example.com';")
+        page.goto(base + 'index.html?t=' + TID); page.wait_for_timeout(900)
+        return ctx, page, errs
+    ctx, page, errs = login(False)
+    check('沒發布：學生看不到回顧卡片', 'Pedro' in page.inner_text('#app') and page.locator('#rcGo').count() == 0); ctx.close()
+    ctx, page, errs = login(True)
+    check('發布後：學生首頁有回顧卡片', page.locator('#rcGo').count() == 1)
+    page.click('#rcGo'); page.wait_for_timeout(600)
+    pages = [page.inner_text('.rc-body')]
+    for i in range(7):
+        page.click('.rc [data-rn]'); page.wait_for_timeout(80); pages.append(page.inner_text('.rc-body'))
+        if os.environ.get('RECAP_SHOTS'): page.screenshot(path='%s/p%d.png' % (os.environ['RECAP_SHOTS'], i + 2))
+    check('共 8 頁', page.inner_text('.rc-top .n') == '8 / 8', page.inner_text('.rc-top .n'))
+    check('第 1 頁有學生名字', 'Pedro' in pages[0], pages[0])
+    check('第 2 頁上課堂數', '3' in pages[1] and 'clases' in pages[1], pages[1])
+    check('第 3 頁單字', 'palabra' in pages[2], pages[2])
+    check('第 4 頁 1 月與 12 月', 'enero' in pages[3] and 'diciembre' in pages[3], pages[3])
+    check('第 5 頁作業完成與未完成', 'tarea completada' in pages[4] and '1 sin completar' in pages[4], pages[4])
+    check('第 6 頁測驗結果', 'A2' in pages[5] and '37 de 48' in pages[5], pages[5])
+    check('第 7 頁 Ben 的話', 'esforzado mucho' in pages[6], pages[6])
+    check('第 8 頁總結有 IG', '@cadadiaunosminutos_ben_chino' in pages[7], pages[7])
+    check('最後一頁按鈕是「再看一次」', page.inner_text('.rc [data-rn]') == 'Ver otra vez')
+    page.click('.rc [data-rn]'); page.wait_for_timeout(80)
+    check('再看一次：回到第 1 頁', page.inner_text('.rc-top .n') == '1 / 8')
+    page.click('.rc [data-rl=en]'); page.wait_for_timeout(80)
+    check('切英文', 'this was your 2026 in Chinese' in page.inner_text('.rc-body'))
+    page.click('.rc [data-rn]'); page.click('.rc [data-rb]'); page.wait_for_timeout(80)
+    check('上一頁', page.inner_text('.rc-top .n') == '1 / 8')
+    page.click('.rc [data-rl=es]'); page.wait_for_timeout(80)
+    check('切回西文', 'este fue tu 2026' in page.inner_text('.rc-body'))
+    page.click('.rc [data-rx]'); page.wait_for_timeout(80)
+    check('關閉：回到首頁、頁面可以捲動', page.locator('.rc').count() == 0 and page.evaluate('document.body.style.overflow') == '')
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+    ctx, page, errs = login(True, placements=False)
+    page.click('#rcGo'); page.wait_for_timeout(600)
+    for i in range(5): page.click('.rc [data-rn]'); page.wait_for_timeout(80)
+    check('沒做測驗：寫沒有做', 'no hiciste la prueba' in page.inner_text('.rc-body'), page.inner_text('.rc-body')); ctx.close()
+    teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': False}}
+    ctx, page, errs = new_page(browser, base_state(store(False), teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
+    page.goto(base + 'index.html?preview=s1'); page.wait_for_timeout(900)
+    check('老師預覽：還沒發布也看得到卡片', page.locator('#rcGo').count() == 1)
+    page.click('#rcGo'); page.wait_for_timeout(600)
+    check('老師預覽：打得開', 'Pedro' in page.inner_text('.rc-body')); ctx.close()
+    ctx, page, errs = new_page(browser, base_state(store(False), teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
+    page.goto(base + 'admin.html'); page.wait_for_timeout(900)
+    page.click('#rcAdm summary'); page.wait_for_timeout(100)
+    row = 'tr[data-rc=s1]'
+    check('後台：列出學生、今年堂數、發布按鈕', '3 堂' in page.inner_text(row) and page.inner_text(row + ' .rcSet') == '發布', page.inner_text(row))
+    page.click(row + ' .rcSet'); page.wait_for_timeout(300)
+    r = page.evaluate("window.__fb.store['portal/%s/roster/s1']" % TID)
+    check('後台按發布：寫進 recap，原本的信箱和設定還在', r.get('recap') == {'year': 2026, 'on': True} and r['email'] == 'pedro@example.com' and r['nudge'] == {'on': False}, r)
+    check('後台：按鈕變成收回', page.inner_text(row + ' .rcSet') == '收回')
+    page.click(row + ' .rcSet'); page.wait_for_timeout(300)
+    check('後台按收回', page.evaluate("window.__fb.store['portal/%s/roster/s1'].recap.on" % TID) is False)
+    check('後台沒有錯誤訊息', not errs, errs); ctx.close()
+
+
 srv, base = serve()
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
@@ -2544,6 +2621,7 @@ with sync_playwright() as p:
     survey_preview_tests(browser, base)
     lang_link_tests(browser, base)
     theme_tests(browser, base)
+    recap_tests(browser, base)
     browser.close()
 print('\n' + ('有 %d 項沒通過（通過 %d 項）' % (failed, passed) if failed else '全部通過（%d 項）' % passed) + '\n')
 sys.exit(1 if failed else 0)

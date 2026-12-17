@@ -1058,5 +1058,38 @@ test('訂閱比對：舊的過期、新的有效 → 不停用；別組還有效
   assert.strictEqual(p.add.length, 0);
 });
 
+console.log('\n年度回顧');
+vm.runInContext(fs.readFileSync(path.join(root, 'portal-recap.js'), 'utf8'), ctx);
+(() => {
+  const at = iso => Date.parse(iso);
+  const base = { student: { name: 'María', log: [{ d: '2025-12-30', p: '去年' }, { d: '2026-05-03', p: 'B' }, { d: '2026-01-10', p: 'A' }, { d: '2026-05-20', p: 'C' }, { d: '2026-12-10', p: 'Z' }, { d: '2026-06-01', p: '  ' }] },
+    hwDocs: { a: { status: 'graded', assignedAt: at('2026-03-01') }, b: { status: 'submitted', assignedAt: at('2026-04-01') }, c: { status: 'todo', assignedAt: at('2026-12-01') }, d: { status: 'graded', assignedAt: at('2025-06-01') } },
+    list: { words: [{ zh: '茶', t: at('2026-02-01') }, { zh: '書', t: at('2025-02-01') }], points: [{ n: '把', t: at('2026-02-01') }] },
+    placements: [{ ts: at('2026-03-01'), cefr: 'A1', right: 10, total: 20 }, { ts: at('2026-10-01'), cefr: 'A2', right: 37, total: 48 }, { ts: at('2025-10-01'), cefr: 'B1', right: 1, total: 2 }] };
+  const d = C('recapData')(base), id = s => String(s);
+  test('只算 2026 的上課紀錄，空白的不算；最活躍月份', () => assert.strictEqual(J([d.lessons, d.bestMonth]), J([4, 5])));
+  test('第一筆與最後一筆上課紀錄', () => assert.strictEqual(J([d.first.p, d.last.p]), J(['A', 'Z'])));
+  test('作業：交出和已批改算完成，只算今年發的', () => assert.strictEqual(J([d.done, d.todo]), J([2, 1])));
+  test('單字、語法點只算今年的', () => assert.strictEqual(J([d.words, d.points]), J([1, 1])));
+  test('測驗：今年最後一次', () => assert.strictEqual(d.test.cefr, 'A2'));
+  test('年份用台灣時間：UTC 12/31 20:00 已經是隔年', () => assert.strictEqual(C('recapYearOf')(at('2025-12-31T20:00:00Z')), 2026));
+  test('八頁齊全，西文與英文都有 Ben 的話', () => {
+    const es = C('recapPages')(d, 'es', id, id), en = C('recapPages')(d, 'en', id, id);
+    assert.strictEqual(es.length, 8); assert.strictEqual(en.length, 8);
+    assert.ok(es[6].includes('¡Este año te has esforzado mucho!')); assert.ok(en[6].includes('You worked really hard this year!'));
+  });
+  test('沒做測驗：寫沒有', () => {
+    const p = C('recapPages')(C('recapData')(Object.assign({}, base, { placements: [] })), 'es', id, id).join('');
+    assert.ok(p.includes('Este año no hiciste la prueba de nivel'));
+  });
+  test('測驗資料讀取失敗：不顯示測驗頁，不會誤寫成沒做', () => {
+    const p = C('recapPages')(C('recapData')(Object.assign({}, base, { placements: null })), 'es', id, id);
+    assert.strictEqual(p.length, 7); assert.ok(!p.join('').includes('prueba de nivel'));
+  });
+  test('完全沒資料也不會壞：開場、作業、測驗、Ben、總結', () => {
+    assert.strictEqual(C('recapPages')(C('recapData')({ student: {}, placements: [] }), 'en', id, id).length, 5);
+  });
+})();
+
 console.log('\n' + (failed ? '有 ' + failed + ' 項沒通過（通過 ' + passed + ' 項）' : '全部通過（' + passed + ' 項）') + '\n');
 process.exit(failed ? 1 : 0);

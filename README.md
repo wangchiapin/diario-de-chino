@@ -205,3 +205,9 @@ python3 tests/smoke.py     # 用瀏覽器開學生頁與後台（Firebase 用假
 - 開關在後台「設定 → 通知」，存在 `config/notify`。學生的 WhatsApp 號碼和通知語言在學生名單填，存在 `roster/{sid}` 的 `wa`、`mailLang`（群組成員沒填 `wa` 時用 `subWa`）。不用改 Firestore 規則。
 - 寄信程式是 `apps-script/Notify.gs`，貼在跟日誌 `Code.gs` 同一個 Apps Script 專案、部署成網頁應用程式；網址填在 `portal-notify.js` 的 `NT_URL`（空的就不寄信）。防亂寄的做法寫在 `Notify.gs` 開頭。改了作業、問卷、私訊、註冊、測驗或 roster 的欄位，記得一起改這支。
 - 測試：`node tests/notify.js`（含寄信程式，Google 服務用假的），畫面測試在 `tests/smoke.py` 的 `notify_tests`。
+
+### 年度回顧（2026）
+- 一對一學生首頁的「Tu 2026 en chino」卡片，點開 8 頁：開場、上課堂數、單字與語法點、1 月 vs 12 月、作業完成／未完成、能力測驗、Ben 的話、總結卡。可切 ES／EN。
+- 預設不顯示。老師在後台「學生」分頁的「2026 年度回顧」逐位預覽、發布或收回；只寫 `roster/{sid}` 的 `recap: {year, on}`，**不用改 Firestore 規則**。
+- 數字在學生頁現算：上課堂數用 `log`（有填進度的才算），作業看今年發的（交出或已批改＝完成），測驗取今年最後一次。
+- 程式在 `portal-recap.js`（年份 `RECAP_YEAR`、文字 `RECAP_TEXT`）。
