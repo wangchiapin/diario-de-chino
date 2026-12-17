@@ -168,6 +168,11 @@ td.em{min-width:260px}
 .stuhead{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;align-items:flex-start}
 .stuhead .urlbox{flex:0 1 460px;min-width:min(260px,100%);margin-left:auto}
 .stuhead .urlbox input{min-width:0!important}
+.stuhead>div:first-child{flex:1 1 260px}
+.hline{position:relative;display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.hline h2{margin:0}
+.hline details.help{margin:0}
+.hline details.help>.hb{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:5;margin:0;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;box-shadow:0 4px 14px rgba(0,0,0,.08)}
 </style>
 </head>
 <body>
@@ -2002,21 +2007,20 @@ function render(){
   const using = active.filter(id => !isNolog(id)), soloUse = solo.filter(id => !isNolog(id)), soloNo = solo.filter(isNolog);
 
   const urlBox = `<div class="urlbox">
-    <h2>學生網址</h2>
-    <div class="row"><input id="link" readonly value="${esc(studentUrl())}" style="flex:1;min-width:200px"><button id="copy">複製</button></div>
-    ${helpBox('url', `把這個網址傳給學生。學生第一次要用自己的電子郵件「建立帳號」並驗證信箱，之後用密碼登入。<ol style="margin:6px 0 0;padding-left:18px">
+    <div class="hline"><h2>學生網址</h2>${helpBox('url', `把這個網址傳給學生。學生第一次要用自己的電子郵件「建立帳號」並驗證信箱，之後用密碼登入。<ol style="margin:6px 0 0;padding-left:18px">
       <li>在下面的表格，幫每位學生填上他登入用的電子郵件，按「儲存」。</li>
       <li>填了電子郵件的學生，才看得到自己的課表和付費狀況；看不到別人的。</li>
       <li>學生資料來自日誌；日誌開著時，有變動約 1 分鐘內會自動更新。</li>
-    </ol>`)}</div>`;
+    </ol>`)}</div>
+    <div class="row"><input id="link" readonly value="${esc(studentUrl())}" style="flex:1;min-width:200px"><button id="copy">複製</button></div></div>`;
   let html = '';
 
 
   if(!ids.some(id => !students[id].group)){
     html += `<div class="card">${urlBox}</div><div class="card">還沒有學生資料。請先打開「華語教學日誌」，到 ⚙️ 設定 → 🎓 學生頁，按「立即更新學生頁」。</div>`;
   }else{
-    html += `<div class="card"><div class="stuhead"><div><h2>對照表：學生 ↔ 電子郵件（${solo.length} 位在學）</h2>${nologMsg ? `<div class="small err">${esc(nologMsg)}</div>` : ''}
-      ${missingTz ? `<div class="muted small" style="margin-bottom:6px">有 ${missingTz} 位學生還沒設定所在地。</div>${helpBox('tz', '學生頁會先用他們裝置的時區；到日誌「課表及學生設定」選好所在地就會自動帶入。')}` : ''}</div>${urlBox}</div>
+    html += `<div class="card"><div class="stuhead"><div><div class="hline"><h2>對照表(${solo.length}位在學)</h2>${missingTz ? helpBox('tz', '學生頁會先用他們裝置的時區；到日誌「課表及學生設定」選好所在地就會自動帶入。') : ''}</div>${nologMsg ? `<div class="small err">${esc(nologMsg)}</div>` : ''}
+      ${missingTz ? `<div class="muted small" style="margin-bottom:6px">有 ${missingTz} 位學生還沒設定所在地。</div>` : ''}</div>${urlBox}</div>
       <table><thead><tr><th>學生</th><th>付費</th><th>已上</th><th>上了多久</th><th>時區</th><th>日誌更新</th><th>中文字</th><th>登入用電子郵件</th><th></th></tr></thead><tbody>`;
     soloUse.forEach(id => {
       const s = students[id], r = roster[id], m = rowMsg[id];

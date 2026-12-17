@@ -2451,7 +2451,7 @@ def group_tests(browser, base):
     check('一對一學生的鏡像不加 wall 欄位', 'wall' not in get("window.__fb.store['%smembers/pedro@example.com']" % P))
     stu = page.inner_text('[data-p=stu]')   # 分頁藏起來也讀得到內容
     stu = page.text_content('[data-p=stu]')
-    check('群組成員不在一對一表格裡、人數不算進在學', '（2 位在學）' in stu and page.locator('table tr[data-id=%s]' % sid).count() == 1 and page.locator('.card[data-gid] tr[data-id=%s]' % sid).count() == 1, stu[:600])
+    check('群組成員不在一對一表格裡、人數不算進在學', '對照表(2位在學)' in stu and page.locator('table tr[data-id=%s]' % sid).count() == 1 and page.locator('.card[data-gid] tr[data-id=%s]' % sid).count() == 1, stu[:600])
     page.fill(card + ' .mName', 'Bea'); page.fill(card + ' .mEmail', 'ana@example.com'); page.click(card + ' .mAdd'); page.wait_for_timeout(300)
     check('同一個信箱不能給兩個人', '已經給了 Ana' in page.inner_text(card))
     # 發作業：分區勾選
