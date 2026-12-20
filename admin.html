@@ -1623,7 +1623,7 @@ const SV_TYPE_LABEL = { text: '開放填寫', single: '單選', multi: '複選',
 function svStuName(sid){ return (students[sid] || {}).name || sid; }
 function svSetMsg(text, ok){ svMsg = { text, ok }; }
 function svRoundAll(rid){ return svCollect(rid, svRounds[rid] || {}, sv, svResps, svStuName); }   // 全部（刪除發布、對應學生用）
-function svRoundEntries(rid){ return svRoundAll(rid).filter(x => !x.hidden); }   // 畫面、統計、匯出用：已對應到學生的公開回覆不重複算
+function svRoundEntries(rid){ return svRoundAll(rid).filter(x => !x.hidden && !(x.kind === 'student' && x.status === 'todo' && svStale(x.sid))); }   // 畫面、統計、匯出用：已對應到學生的公開回覆不重複算；發布後才改成不用日誌／封存、而且沒填的學生不列出來（已經填了的還是留著）
 const svStale = sid => !students[sid] || students[sid].archived || isNolog(sid);   // 發布之後才改成不用日誌／封存的學生
 const svStaleTag = sid => !students[sid] ? '已刪除' : students[sid].archived ? '已封存' : '不用日誌';
 function svIntroClean(it){ it = it || {}; return { zh: String(it.zh || '').trim(), es: String(it.es || '').trim(), en: String(it.en || '').trim() }; }
