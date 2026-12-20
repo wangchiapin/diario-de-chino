@@ -1622,7 +1622,10 @@ const placementUrl = () => location.href.split('#')[0].split('?')[0].replace(/[^
 const SV_TYPE_LABEL = { text: '開放填寫', single: '單選', multi: '複選', scale: '量表（單選，會算平均）' };
 function svStuName(sid){ return (students[sid] || {}).name || sid; }
 function svSetMsg(text, ok){ svMsg = { text, ok }; }
-function svRoundEntries(rid){ return svCollect(rid, svRounds[rid] || {}, sv, svResps, svStuName); }
+function svRoundAll(rid){ return svCollect(rid, svRounds[rid] || {}, sv, svResps, svStuName); }   // 全部（刪除發布、對應學生用）
+function svRoundEntries(rid){ return svRoundAll(rid).filter(x => !x.hidden); }   // 畫面、統計、匯出用：已對應到學生的公開回覆不重複算
+const svStale = sid => !students[sid] || students[sid].archived || isNolog(sid);   // 發布之後才改成不用日誌／封存的學生
+const svStaleTag = sid => !students[sid] ? '已刪除' : students[sid].archived ? '已封存' : '不用日誌';
 function svIntroClean(it){ it = it || {}; return { zh: String(it.zh || '').trim(), es: String(it.es || '').trim(), en: String(it.en || '').trim() }; }
 function svDraftClean(){
   const d = JSON.parse(JSON.stringify(svEdit.draft));
@@ -1682,7 +1685,7 @@ async function svSend(){
   render();
 }
 async function svDeleteRound(rid){
-  const entries = svRoundEntries(rid), done = entries.filter(x => x.status === 'submitted').length;
+  const entries = svRoundAll(rid), done = entries.filter(x => x.status === 'submitted').length;
   if(!confirm(`刪除這次發布？${done ? `已經有 ${done} 份交出的回覆會一起刪掉，` : ''}無法復原。`)) return;
   try{
     for(const x of entries){
@@ -1937,9 +1940,9 @@ function svResultsHtml(rid, active){
   const T = svTally(r.qs, done.map(x => Object.assign({ entry: x }, x)));
   const stuOpts = cur => '<option value="">（不對應）</option>' + Object.keys(students).filter(sid => !students[sid].archived || sid === cur)
     .sort((x, y) => String(students[x].name).localeCompare(String(students[y].name))).map(sid => `<option value="${esc(sid)}"${sid === cur ? ' selected' : ''}>${esc(students[sid].name)}</option>`).join('');
-  const stuEntries = entries.filter(x => x.kind === 'student'), pubEntries = entries.filter(x => x.kind === 'public');
-  const chips = stuEntries.map(x => `<span class="small">${esc(x.who)} <span class="chip ${x.status === 'submitted' ? 'graded' : 'todo'}">${x.status === 'submitted' ? '已交' : '未填'}</span>${x.status === 'submitted' ? `<button class="tiny quiet" data-a="reopen" data-sid="${esc(x.sid)}">退回</button>` : ''}</span>`).join('　');
-  const pubRows = pubEntries.map(x => `<div class="svresp small"><b>${esc(x.name)}</b> <span class="muted">${esc(fmtTime(x.ts))}</span>　對應學生 <select data-a="match" data-id="${esc(x.id)}">${stuOpts(x.sid)}</select> <button class="tiny quiet" data-a="delresp" data-id="${esc(x.id)}">刪除</button></div>`).join('');
+  const stuEntries = entries.filter(x => x.kind === 'student'), pubEntries = svRoundAll(rid).filter(x => x.kind === 'public');
+  const chips = stuEntries.map(x => `<span class="small${svStale(x.sid) ? ' muted' : ''}">${esc(x.who)}${svStale(x.sid) ? `（${svStaleTag(x.sid)}）` : ''} <span class="chip ${x.status === 'submitted' ? 'graded' : 'todo'}">${x.status === 'submitted' ? (x.via === 'public' ? '已交（公開連結）' : '已交') : '未填'}</span>${x.status === 'submitted' && x.via !== 'public' ? `<button class="tiny quiet" data-a="reopen" data-sid="${esc(x.sid)}">退回</button>` : ''}</span>`).join('　');
+  const pubRows = pubEntries.map(x => `<div class="svresp small"><b>${esc(x.name)}</b> <span class="muted">${esc(fmtTime(x.ts))}</span>　對應學生 <select data-a="match" data-id="${esc(x.id)}">${stuOpts(x.sid)}</select>${x.hidden ? '<span class="muted">（已算在那位學生的那一份，沒有重複算）</span>' : ''} <button class="tiny quiet" data-a="delresp" data-id="${esc(x.id)}">刪除</button></div>`).join('');
   const lks = svLinkRids(rid, r), isOpen = r.open !== false;
   const link = lks.length ? lks.map((lr, i) => `<div class="row" style="margin:6px 0">${lks.length > 1 ? `<span class="muted small">連結 ${i + 1}</span>` : ''}<input id="svLink${i ? i : ''}" readonly value="${esc(svLinkUrl(lr))}" style="flex:1;min-width:200px"><button class="tiny" data-a="copylink" data-lid="svLink${i ? i : ''}" data-lr="${esc(lr)}">複製連結</button>${i === 0 ? `<button class="tiny quiet" data-a="toggleopen">${isOpen ? '關閉填寫' : '重新開放'}</button><span class="chip ${isOpen ? 'graded' : 'todo'}">${isOpen ? '開放中' : '已關閉'}</span>` : ''}</div>`).join('')
     : `<div class="row" style="margin:6px 0"><button class="tiny quiet" data-a="addlink">建立公開連結（給沒用日誌的學生）</button></div>`;
@@ -2005,6 +2008,7 @@ function svHtml(active, using){
     if(svAdj && svAdj.rid === rid){
       h += `<div class="svadj" style="margin-top:8px"><div class="muted small">勾選＝發給他；取消勾選＝移除（已交的答案會一起刪掉）。新勾的學生會收到通知。</div>
         ${picksHtml(using, sid => `<label><input type="checkbox" data-adjsid="${esc(sid)}" ${svAdj.sel[sid] ? 'checked' : ''}>${esc(students[sid].name)}${(r.sids || []).indexOf(sid) >= 0 ? (((sv[sid] || {})[rid] || {}).status === 'submitted' ? '（已交）' : '（未填）') : ''}</label>`)}
+        ${(r.sids || []).filter(sid => using.indexOf(sid) < 0).length ? `<div class="muted small" style="margin-top:8px">發布之後才改成「不用日誌」或封存的學生（想拿掉就取消勾選）：</div><div class="picks">${(r.sids || []).filter(sid => using.indexOf(sid) < 0).map(sid => `<label><input type="checkbox" data-adjsid="${esc(sid)}" ${svAdj.sel[sid] ? 'checked' : ''}>${esc(svStuName(sid))}（${svStaleTag(sid)}・${((sv[sid] || {})[rid] || {}).status === 'submitted' ? '已交' : '未填'}）</label>`).join('')}</div>` : ''}
         <div class="row" style="margin-top:6px"><button class="tiny" data-a="adjOk">套用</button><button class="tiny quiet" data-a="adjNo">取消</button></div></div>`;
     }
     if(svMerge && svMerge.rid === rid){
@@ -2048,7 +2052,7 @@ function bindSv(root, active){
       else if(a === 'delr') svDeleteRound(rid);
       else if(a === 'adj'){
         if(svAdj && svAdj.rid === rid) svAdj = null;
-        else{ const cur = (svRounds[rid] || {}).sids || [], sel = {}; active.forEach(sid => { sel[sid] = cur.indexOf(sid) >= 0; }); svAdj = { rid, sel }; svMerge = null; }
+        else{ const cur = (svRounds[rid] || {}).sids || [], sel = {}; active.forEach(sid => { sel[sid] = cur.indexOf(sid) >= 0; }); cur.forEach(sid => { if(!(sid in sel)) sel[sid] = true; }); svAdj = { rid, sel }; svMerge = null; }
         svMsg = null; render();
       }
       else if(a === 'adjOk') svAdjApply();

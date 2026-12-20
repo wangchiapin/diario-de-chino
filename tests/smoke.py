@@ -1545,6 +1545,59 @@ def survey_merge_adjust_tests(browser, base):
     check('沒有錯誤訊息', not errs, errs); ctx.close()
 
 
+def survey_match_stale_tests(browser, base):
+    import json
+    print('\n問卷調查：公開回覆對應學生後算成「已交」不重複算；發布後才改成不用日誌的學生可以從名單拿掉')
+    P = 'portal/%s/' % TID
+    teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True}}
+    stu = lambda n: {'v': 1, 'name': n, 'archived': False, 'pay': 'single', 'taught': 1, 'tz': '', 'lessons': []}
+    qs = [{'id': 'q1', 't': 'text', 'zh': '你覺得課程如何？', 'es': '¿Qué te parece?', 'en': 'How?'},
+          {'id': 'consent', 't': 'consent', 'zh': '是否同意？', 'es': '¿Sí?', 'en': 'Yes?', 'opts': [{'id': 'y', 'zh': '同意', 'es': 'Sí', 'en': 'Yes'}, {'id': 'n', 'zh': '不同意', 'es': 'No', 'en': 'No'}]}]
+    r1 = {'surveyId': 'sa', 'title': 'Mini 問卷', 'qs': qs, 'zh': 'tc', 'fl': 'es', 'sids': ['s1', 's2', 's3'], 'pub': True, 'open': True, 'createdAt': 1760000000000}
+    mk = lambda st, ans: {'rid': 'r1', 'title': 'Mini 問卷', 'qs': qs, 'zh': 'tc', 'fl': 'es', 'status': st, 'answers': ans, 'assignedAt': 1, 'submittedAt': 1760000200000}
+    store = {P + 'students/s1': stu('Pedro'), P + 'students/s2': stu('Liz'), P + 'students/s3': stu('Ana'),
+             P + 'surveys/sa': {'title': 'Mini 問卷', 'questions': qs[:1], 'createdAt': 1, 'updatedAt': 2},
+             P + 'config/nolog': {'ids': {'s3': True}},
+             P + 'svRounds/r1': r1, P + 'svPublic/r1': {'title': 'Mini 問卷', 'qs': qs, 'zh': 'tc', 'fl': 'es', 'open': True, 'createdAt': 1760000000000},
+             P + 'students/s1/sv/r1': mk('submitted', {'q1': '很好', 'consent': 'y'}), P + 'students/s2/sv/r1': mk('todo', {}), P + 'students/s3/sv/r1': mk('todo', {}),
+             P + 'svResp/x1': {'rid': 'r1', 'name': '巴美拉', 'answers': {'q1': 'Muy bien', 'consent': 'y'}, 'ts': 1760000300000}}
+    ctx, page, errs = new_page(browser, base_state(store, teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
+    page.goto(base + 'admin.html'); page.wait_for_timeout(700)
+    tab(page, 'sv')
+    get = lambda k: page.evaluate("window.__fb.store[%s]" % json.dumps(P + k))
+    row = lambda: page.inner_text('.hwrow[data-rid]')
+    check('還沒對應：學生已交 1／3，公開收到 1 份', '學生已交 1／3' in row() and '收到 1 份' in row(), row())
+    page.click('.hwrow[data-rid] [data-a=res]'); page.wait_for_timeout(200)
+    check('結果：已交 2／4（1 位學生＋1 份公開）', '已交 2／4' in page.inner_text('#svRes'), page.inner_text('#svRes')[:200])
+    page.select_option('select[data-a=match]', 's2'); page.wait_for_timeout(300)
+    res = page.inner_text('#svRes')
+    check('對應到 Liz：svResp 記下 sid', get('svResp/x1')['sid'] == 's2')
+    check('對應後：Liz 顯示「已交（公開連結）」，沒有退回鈕', 'Liz（公開連結：巴美拉） 已交（公開連結）' in res.replace('\n', ' ') and page.locator('#svRes [data-a=reopen]').count() == 1, res[:300])
+    check('對應後：不重複算，已交 2／3', '已交 2／3' in res, res[:200])
+    check('對應後：逐題看只有 2 人回答（Pedro＋Liz），Liz 的答案在裡面', '2 人回答' in res and 'Muy bien' in res, res)
+    check('對應列還在，註明沒有重複算', '沒有重複算' in res)
+    check('清單那列：學生已交 2／3、公開連結收到 0 份', '學生已交 2／3' in row() and '收到 0 份' in row(), row())
+    page.select_option('select[data-a=match]', ''); page.wait_for_timeout(300)
+    res = page.inner_text('#svRes')
+    check('取消對應：回到 Liz 未填、公開回覆獨立計算（已交 2／4）', '已交 2／4' in res and '沒有重複算' not in res, res[:200])
+    # 發布後才改成不用日誌的 Ana
+    check('結果名單：Ana 標「不用日誌」', 'Ana（不用日誌）' in page.inner_text('#svRes').replace('\n', ' '), page.inner_text('#svRes')[:300])
+    page.click('.hwrow[data-rid] [data-a=adj]'); page.wait_for_timeout(150)
+    panel = page.inner_text('.svadj')
+    check('調整對象：Ana 另外列在「發布之後才改成不用日誌」，已勾', 'Ana（不用日誌・未填）' in panel and page.is_checked('input[data-adjsid=s3]'), panel)
+    page.uncheck('input[data-adjsid=s3]')
+    page.once('dialog', lambda d: d.accept()); page.click('[data-a=adjOk]'); page.wait_for_timeout(500)
+    check('移除 Ana：她那一份刪掉，名單只剩 Pedro、Liz', get('students/s3/sv/r1') is None and get('svRounds/r1')['sids'] == ['s1', 's2'], get('svRounds/r1')['sids'])
+    check('沒有錯誤訊息', not errs, errs)
+    # 刪除：已對應（被藏起來）的公開回覆也要一起刪
+    page.select_option('select[data-a=match]', 's2'); page.wait_for_timeout(300)
+    page.once('dialog', lambda d: d.accept()); page.click('.hwrow[data-rid] [data-a=delr]'); page.wait_for_timeout(500)
+    ks = page.evaluate('Object.keys(window.__fb.store)')
+    check('刪除發布：已對應的公開回覆也一起刪', not [k for k in ks if '/svResp/' in k or '/svPublic/' in k or '/svRounds/' in k or '/sv/' in k], ks)
+    ctx.close()
+
+
 def survey_public_tests(browser, base):
     import json, zipfile
     print('\n問卷調查：公開連結（建立、公開頁填寫、後台對應學生、彙整表、Excel、翻譯）')
@@ -2845,6 +2898,7 @@ with sync_playwright() as p:
     survey_tests(browser, base)
     survey_public_tests(browser, base)
     survey_merge_adjust_tests(browser, base)
+    survey_match_stale_tests(browser, base)
     survey_preview_tests(browser, base)
     lang_link_tests(browser, base)
     theme_tests(browser, base)

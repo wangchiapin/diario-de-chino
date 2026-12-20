@@ -283,7 +283,7 @@ function svPublicUrl(base, tid, rid) { return base + 'survey.html?t=' + encodeUR
 
 /* 把一次發布的所有回覆合在一起：學生日誌裡交出的＋公開連結的。
    studentDocs：{ 學生代號: { 發布代號: 那份 } }；resps：[{ id, rid, name, answers, ts, sid? }]；nameOf(sid)：學生名字
-   回傳 [{ key, kind:'student'|'public', sid, who, ts, status:'todo'|'submitted', answers, id? }] */
+   回傳 [{ key, kind:'student'|'public', sid, who, ts, status:'todo'|'submitted', answers, id?, via?:'public'（學生那筆其實是用公開連結填的）, hidden?:true（這筆公開回覆已併進學生那筆，不重複算） }] */
 function svCollect(rid, round, studentDocs, resps, nameOf) {
   var out = [];
   var rids = [rid].concat((round && round.merged) || []);   // merged：併進來的其他公開連結，回覆一起算
@@ -295,6 +295,14 @@ function svCollect(rid, round, studentDocs, resps, nameOf) {
   (resps || []).filter(function (r) { return rids.indexOf(r.rid) > -1; }).sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); }).forEach(function (r) {
     var matched = r.sid ? nameOf(r.sid) : '';
     out.push({ key: 'p:' + r.id, kind: 'public', id: r.id, sid: r.sid || '', who: matched ? matched + '（公開連結：' + r.name + '）' : r.name + '（公開連結）', name: r.name, ts: r.ts || 0, status: 'submitted', answers: r.answers || {} });
+  });
+  /* 公開回覆已經對應到某位學生、而那位學生自己的那份還沒填：算成那位學生「已交（公開連結）」，
+     公開那筆標 hidden（畫面上、統計、匯出都不重複算；刪除發布時還是要一起刪） */
+  out.forEach(function (p) {
+    if (p.kind !== 'public' || !p.sid) return;
+    var st = out.filter(function (x) { return x.kind === 'student' && x.sid === p.sid && x.status === 'todo'; })[0];
+    if (!st) return;
+    st.status = 'submitted'; st.via = 'public'; st.ts = p.ts; st.answers = p.answers; st.who = p.who; p.hidden = true;
   });
   return out;
 }

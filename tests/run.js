@@ -788,7 +788,7 @@ test('合併回覆：學生日誌交出的＋公開連結的；公開的可對�
   const e = C('svCollect')('r1', round, docs, resps, nameOf);
   assert.strictEqual(e.length, 4);
   assert.strictEqual(e[0].who, '王一'); assert.strictEqual(e[0].status, 'submitted'); assert.strictEqual(e[0].ts, 10);
-  assert.strictEqual(e[1].status, 'todo');
+  assert.strictEqual(e[1].status, 'submitted'); assert.strictEqual(e[1].via, 'public'); assert.strictEqual(e[2].hidden, true);   // Ana 對應到李二（他自己那份沒填）：算李二已交，公開那筆不重複算
   assert.strictEqual(e[2].name, 'Ana'); assert.strictEqual(e[2].who, '李二（公開連結：Ana）'); assert.strictEqual(e[2].sid, 's2');   // 時間較早的先
   assert.strictEqual(e[3].who, 'Luis（公開連結）'); assert.strictEqual(e[3].kind, 'public'); assert.strictEqual(e[3].sid, '');
   assert.ok(e.every(x => x.key));
@@ -806,6 +806,17 @@ test('公開連結清單：自己的（pub）在前，併進來的在後，不�
   assert.strictEqual(JSON.stringify(f('r1', { merged: ['r2'] })), JSON.stringify(['r2']));
   assert.strictEqual(JSON.stringify(f('r1', { sids: ['s1'] })), JSON.stringify([]));
   assert.strictEqual(JSON.stringify(f('r1', undefined)), JSON.stringify([]));
+});
+test('公開回覆對應到還沒填的學生：學生那筆算已交（via 公開連結），公開那筆標 hidden；學生已交就不動', () => {
+  const docs = { s1: { r1: { status: 'todo', answers: {}, assignedAt: 1 } }, s2: { r1: { status: 'submitted', answers: { q1: 'a' }, submittedAt: 9, assignedAt: 1 } } };
+  const resps = [{ id: 'x1', rid: 'r1', name: 'P', answers: { q1: 'b' }, ts: 30, sid: 's1' }, { id: 'x2', rid: 'r1', name: 'Q', answers: { q1: 'c' }, ts: 40, sid: 's2' }, { id: 'x3', rid: 'r1', name: 'R', answers: {}, ts: 50 }];
+  const e = C('svCollect')('r1', { sids: ['s1', 's2'], pub: true }, docs, resps, s => s);
+  const s1 = e.find(x => x.key === 's:s1'), x1 = e.find(x => x.id === 'x1'), x2 = e.find(x => x.id === 'x2'), x3 = e.find(x => x.id === 'x3');
+  assert.strictEqual(s1.status, 'submitted'); assert.strictEqual(s1.via, 'public'); assert.strictEqual(s1.answers.q1, 'b'); assert.strictEqual(s1.ts, 30);
+  assert.strictEqual(x1.hidden, true);
+  assert.ok(!x2.hidden); assert.strictEqual(e.find(x => x.key === 's:s2').answers.q1, 'a');   // 學生已交：兩份都留，不蓋掉
+  assert.ok(!x3.hidden);
+  assert.strictEqual(e.length, 5);
 });
 test('合併回覆：沒有任何回覆也不會出錯', () => {
   assert.strictEqual(C('svCollect')('r1', undefined, {}, [], s => s).length, 0);
