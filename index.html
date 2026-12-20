@@ -34,6 +34,11 @@ body{height:100vh;height:100dvh;box-sizing:border-box}
 .home{display:flex;flex-direction:column}
 .colA,.colB,.colC{display:contents}
 .hello .tzbox{display:none}
+.hello .hbox{min-width:0}
+.goalline{margin-top:6px}
+button.goalbtn{padding:2px 0;font-size:15px;text-align:left;text-decoration:none;color:var(--text)}
+.goalrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}
+.goalrow input{flex:1 1 100%;min-width:0}
 .subgname{font-weight:600;overflow-wrap:anywhere}
 .subuntil{font-size:18px;font-weight:700;margin:4px 0 2px}
 .subwarn{color:var(--warn);font-weight:600}
@@ -50,6 +55,7 @@ body{height:100vh;height:100dvh;box-sizing:border-box}
 .colA,.colB,.colC{display:block}
 .home>.hello{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .hello .tzbox{display:flex;align-items:center;gap:8px}
+.goalrow input{flex:1 1 220px}
 .hello .tzbox select{width:auto;max-width:260px;padding:6px 8px;font-size:14px}
 .tzcard{display:none}
 .hello .hi{font-size:22px;font-weight:700;color:var(--text)}
@@ -369,6 +375,7 @@ let unsubDoc = null;
 let authMode = 'login';          // 'login' | 'register'
 let calMonth = null, selDay = null;   // calMonth: {y, m}
 let tzSetting = null;            // 學生自己選的時區（沒選就 null）
+let goalText = null, goalTried = false, goalEdit = false, goalDraft = '', goalBusy = false, goalMsg = '';   // 學生自己寫的學習目標（goals/{sid}）；goalText 讀不到時是 null，這行就不顯示
 let busyMsg = '', busyErr = '';
 const T = (k, p) => uiS(pcT(lang, k, p));
 const pageT0 = Date.now();
@@ -696,11 +703,45 @@ function timesHtml(v, tz){
           <div class="time"><span>${esc(T('yourTime'))}${shift}</span><b>${esc(v.localStart)}–${esc(v.localEnd)}</b></div>`;
 }
 
+/* ───────── 學習目標（首頁問候卡裡的一行：「Tu meta: …」，點一下可以改）───────── */
+const GOAL_MAX = 120;
+async function loadGoal(){
+  if(goalTried) return; goalTried = true;
+  try{ const s = await getDoc(doc(db, 'portal', tid, 'goals', studentId)); goalText = s.exists() ? String(s.data().text || '') : ''; }catch(e){ goalText = null; }
+  renderSoft();
+}
+function goalHtml(){
+  if(goalText === null) return '';   // 還讀不到（規則還沒貼）：整行不顯示，不會壞掉
+  const lab = esc(T('goalLabel'));
+  if(PREVIEW) return goalText ? `<div class="goalline muted">🎯 ${lab}: <b>${esc(goalText)}</b></div>` : '';   // 老師預覽：只看，不能改
+  if(goalEdit) return `<div class="goalline"><label class="muted small" for="goalIn">🎯 ${lab}</label><div class="goalrow"><input id="goalIn" maxlength="${GOAL_MAX}" value="${esc(goalDraft)}" placeholder="${esc(T('goalPh'))}" ${goalBusy ? 'disabled' : ''}><button class="btn" id="goalSave" ${goalBusy ? 'disabled' : ''}>${esc(T('goalSave'))}</button><button class="btn quiet" id="goalCancel" ${goalBusy ? 'disabled' : ''}>${esc(T('goalCancel'))}</button></div>${goalMsg ? `<div class="msg err">${esc(goalMsg)}</div>` : ''}</div>`;
+  return `<div class="goalline"><button class="link goalbtn" id="goalOpen" title="${esc(T('goalEdit'))}">🎯 ${lab}: ${goalText ? `<b>${esc(goalText)}</b>` : `<span class="muted">${esc(T('goalEmpty'))}</span>`} <span class="muted">✎</span></button></div>`;
+}
+async function goalDoSave(){
+  if(PREVIEW || goalBusy) return;
+  const text = String(goalDraft || '').trim().slice(0, GOAL_MAX);
+  goalBusy = true; goalMsg = ''; render();
+  try{ await setDoc(doc(db, 'portal', tid, 'goals', studentId), { v: 1, text, updatedAt: Date.now() }); goalText = text; goalEdit = false; }
+  catch(e){ console.error(e); goalMsg = T('goalErr'); }
+  goalBusy = false; render();
+}
+function bindGoal(root){
+  const o = root.querySelector('#goalOpen');
+  if(o) o.onclick = () => { goalDraft = goalText || ''; goalEdit = true; goalMsg = ''; render(); };
+  const inp = root.querySelector('#goalIn'); if(!inp) return;
+  inp.oninput = () => { goalDraft = inp.value; };
+  inp.onkeydown = e => { if(e.key === 'Enter'){ e.preventDefault(); goalDoSave(); } else if(e.key === 'Escape'){ goalEdit = false; goalMsg = ''; render(); } };
+  $('goalSave').onclick = goalDoSave;
+  $('goalCancel').onclick = () => { goalEdit = false; goalMsg = ''; render(); };
+  if(!goalBusy && document.activeElement !== inp){ inp.focus(); try{ inp.setSelectionRange(inp.value.length, inp.value.length); }catch(e){} }
+}
+
 function renderHome(root){
   if(!docLoaded){ root.innerHTML = loadingHtml(); return; }
   if(docError){ return renderError(root); }
   if(!studentDoc){ root.innerHTML = `<div class="card center">${esc(T('noNoData'))}</div>${logoutBlock()}`; bindLogout(); return; }
   if(studentDoc.archived){ root.innerHTML = `<div class="card center">${esc(T('archived'))}</div>${logoutBlock()}`; bindLogout(); return; }
+  loadGoal();
 
   if(hwOpen && hwDocs[hwOpen]) return renderHw(root);
   if(svOpen && svDocs[svOpen]) return renderSv(root);
@@ -759,7 +800,7 @@ function renderHome(root){
   const srcLabel = tzSource() === 'teacher' ? T('tzTeacher') : tzSource() === 'device' ? T('tzDevice') : '';
 
   root.innerHTML = `<div class="home">
-    <div class="card hello"><div class="muted hi">${esc(T('hello', { name: studentDoc.name || '' }))}</div>${ptHelloDeco(lang)}${les ? `<label class="tzbox muted" title="${esc(srcLabel)}">${esc(T('timezone'))}<select id="tzSel2">${opts}</select></label>` : ''}</div>
+    <div class="card hello"><div class="hbox"><div class="muted hi">${esc(T('hello', { name: studentDoc.name || '' }))}</div>${goalHtml()}</div>${ptHelloDeco(lang)}${les ? `<label class="tzbox muted" title="${esc(srcLabel)}">${esc(T('timezone'))}<select id="tzSel2">${opts}</select></label>` : ''}</div>
     <div class="colA">
     <div class="it" style="order:0">${recapCardHtml()}${subCardHtml()}</div>
     ${les ? `<div class="it" style="order:1"><div class="card"><h2>${esc(T('nextClass'))}</h2>${nextHtml}</div></div>
@@ -793,7 +834,7 @@ function renderHome(root){
   if(les) $('calNext').onclick = () => { calMonth = calMonth.m === 12 ? { y: calMonth.y + 1, m: 1 } : { y: calMonth.y, m: calMonth.m + 1 }; render(); };
   if(les) ['tzSel', 'tzSel2'].forEach(id => $(id).onchange = e => { tzSetting = e.target.value; if(!PREVIEW) LS.set('dc.tz.' + tid, tzSetting); selDay = null; render(); });
   const rcGo = $('rcGo'); if(rcGo) rcGo.onclick = recapOpen;
-  bindLogout(); bindHwCard(root); bindSvCard(root); bindLearnCard(root); nudMaybeStart();
+  bindLogout(); bindHwCard(root); bindSvCard(root); bindLearnCard(root); bindGoal(root); nudMaybeStart();
 }
 
 /* ───────── 學習分頁：上課紀錄、已學清單、複習、能力、教材 ───────── */

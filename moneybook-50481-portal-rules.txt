@@ -3,11 +3,11 @@
 // 這只是「要加的那一段」。專案的規則整個只有一份，所以要在「目前線上的完整規則」裡加上去，不要整份換掉。
 // 加的位置：放在 match /databases/{database}/documents { 裡面，跟其他 match 並排。
 // 連接的 repo：diario-de-chino（學生頁與老師後台）、cadadiaunosminutos（日誌，負責寫入學生資料）。
-// 最後更新：2026-12-10 23:15（學生群組：portal/{tid}/wall 的讀取和新增，多檢查 members 裡的 wall 不是 false；關掉留言板的群組成員讀不到、寫不了）
+// 最後更新：2026-12-20 20:45（新增第十三批 goals：學生自己寫的學習目標，學生只能讀寫自己那一份，老師可讀寫刪）
 // 變更紀錄（只留最新 3 筆，新的放最上面；每次改規則都要寫日期＋時間）：
+//   - 2026-12-20 20:45 新增 portal/{tid}/goals/{sid}（學生的學習目標）：學生只能讀寫自己那一份，欄位只能是 v、text、updatedAt，text 最多 120 字；老師可讀、寫、刪。其他規則沒改
 //   - 2026-12-10 23:15 學生群組：portal/{tid}/wall 的讀取和新增，多檢查 members/{電子郵件} 的 wall 欄位（false 就擋）。其他規則沒改
 //   - 2026-11-18 15:29 新增 portal/{tid}/svPublic（問卷公開版：任何人拿到連結可以讀「一份」、不能列出全部，只有老師能寫）和 portal/{tid}/svResp（公開連結的回覆：任何人只能新增一筆，要有名字、答案格式檢查，而且那份問卷必須是開放中；老師讀、改、刪）。其他規則沒改
-//   - 2026-11-18 14:40 新增 portal/{tid}/surveys、portal/{tid}/svRounds（問卷與發布紀錄，老師專用）和 portal/{tid}/students/{sid}/sv/{rid}（發給學生的問卷：學生只讀自己的；只能改 answers、status、submittedAt，而且只有還沒交時可以改）
 //
 // 誰能做什麼：
 //   - 路徑裡的 {tid} 就是老師（你）的 uid。只有老師自己能寫、能讀底下全部。
@@ -335,4 +335,27 @@
         && request.resource.data.ts is number
         && request.resource.data.ts > request.time.toMillis() - 86400000 && request.resource.data.ts < request.time.toMillis() + 86400000
         && get(/databases/$(database)/documents/portal/$(tid)/svPublic/$(request.resource.data.rid)).data.open == true;
+    }
+
+
+// ===================================================================
+// 第十三批（學習目標）：再「新增」下面一段，貼在其他 match 旁邊（並排）。不用動前面的任何一段。
+// goals/{sid}：學生自己寫的學習目標（學生頁首頁「Tu meta」那一行）。
+//   學生只能讀寫「自己那一份」（信箱已驗證、而且就是對照表裡這位學生）；欄位只能是 v、text、updatedAt；text 是字串、最多 120 字（網頁限制 120，規則放寬到 200）。
+//   學生清空目標時是存 text 為空字串，不是刪除，所以學生不能刪。老師可以讀、寫、刪（後台刪除學生時會一起刪）。
+//   還沒貼這一批之前：學生頁讀不到，那一行整行不顯示，不會壞掉。
+// ===================================================================
+
+    match /portal/{tid}/goals/{sid} {
+      allow read: if request.auth != null && (
+        request.auth.uid == tid ||
+        (request.auth.token.email_verified == true &&
+         get(/databases/$(database)/documents/portal/$(tid)/roster/$(sid)).data.email == request.auth.token.email));
+      allow create, update: if request.auth != null && (
+        request.auth.uid == tid ||
+        (request.auth.token.email_verified == true &&
+         get(/databases/$(database)/documents/portal/$(tid)/roster/$(sid)).data.email == request.auth.token.email &&
+         request.resource.data.keys().hasOnly(['v', 'text', 'updatedAt']) &&
+         request.resource.data.text is string && request.resource.data.text.size() <= 200));
+      allow delete: if request.auth != null && request.auth.uid == tid;
     }

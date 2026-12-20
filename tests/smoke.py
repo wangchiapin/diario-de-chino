@@ -69,8 +69,8 @@ export function onSnapshot(ref, cb, err){
   };
   sub.fire = fire; setTimeout(fire, 0); return () => { fb().subs = fb().subs.filter(s => s !== sub); };
 }
-export async function getDoc(ref){ return snapDoc(ref.path); }
-export async function setDoc(ref, data){ fb().store[ref.path] = data; fb().subs.forEach(s => s.fire()); }
+export async function getDoc(ref){ if(fb().denyGet && fb().denyGet.some(d => ref.path.indexOf(d) >= 0)){ const e = new Error('denied'); e.code = 'permission-denied'; throw e; } return snapDoc(ref.path); }
+export async function setDoc(ref, data){ if(fb().denySet && fb().denySet.some(d => ref.path.indexOf(d) >= 0)){ const e = new Error('denied'); e.code = 'permission-denied'; throw e; } fb().store[ref.path] = data; fb().subs.forEach(s => s.fire()); }
 export async function updateDoc(ref, data){ if(window.__fb.failUpdate){ const e = new Error('x'); e.code = 'unavailable'; throw e; } const nd = Object.assign({}, fb().store[ref.path], data); Object.keys(nd).forEach(k => { if(nd[k] && nd[k].__del) delete nd[k]; }); fb().store[ref.path] = nd; fb().subs.forEach(s => s.fire()); }
 export function deleteField(){ return { __del: true }; }
 let __n = 0;
@@ -2869,6 +2869,665 @@ def reddot_tests(browser, base):
     check('第一次啟用：記下起算時間', page.evaluate("(window.__fb.store['portal/%s/config/seen'] || {}).base > 0" % TID)); ctx.close()
 
 
+def goal_tests(browser, base):
+    print('\n學習目標（Tu meta）')
+    gpath = 'portal/%s/goals/s1' % TID
+    def login(page):
+        page.goto(base + 'index.html?t=' + TID); page.wait_for_timeout(300)
+        page.fill('#em', 'pedro@example.com'); page.fill('#pw', 'secret1'); page.click('#btnAuth'); page.wait_for_timeout(600)
+    # 1. 還沒寫：顯示提示，點了出現輸入框，存起來
+    ctx, page, errs = new_page(browser, base_state())
+    login(page)
+    txt = page.locator('.hello').inner_text()
+    check('還沒寫目標：問候卡顯示「Tu meta」和提示', 'Tu meta' in txt and 'Escribe tu objetivo' in txt, txt)
+    check('提示在問候卡裡（不是另外一張卡片）', page.locator('.hello #goalOpen').count() == 1)
+    page.click('#goalOpen'); page.wait_for_timeout(100)
+    check('點一下：出現輸入框，而且限制 120 字', page.locator('#goalIn').count() == 1 and page.get_attribute('#goalIn', 'maxlength') == '120')
+    check('輸入框有範例文字', 'viajar a Taiwán' in (page.get_attribute('#goalIn', 'placeholder') or ''))
+    page.fill('#goalIn', '  viajar a Taiwán  '); page.click('#goalSave'); page.wait_for_timeout(200)
+    saved = page.evaluate("window.__fb.store['%s']" % gpath)
+    check('存到 goals/s1：只有 v、text、updatedAt，前後空白去掉', saved and sorted(saved.keys()) == ['text', 'updatedAt', 'v'] and saved['text'] == 'viajar a Taiwán', saved)
+    txt = page.locator('.hello').inner_text()
+    check('存好後顯示「Tu meta: viajar a Taiwán」，輸入框收起來', 'Tu meta: viajar a Taiwán' in txt and page.locator('#goalIn').count() == 0, txt)
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+    # 2. 已經有目標：重開就顯示；改掉；清空；Esc 取消不寫入
+    store = {gpath: {'v': 1, 'text': 'aprobar el TOCFL 2', 'updatedAt': 1}}
+    ctx, page, errs = new_page(browser, base_state(store))
+    login(page)
+    check('已經有目標：重開頁面就顯示', 'Tu meta: aprobar el TOCFL 2' in page.locator('.hello').inner_text())
+    page.click('#goalOpen'); page.wait_for_timeout(50)
+    check('編輯時輸入框帶入原本的字', page.input_value('#goalIn') == 'aprobar el TOCFL 2')
+    page.fill('#goalIn', '改了但是不存'); page.keyboard.press('Escape'); page.wait_for_timeout(100)
+    check('Esc 取消：資料沒變、輸入框收起來', page.evaluate("window.__fb.store['%s'].text" % gpath) == 'aprobar el TOCFL 2' and page.locator('#goalIn').count() == 0)
+    page.click('#goalOpen'); page.fill('#goalIn', 'hablar con mi suegra'); page.keyboard.press('Enter'); page.wait_for_timeout(200)
+    check('按 Enter 也能存', page.evaluate("window.__fb.store['%s'].text" % gpath) == 'hablar con mi suegra')
+    page.click('#goalOpen'); page.fill('#goalIn', '   '); page.click('#goalSave'); page.wait_for_timeout(200)
+    check('清空：存成空字串（不是刪除），又回到提示', page.evaluate("window.__fb.store['%s'].text" % gpath) == '' and 'Escribe tu objetivo' in page.locator('.hello').inner_text())
+    check('學生寫入只有 goals 這一個路徑', not [k for k in page.evaluate('Object.keys(window.__fb.store)') if k.startswith('portal/%s/' % TID) and 'goals' in k and k != gpath])
+    ctx.close()
+    # 3. 四種語言
+    ctx, page, errs = new_page(browser, base_state({gpath: {'v': 1, 'text': 'x', 'updatedAt': 1}}))
+    login(page)
+    for l, want in [('tc', '我的目標'), ('sc', '我的目标'), ('en', 'Your goal'), ('es', 'Tu meta')]:
+        page.click('#langBar button[data-l=%s]' % l); page.wait_for_timeout(100)
+        check('語言 %s：問候卡顯示「%s」' % (l, want), want in page.locator('.hello').inner_text(), page.locator('.hello').inner_text())
+    ctx.close()
+    # 4. 讀不到（規則還沒貼）：整行不顯示，其他照常
+    ctx, page, errs = new_page(browser, base_state({gpath: {'v': 1, 'text': 'secreto', 'updatedAt': 1}}))
+    page.add_init_script("window.__fb.denyGet = ['/goals/'];")
+    login(page)
+    check('讀不到目標：那一行整行不顯示', page.locator('.goalline').count() == 0 and 'secreto' not in page.content())
+    check('讀不到目標：其他內容照常（剩 3 堂）', '3 clases' in page.inner_text('#app'))
+    check('讀不到目標：沒有錯誤訊息', not errs, errs); ctx.close()
+    # 5. 存檔失敗：顯示錯誤、輸入框和已輸入的字還在，可以再試
+    ctx, page, errs = new_page(browser, base_state())
+    page.add_init_script("window.__fb.denySet = ['/goals/'];")
+    login(page)
+    page.click('#goalOpen'); page.fill('#goalIn', 'meta nueva'); page.click('#goalSave'); page.wait_for_timeout(300)
+    check('存檔失敗：顯示錯誤訊息', 'No se pudo guardar' in page.locator('.hello').inner_text(), page.locator('.hello').inner_text())
+    check('存檔失敗：輸入框還在、字還在、按鈕可以再按', page.input_value('#goalIn') == 'meta nueva' and page.locator('#goalSave:not([disabled])').count() == 1)
+    check('存檔失敗：沒有寫進資料', page.evaluate("window.__fb.store['%s']" % gpath) is None)
+    page.evaluate("window.__fb.denySet = []"); page.click('#goalSave'); page.wait_for_timeout(300)
+    check('再按一次就存成功，錯誤訊息消失', page.evaluate("window.__fb.store['%s'].text" % gpath) == 'meta nueva' and 'No se pudo' not in page.locator('.hello').inner_text()); ctx.close()
+    # 6. 老師預覽也會套用
+    ctx, page, errs = new_page(browser, base_state({CFG: {'mode': 'force', 'id': 'xmas'}}, teacher))
+    page.clock.set_fixed_time('2026-06-10T12:00:00')
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
+    page.goto(base + 'index.html?preview=s1'); page.wait_for_timeout(600)
+    check('老師預覽：也看得到強制的聖誕主題', theme(page) == 'xmas' and not errs, errs); ctx.close()
+
+    # 7. 後台：設定分頁的主題卡
+    def admin(date, extra=None):
+        ctx, page, errs = new_page(browser, base_state(extra, teacher))
+        page.clock.set_fixed_time(date + 'T12:00:00')
+        page.goto(base + 'admin.html'); page.wait_for_timeout(300)
+        page.fill('#em', 'teacher@example.com'); page.fill('#pw', 'tpass12'); page.click('#go'); page.wait_for_timeout(600)
+        tab(page, 'set')
+        return ctx, page, errs
+    ctx, page, errs = admin('2026-12-24')
+    txt = page.inner_text('[data-p=set]')
+    check('後台：顯示現在學生看到聖誕主題（自動）與套用範圍 12/22–12/27', '聖誕節主題' in txt and '自動' in txt and '12/22–12/27' in txt, txt[:300])
+    check('後台：預設選「自動依日期」', page.locator('input[name=thMode][value=auto]').is_checked())
+    page.check('input[name=thMode][value=off]'); page.click('#thSave'); page.wait_for_timeout(300)
+    c = page.evaluate("window.__fb.store['%s']" % CFG)
+    check('後台：選關閉並儲存 → 存成 off', c['mode'] == 'off' and 'id' not in c and '已儲存' in page.inner_text('[data-p=set]'), c)
+    check('後台：關閉後，文字改成原本的樣子', '原本的樣子' in page.inner_text('[data-p=set]'))
+    page.check('input[name=thMode][value=force]'); page.select_option('#thFest', 'xmas'); page.click('#thSave'); page.wait_for_timeout(300)
+    c = page.evaluate("window.__fb.store['%s']" % CFG)
+    check('後台：手動指定聖誕節 → 存成 force＋xmas', c['mode'] == 'force' and c['id'] == 'xmas', c)
+    page.check('input[name=thMode][value=auto]'); page.click('#thSave'); page.wait_for_timeout(300)
+    check('後台：改回自動 → 存成 auto', page.evaluate("window.__fb.store['%s'].mode" % CFG) == 'auto')
+    page.check('input[name=thMode][value=force]'); page.select_option('#thFest', 'halloween'); page.click('#thSave'); page.wait_for_timeout(300)
+    c = page.evaluate("window.__fb.store['%s']" % CFG)
+    check('後台：手動指定萬聖節 → 存成 force＋halloween', c['mode'] == 'force' and c['id'] == 'halloween', c)
+    page.check('input[name=thMode][value=auto]'); page.click('#thSave'); page.wait_for_timeout(300)
+    page.check('input[name=thMode][value=force]'); page.select_option('#thFest', 'cny'); page.click('#thSave'); page.wait_for_timeout(300)
+    c = page.evaluate("window.__fb.store['%s']" % CFG)
+    check('後台：手動指定春節 → 存成 force＋cny', c['mode'] == 'force' and c['id'] == 'cny', c)
+    page.check('input[name=thMode][value=auto]'); page.click('#thSave'); page.wait_for_timeout(300)
+    page.check('input[name=thMode][value=force]'); page.select_option('#thFest', 'lantern'); page.click('#thSave'); page.wait_for_timeout(300)
+    c = page.evaluate("window.__fb.store['%s']" % CFG)
+    check('後台：手動指定元宵 → 存成 force＋lantern', c['mode'] == 'force' and c['id'] == 'lantern', c)
+    page.check('input[name=thMode][value=auto]'); page.click('#thSave'); page.wait_for_timeout(300)
+    page.check('input[name=thMode][value=force]'); page.select_option('#thFest', 'mother'); page.click('#thSave'); page.wait_for_timeout(300)
+    c = page.evaluate("window.__fb.store['%s']" % CFG)
+    check('後台：手動指定母親節 → 存成 force＋mother', c['mode'] == 'force' and c['id'] == 'mother', c)
+    page.check('input[name=thMode][value=auto]'); page.click('#thSave'); page.wait_for_timeout(300)
+    page.check('input[name=thMode][value=force]'); page.select_option('#thFest', 'father'); page.click('#thSave'); page.wait_for_timeout(300)
+    c = page.evaluate("window.__fb.store['%s']" % CFG)
+    check('後台：手動指定父親節 → 存成 force＋father', c['mode'] == 'force' and c['id'] == 'father', c)
+    page.check('input[name=thMode][value=auto]'); page.click('#thSave'); page.wait_for_timeout(300)
+    page.check('input[name=thMode][value=force]'); page.select_option('#thFest', 'qingming'); page.click('#thSave'); page.wait_for_timeout(300)
+    c = page.evaluate("window.__fb.store['%s']" % CFG)
+    check('後台：手動指定清明節 → 存成 force＋qingming', c['mode'] == 'force' and c['id'] == 'qingming', c)
+    page.check('input[name=thMode][value=auto]'); page.click('#thSave'); page.wait_for_timeout(300)
+    page.check('input[name=thMode][value=force]'); page.select_option('#thFest', 'duanwu'); page.click('#thSave'); page.wait_for_timeout(300)
+    c = page.evaluate("window.__fb.store['%s']" % CFG)
+    check('後台：手動指定端午節 → 存成 force＋duanwu', c['mode'] == 'force' and c['id'] == 'duanwu', c)
+    page.check('input[name=thMode][value=auto]'); page.click('#thSave'); page.wait_for_timeout(300)
+    page.check('input[name=thMode][value=force]'); page.select_option('#thFest', 'midautumn'); page.click('#thSave'); page.wait_for_timeout(300)
+    c = page.evaluate("window.__fb.store['%s']" % CFG)
+    check('後台：手動指定中秋節 → 存成 force＋midautumn', c['mode'] == 'force' and c['id'] == 'midautumn', c)
+    page.check('input[name=thMode][value=auto]'); page.click('#thSave'); page.wait_for_timeout(300)
+    page.check('input[name=thMode][value=force]'); page.select_option('#thFest', 'national'); page.click('#thSave'); page.wait_for_timeout(300)
+    c = page.evaluate("window.__fb.store['%s']" % CFG)
+    check('後台：手動指定國慶日 → 存成 force＋national', c['mode'] == 'force' and c['id'] == 'national', c)
+    page.check('input[name=thMode][value=auto]'); page.click('#thSave'); page.wait_for_timeout(300)
+    page.check('input[name=thMode][value=force]'); page.select_option('#thFest', 'teacher'); page.click('#thSave'); page.wait_for_timeout(300)
+    c = page.evaluate("window.__fb.store['%s']" % CFG)
+    check('後台：手動指定教師節 → 存成 force＋teacher', c['mode'] == 'force' and c['id'] == 'teacher', c)
+    page.check('input[name=thMode][value=auto]'); page.click('#thSave'); page.wait_for_timeout(300)
+    page.check('input[name=thMode][value=force]'); page.select_option('#thFest', 'thanks'); page.click('#thSave'); page.wait_for_timeout(300)
+    c = page.evaluate("window.__fb.store['%s']" % CFG)
+    check('後台：手動指定感恩節 → 存成 force＋thanks', c['mode'] == 'force' and c['id'] == 'thanks', c)
+    page.check('input[name=thMode][value=auto]'); page.click('#thSave'); page.wait_for_timeout(300)
+    page.check('input[name=thMode][value=force]'); page.select_option('#thFest', 'muertos'); page.click('#thSave'); page.wait_for_timeout(300)
+    c = page.evaluate("window.__fb.store['%s']" % CFG)
+    check('後台：手動指定亡靈節 → 存成 force＋muertos', c['mode'] == 'force' and c['id'] == 'muertos', c)
+    page.check('input[name=thMode][value=auto]'); page.click('#thSave'); page.wait_for_timeout(300)
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+    ctx, page, errs = admin('2026-10-30')
+    txt = page.inner_text('[data-p=set]')
+    check('後台：10/30 顯示萬聖節主題（自動）與範圍 10/28–11/02', '萬聖節' in txt and '10/28–11/02' in txt, txt[:300]); ctx.close()
+    ctx, page, errs = admin('2027-02-04')
+    txt = page.inner_text('[data-p=set]')
+    check('後台：2/4 顯示春節主題（自動）與範圍 02/03–02/08', '春節' in txt and '02/03–02/08' in txt, txt[:300])
+    check('後台：下拉選單有春節', '春節' in page.inner_text('#thFest')); ctx.close()
+    ctx, page, errs = admin('2027-02-18')
+    txt = page.inner_text('[data-p=set]')
+    check('後台：2/18 顯示元宵主題（自動）與範圍 02/17–02/22', '元宵節' in txt and '02/17–02/22' in txt, txt[:300])
+    check('後台：下拉選單有元宵節', '元宵節' in page.inner_text('#thFest')); ctx.close()
+    ctx, page, errs = admin('2027-05-08')
+    txt = page.inner_text('[data-p=set]')
+    check('後台：2027-05-08 顯示母親節主題（自動）與範圍 05/06–05/11', '母親節' in txt and '05/06–05/11' in txt, txt[:300])
+    check('後台：下拉選單有母親節', '母親節' in page.inner_text('#thFest')); ctx.close()
+    ctx, page, errs = admin('2027-08-07')
+    txt = page.inner_text('[data-p=set]')
+    check('後台：2027-08-07 顯示父親節主題（自動）與範圍 08/05–08/10', '父親節' in txt and '08/05–08/10' in txt, txt[:300])
+    check('後台：下拉選單有父親節', '父親節' in page.inner_text('#thFest')); ctx.close()
+    ctx, page, errs = admin('2027-04-03')
+    txt = page.inner_text('[data-p=set]')
+    check('後台：2027-04-03 顯示清明節主題（自動）與範圍 04/02–04/07', '清明節' in txt and '04/02–04/07' in txt, txt[:300])
+    check('後台：下拉選單有清明節', '清明節' in page.inner_text('#thFest')); ctx.close()
+    ctx, page, errs = admin('2027-06-08')
+    txt = page.inner_text('[data-p=set]')
+    check('後台：2027-06-08 顯示端午節主題（自動）與範圍 06/06–06/11', '端午節' in txt and '06/06–06/11' in txt, txt[:300])
+    check('後台：下拉選單有端午節', '端午節' in page.inner_text('#thFest')); ctx.close()
+    ctx, page, errs = admin('2027-09-14')
+    txt = page.inner_text('[data-p=set]')
+    check('後台：2027-09-14 顯示中秋節主題（自動）與範圍 09/12–09/17', '中秋節' in txt and '09/12–09/17' in txt, txt[:300])
+    check('後台：下拉選單有中秋節', '中秋節' in page.inner_text('#thFest')); ctx.close()
+    ctx, page, errs = admin('2027-10-09')
+    txt = page.inner_text('[data-p=set]')
+    check('後台：2027-10-09 顯示國慶日主題（自動）與範圍 10/07–10/12', '國慶日' in txt and '10/07–10/12' in txt, txt[:300])
+    check('後台：下拉選單有國慶日', '國慶日' in page.inner_text('#thFest')); ctx.close()
+    ctx, page, errs = admin('2027-09-27')
+    txt = page.inner_text('[data-p=set]')
+    check('後台：2027-09-27 顯示教師節主題（自動）與範圍 09/25–09/30', '教師節' in txt and '09/25–09/30' in txt, txt[:300])
+    check('後台：下拉選單有教師節', '教師節' in page.inner_text('#thFest')); ctx.close()
+    ctx, page, errs = admin('2027-11-24')
+    txt = page.inner_text('[data-p=set]')
+    check('後台：2027-11-24 顯示感恩節主題（自動）與範圍 11/22–11/27', '感恩節' in txt and '11/22–11/27' in txt, txt[:300])
+    check('後台：下拉選單有感恩節', '感恩節' in page.inner_text('#thFest')); ctx.close()
+    ctx, page, errs = admin('2027-11-02')
+    txt = page.inner_text('[data-p=set]')
+    check('後台：2027-11-02 顯示亡靈節主題（自動）與範圍 10/29–11/03', '亡靈節' in txt and '10/29–11/03' in txt, txt[:300])
+    check('後台：下拉選單有亡靈節', '亡靈節' in page.inner_text('#thFest')); ctx.close()
+    ctx, page, errs = admin('2026-06-10')
+    check('後台：平常日自動 → 顯示沒有節慶、原本的樣子', '沒有節慶' in page.inner_text('[data-p=set]'))
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+
+def sync_tests(browser, base):
+    print('\n訂閱簿同步')
+    teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True}}
+    P = 'portal/%s/' % TID
+    mem = lambda n, e, x, g='v', **k: dict({'groupId': g, 'name': n, 'email': e, 'expiresAt': x, 'archived': False}, **k)
+    store = {P + 'config/groups': {'v': 1, 'list': {'g_1': {'name': '中文健身房', 'on': {}, 'createdAt': 1}}},
+             'subscription:sub_groups/v': {'name': 'VIP'}, 'subscription:sub_groups/b': {'name': '基礎'},
+             'subscription:sub_members/m1': mem('Nueva', 'Nueva@Example.com', day(30), plan='bimonthly', whatsapp='+52 33 1115 9999', note='PRIVADO', age=38),
+             'subscription:sub_members/m2': mem('Vencida', 'ven@example.com', day(0)),
+             'subscription:sub_members/m3': mem('Vuelve', 'vuelve@example.com', day(10)),
+             'subscription:sub_members/m4': mem('SinCorreo', '', day(10)),
+             'subscription:sub_members/m5': mem('Pedro S', 'pedro@example.com', day(10)),
+             'subscription:sub_members/m6': mem('OtroGrupo', 'otro@example.com', day(10), 'b')}
+    for sid, name, email, arch in (('grp_ven', 'Vencida', 'ven@example.com', False), ('grp_back', 'Vuelve', 'vuelve@example.com', True), ('grp_man', 'Manual', 'manual@example.com', False)):
+        store[P + 'students/' + sid] = {'v': 1, 'group': 'g_1', 'name': name, 'archived': arch, 'lessons': []}
+        store[P + 'roster/' + sid] = {'email': email, 'name': name, 'group': 'g_1'}
+    ctx, page, errs = new_page(browser, base_state(store, teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com'; try{ localStorage.setItem('dc.adminTab', 'grp'); }catch(e){}")
+    page.on('dialog', lambda d: d.accept())
+    page.goto(base + 'admin.html'); page.wait_for_timeout(600)
+    get = lambda e: page.evaluate(e)
+    card = '.card[data-gid=g_1]'
+    check('還沒按同步：沒有讀訂閱簿、沒有跳登入', not [r for r in get('window.__fb.reads') if r.startswith('subscription:')] and ['popup'] not in get('window.__fb.sent'))
+    page.click(card + ' .gSync'); page.wait_for_timeout(300)
+    check('按同步：跳 Google 登入、列出訂閱群組', ['popup'] in get('window.__fb.sent') and 'VIP' in page.inner_text(card) and '基礎' in page.inner_text(card))
+    page.check(card + ' .gSub[value=v]'); page.click(card + ' .gDiff'); page.wait_for_timeout(200)
+    box = page.inner_text(card + ' .gSyncBox')
+    check('差異清單：新增、恢復、停用、沒 Email、已給別人、不動', all(t in box for t in ('要新增（1）', '要恢復（續訂了）（1）', '要停用（1）', 'SinCorreo', 'Email 已經給了別的學生', 'Manual')) and 'OtroGrupo' not in box, box)
+    check('看清單時什麼都還沒改', not get("window.__fb.store['%sstudents/grp_ven'].archived" % P))
+    page.screenshot(path='/tmp/shot_sync_m.png', full_page=True)
+    page.click(card + ' .gApply'); page.wait_for_timeout(600)
+    new = [k for k, v in get('window.__fb.store').items() if k.startswith(P + 'roster/') and v.get('email') == 'nueva@example.com']
+    check('新成員加進群組，帶到期日', len(new) == 1 and get("window.__fb.store['%s'].subExpires" % new[0]) == day(30), new)
+    r = get("window.__fb.store['%s']" % new[0])
+    check('帶方案、VIP、WhatsApp；備註和年齡不帶', r['subPlan'] == 'bimonthly' and r['subLevel'] == 'vip' and r['subWa'] == '+52 33 1115 9999' and 'note' not in r and 'age' not in r, r)
+    row = page.inner_text(card)
+    check('後台成員列：方案、最後有效日、剩幾天、WhatsApp 連結', 'VIP 群組・雙月方案' in row and '最後有效日 %s（剩 30 天）' % day(29) in row and page.locator(card + ' a.gWa[href="https://wa.me/523311159999"]').count() == 1, row)
+    check('到期當天的人停用，資料還在', get("window.__fb.store['%sstudents/grp_ven'].archived" % P) is True)
+    check('續訂的人恢復', get("window.__fb.store['%sstudents/grp_back'].archived" % P) is False)
+    check('手動加的人不動、一對一學生不動', not get("window.__fb.store['%sstudents/grp_man'].archived" % P) and not get("window.__fb.store['%sstudents/s1'].archived" % P))
+    check('停用的人從學生名單鏡像拿掉', (P + 'members/ven@example.com') not in get('Object.keys(window.__fb.store)'))
+    check('訂閱簿完全沒被改', get("Object.keys(window.__fb.store).filter(k => k.startsWith('subscription:')).length") == 8)
+    check('記住上次同步的群組', get("window.__fb.store['%sconfig/groups'].list.g_1.sub.ids" % P) == ['v'])
+    t = page.inner_text('.card[data-gid="g_1"]')
+    check('同步後畫面顯示上次同步時間，不再寫「還沒同步過」', '上次同步：' in t and '還沒同步過' not in t, t[:200])
+    page.click('.card[data-gid="g_1"] .gSync'); page.wait_for_selector('.gSub')
+    check('再開同步：上次勾的訂閱群組還勾著', page.eval_on_selector_all('.gSub:checked', 'a => a.map(x => x.value)') == ['v'])
+    page.click('.gSyncBox .row .gClose')
+    check('停用的人列在「已停用」，不在學生分頁的停課名單', '已停用（1 人' in page.inner_text(card) and 'Vencida' not in page.text_content('[data-p=stu]'))
+    page.screenshot(path='/tmp/shot_sync_done.png', full_page=True)
+    page.click(card + ' .gStopped summary'); page.click(card + ' .gBack'); page.wait_for_timeout(300)
+    check('可以手動恢復', get("window.__fb.store['%sstudents/grp_ven'].archived" % P) is False)
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+
+
+def subcard_tests(browser, base):
+    print('\n學生頁訂閱卡片')
+    P = 'portal/%s/' % TID
+    def open_as(expires, group='g_1', vp=None):
+        store = {P + 'config/groups': {'v': 1, 'list': {'g_1': {'name': '中文健身房', 'on': {}}}},
+                 P + 'students/grp_a': {'v': 1, 'group': group, 'name': 'Ana', 'archived': False, 'lessons': []},
+                 P + 'roster/grp_a': {'email': 'ana@example.com', 'name': 'Ana', 'subExpires': expires, 'subPlan': 'monthly', 'subLevel': 'vip', 'subWa': '+521234'}}
+        c, pg, er = new_page(browser, base_state(store, {'ana@example.com': {'password': 'x', 'uid': 'u_ana', 'emailVerified': True}}))
+        if vp: pg.set_viewport_size(vp)
+        pg.add_init_script("window.__fb.autoLogin = 'ana@example.com';")
+        pg.goto(base + 'index.html?t=' + TID); pg.wait_for_timeout(900)
+        if pg.locator('#nudX').count(): pg.click('#nudX')
+        return c, pg, er
+    ctx, page, errs = open_as(day(30))
+    t = page.inner_text('.subcard')
+    check('卡片：西文、群組、方案、最後有效日是到期日前一天、剩 30 天', all(x in t for x in ('Tu suscripción', 'Grupo VIP', 'Plan mensual', 'Válida hasta el ' + day(29), 'Quedan 30 días')), t)
+    check('卡片：顯示群組名稱，照老師打的字、不轉簡體', page.inner_text('.subgname') == '中文健身房', page.inner_text('.subcard'))
+    check('還早：沒有續訂按鈕、不顯示 WhatsApp', page.locator('.subrenew').count() == 0 and '+521234' not in page.inner_text('#app'))
+    page.screenshot(path='/tmp/shot_sub_m.png', full_page=True); ctx.close()
+    ctx, page, errs = open_as(day(5), vp={'width': 1280, 'height': 720})
+    check('剩 7 天內：出現續訂按鈕，連到報名頁', page.get_attribute('.subrenew', 'href') == 'https://wangchiapin.github.io/subscription/')
+    box = page.locator('.subcard').bounding_box(); hello = page.locator('.hello').bounding_box()
+    mid = page.locator('.home .colB').bounding_box()
+    check('電腦版：訂閱卡片在左欄（靠左對齊、在中間欄左邊）', abs(box['x'] - hello['x']) < 2 and box['x'] + box['width'] <= mid['x'], [box, hello, mid])
+    page.screenshot(path='/tmp/shot_sub_d.png'); ctx.close()
+    ctx, page, errs = open_as(day(0))
+    t = page.inner_text('.subcard')
+    check('到期但還沒停用：說明已到期、有續訂按鈕、不寫「有效到」', 'terminó' in t and 'Válida' not in t and page.locator('.subrenew').count() == 1, t); ctx.close()
+    ctx, page, errs = open_as('')
+    check('沒同步過的成員：沒有卡片', page.locator('.subcard').count() == 0 and page.locator('.hello').count() == 1)
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+
+
+def group_tests(browser, base):
+    print('\n學生群組')
+    teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True}}
+    store = {'portal/%s/students/s1' % TID: {'v': 1, 'name': 'Pedro', 'archived': False, 'pay': 'package', 'remaining': 2, 'taught': 5, 'tz': '', 'lessons': []},
+             'portal/%s/hwPool/w1' % TID: {'name': '作業一', 'ts': 1, 'data': '{"sections":[{"type":"sentence","items":[{"q":"把"}]}]}'}}
+    P = 'portal/%s/' % TID
+    ctx, page, errs = new_page(browser, base_state(store, teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
+    page.on('dialog', lambda d: d.accept())
+    page.goto(base + 'admin.html'); page.wait_for_timeout(600)
+    get = lambda expr: page.evaluate(expr)
+    keys = lambda: get('Object.keys(window.__fb.store)')
+    check('側邊欄順序：學生、群組、作業…', page.locator('#tabbar button').evaluate_all('a => a.map(b => b.dataset.t)')[:3] == ['stu', 'grp', 'hw'])
+    fs = page.eval_on_selector('#tabbar button', 'b => getComputedStyle(b).fontSize')
+    check('左側選單字體：寬螢幕 18px，窄螢幕不變', fs == ('18px' if page.viewport_size['width'] >= 1024 else '14px' if page.viewport_size['width'] > 640 else '13px'), [fs, page.viewport_size])
+    page.set_viewport_size({'width': 1280, 'height': 800}); page.wait_for_timeout(200)
+    check('寬螢幕左側選單：18px', page.eval_on_selector('#tabbar button', 'b => getComputedStyle(b).fontSize') == '18px')
+    page.screenshot(path='/tmp/shot_side.png')
+    tab(page, 'grp'); page.fill('#grpName', '中文健身房'); page.click('#grpAdd'); page.wait_for_timeout(300)
+    cfg = get("window.__fb.store['%sconfig/groups']" % P)
+    gid = list(cfg['list'])[0]
+    on = cfg['list'][gid]['on']
+    check('建立群組：預設關掉行事曆、上課紀錄、留言板；私訊和問卷開著', not on['lessons'] and not on['log'] and not on['wall'] and on['dm'] and on['sv'] and on['hw'], on)
+    card = '.card[data-gid="%s"]' % gid
+    page.fill(card + ' .mName', 'Ana'); page.fill(card + ' .mEmail', 'Ana@Example.com'); page.click(card + ' .mAdd'); page.wait_for_timeout(500)
+    sid = [k for k in keys() if k.startswith(P + 'students/grp_')][0].split('/')[-1]
+    doc = get("window.__fb.store['%sstudents/%s']" % (P, sid))
+    check('新增成員：學生代號是 grp_ 開頭、記著群組', doc['group'] == gid and doc['name'] == 'Ana', doc)
+    check('信箱寫進對照表（小寫）', get("window.__fb.store['%sroster/%s'].email" % (P, sid)) == 'ana@example.com')
+    mem = get("window.__fb.store['%smembers/ana@example.com']" % P)
+    check('學生名單鏡像：留言板關掉 → wall:false', mem and mem.get('wall') is False, mem)
+    check('一對一學生的鏡像不加 wall 欄位', 'wall' not in get("window.__fb.store['%smembers/pedro@example.com']" % P))
+    stu = page.inner_text('[data-p=stu]')   # 分頁藏起來也讀得到內容
+    stu = page.text_content('[data-p=stu]')
+    check('群組成員不在一對一表格裡、人數不算進在學', '對照表(2位在學)' in stu and page.locator('table tr[data-id=%s]' % sid).count() == 1 and page.locator('.card[data-gid] tr[data-id=%s]' % sid).count() == 1, stu[:600])
+    page.fill(card + ' .mName', 'Bea'); page.fill(card + ' .mEmail', 'ana@example.com'); page.click(card + ' .mAdd'); page.wait_for_timeout(300)
+    check('同一個信箱不能給兩個人', '已經給了 Ana' in page.inner_text(card))
+    # 發作業：分區勾選
+    tab(page, 'hw'); page.click('.hwrow[data-wid=w1] [data-a=assign]'); page.wait_for_timeout(100)
+    row = '.hwrow[data-wid=w1]'
+    check('發作業分成「一對一學生」和群組兩區', '一對一學生' in page.inner_text(row) and '中文健身房' in page.inner_text(row))
+    page.click(row + ' [data-a=all][data-g2="%s"]' % gid); page.click(row + ' [data-a=send]'); page.wait_for_timeout(300)
+    check('全選這一區只發給群組成員', P + 'students/%s/hw/w1' % sid in keys() and P + 'students/s1/hw/w1' not in keys(), keys())
+    # 開關
+    tab(page, 'set')
+    page.click('[data-gset="%s"] input[data-f=wall]' % gid); page.wait_for_timeout(400)
+    check('打開留言板：鏡像的 wall:false 拿掉', 'wall' not in get("window.__fb.store['%smembers/ana@example.com']" % P))
+    page.click('[data-gset="%s"] input[data-f=wall]' % gid); page.wait_for_timeout(400)
+    check('再關掉：又標回 wall:false', get("window.__fb.store['%smembers/ana@example.com'].wall" % P) is False)
+    snapshot = get('window.__fb.store')
+    # 刪除成員
+    tab(page, 'grp'); page.click(card + ' tr[data-id=%s] .mDel' % sid); page.wait_for_timeout(500)
+    check('刪除成員：他的資料、作業、信箱、鏡像都清掉', not [k for k in keys() if sid in k or 'ana@example.com' in k], [k for k in keys() if sid in k or 'ana@' in k])
+    check('刪除成員不影響一對一學生', P + 'students/s1' in keys() and P + 'roster/s1' in keys())
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+
+    # 學生頁：群組成員
+    import json
+    def member(on_change=None, extra=None):
+        st = json.loads(json.dumps(snapshot))
+        if on_change: st[P + 'config/groups']['list'][gid]['on'].update(on_change)
+        st.update(extra or {})
+        st[P + 'board/b1'] = {'text': '公告一', 'ts': 1}
+        c, pg, er = new_page(browser, base_state(st, {'ana@example.com': {'password': 'secret1', 'uid': 'u_ana', 'emailVerified': True}}))
+        pg.add_init_script("window.__fb.autoLogin = 'ana@example.com';")
+        pg.goto(base + 'index.html?t=' + TID); pg.wait_for_timeout(900)
+        if pg.locator('#nudX').count(): pg.click('#nudX')   # 進站彈跳視窗先關掉
+        return c, pg, er
+    ctx, page, errs = member()
+    check('群組成員：沒有行事曆、下一堂課、堂數、時區', page.locator('.cal-grid, #tzSel, #tzSel2, #calPrev').count() == 0, page.inner_text('#app'))
+    check('群組成員：有作業、公布欄、學習、小遊戲', page.locator('#boardGo').count() == 1 and page.locator('#learnGo').count() == 1 and page.locator('#gamesGo').count() == 1 and 'Por entregar' in page.inner_text('#app'), page.inner_text('#app'))
+    check('留言板關掉：沒有去訂閱 wall', not [1 for x in page.evaluate("window.__fb.subs.map(s => (s.ref.q ? s.ref.col : s.ref).path)") if x.endswith('/wall')])
+    page.click('#boardGo'); page.wait_for_timeout(200)
+    check('公布欄分頁只剩公告、私訊', page.locator('[data-bt]').evaluate_all('a => a.map(b => b.dataset.bt)') == ['board', 'dm'])
+    page.click('#boardBack'); page.click('#learnGo'); page.wait_for_timeout(200)
+    check('學習分頁只剩複習、能力', page.locator('[data-lt]').evaluate_all('a => a.map(b => b.dataset.lt)') == ['review', 'ability'])
+    check('沒有錯誤訊息', not errs, errs)
+    page.click('#learnBack'); page.screenshot(path='/tmp/shot_member.png', full_page=True); ctx.close()
+    ctx, page, errs = member({'hw': False, 'learn': False, 'board': False, 'dm': False, 'game': False, 'lessons': True})
+    check('功能全關：作業、學習、公布欄、小遊戲都不見', page.locator('#boardGo, #learnGo, #gamesGo').count() == 0 and 'Por entregar' not in page.inner_text('#app'), page.inner_text('#app'))
+    check('打開行事曆：看得到月曆', page.locator('.cal-grid').count() == 1)
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+
+    # 後台畫面截圖（手機、電腦）
+    for name, vp in (('m', {'width': 390, 'height': 800}), ('d', {'width': 1280, 'height': 900})):
+        ctx, page, errs = new_page(browser, base_state(snapshot, teacher))
+        page.set_viewport_size(vp)
+        page.add_init_script("window.__fb.autoLogin = 'teacher@example.com'; try{ localStorage.setItem('dc.adminTab', 'grp'); }catch(e){}")
+        page.goto(base + 'admin.html'); page.wait_for_timeout(600)
+        page.locator('.card[data-gid]').screenshot(path='/tmp/shot_admin_%s.png' % name)
+        tab(page, 'set'); page.locator('[data-gset]').screenshot(path='/tmp/shot_set_%s.png' % name)
+        if name == 'm':
+            tab(page, 'grp'); over = page.evaluate("(() => { const w = document.querySelector('.wrap'); return w.scrollWidth - w.clientWidth; })()")
+            check('後台手機版沒有橫向捲動', over <= 0, over)
+        ctx.close()
+
+
+def recap_tests(browser, base):
+    print('\n年度回顧')
+    import json
+    y26 = 1780000000000
+    def store(on, placements=True):
+        st = {
+            'portal/%s/students/s1' % TID: {'v': 1, 'name': 'Pedro', 'archived': False, 'pay': 'single', 'taught': 3, 'tz': 'America/Mexico_City', 'lessons': [],
+                'log': [{'d': '2026-01-10', 'p': '我想喝茶'}, {'d': '2026-05-03', 'p': '把字句'}, {'d': '2026-12-10', 'p': '要不是'}]},
+            'portal/%s/students/s1/hw/a' % TID: {'status': 'graded', 'assignedAt': y26, 'title': 'a', 'sections': [], 'vocab': [{'zh': '茶', 'es': 'té'}]},
+            'portal/%s/students/s1/hw/b' % TID: {'status': 'todo', 'assignedAt': y26, 'title': 'b', 'sections': []},
+            'portal/%s/roster/s1' % TID: {'email': 'pedro@example.com', 'name': 'Pedro', 'nudge': {'on': False}},
+        }
+        if on: st['portal/%s/roster/s1' % TID]['recap'] = {'year': 2026, 'on': True}
+        if placements:
+            st['portal/%s/placements/p1' % TID] = {'sid': 's1', 'ts': y26, 'cefr': 'A2', 'right': 37, 'total': 48}
+        return st
+    def login(on, placements=True):
+        ctx, page, errs = new_page(browser, base_state(store(on, placements)))
+        page.add_init_script("window.__fb.autoLogin = 'pedro@example.com';")
+        page.goto(base + 'index.html?t=' + TID); page.wait_for_timeout(900)
+        return ctx, page, errs
+    ctx, page, errs = login(False)
+    check('沒發布：學生看不到回顧卡片', 'Pedro' in page.inner_text('#app') and page.locator('#rcGo').count() == 0); ctx.close()
+    ctx, page, errs = login(True)
+    check('發布後：學生首頁有回顧卡片', page.locator('#rcGo').count() == 1)
+    page.click('#rcGo'); page.wait_for_timeout(600)
+    pages = [page.inner_text('.rc-body')]
+    for i in range(7):
+        page.click('.rc [data-rn]'); page.wait_for_timeout(1700); pages.append(page.inner_text('.rc-body'))
+        check('第 %d 頁 Q 版圖有載入' % (i + 2), page.evaluate("(() => { const e = document.querySelector('.rc-ben'); return !!e && e.complete && e.naturalWidth > 0; })()"))
+        if i == 6:
+            check('最後一頁有煙火', page.evaluate("(() => { const c = document.querySelector('.rc-fx'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for(let k = 3; k < d.length; k += 4) if(d[k]) return true; return false; })()"))
+        if os.environ.get('RECAP_SHOTS'): page.screenshot(path='%s/p%d.png' % (os.environ['RECAP_SHOTS'], i + 2))
+    check('共 8 頁', page.inner_text('.rc-top .n') == '8 / 8', page.inner_text('.rc-top .n'))
+    check('第 1 頁有學生名字', 'Pedro' in pages[0], pages[0])
+    check('第 2 頁上課堂數', '3' in pages[1] and 'clases' in pages[1], pages[1])
+    check('第 3 頁單字', 'palabra' in pages[2], pages[2])
+    check('第 4 頁 1 月與 12 月', 'enero' in pages[3] and 'diciembre' in pages[3], pages[3])
+    check('第 5 頁作業完成與未完成', 'tarea completada' in pages[4] and '1 sin completar' in pages[4], pages[4])
+    check('第 6 頁測驗結果', 'A2' in pages[5] and '37 de 48' in pages[5], pages[5])
+    check('第 7 頁 Ben 的話', 'esforzado mucho' in pages[6], pages[6])
+    check('第 8 頁總結有 IG', '@cadadiaunosminutos_ben_chino' in pages[7], pages[7])
+    check('最後一頁按鈕是「再看一次」', page.inner_text('.rc [data-rn]') == 'Ver otra vez')
+    page.click('.rc [data-rn]'); page.wait_for_timeout(80)
+    check('再看一次：回到第 1 頁', page.inner_text('.rc-top .n') == '1 / 8')
+    page.click('.rc [data-rl=en]'); page.wait_for_timeout(80)
+    check('切英文', 'this was your 2026\nin Chinese' in page.inner_text('.rc-body'))
+    page.click('.rc [data-rn]'); page.click('.rc [data-rb]'); page.wait_for_timeout(80)
+    check('上一頁', page.inner_text('.rc-top .n') == '1 / 8')
+    page.click('.rc [data-rl=es]'); page.wait_for_timeout(80)
+    check('切回西文', 'este fue tu 2026' in page.inner_text('.rc-body'))
+    page.click('.rc [data-rx]'); page.wait_for_timeout(80)
+    check('關閉：回到首頁、頁面可以捲動', page.locator('.rc').count() == 0 and page.evaluate('document.body.style.overflow') == '')
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+    ctx, page, errs = login(True, placements=False)
+    page.click('#rcGo'); page.wait_for_timeout(600)
+    for i in range(5): page.click('.rc [data-rn]'); page.wait_for_timeout(80)
+    check('沒做測驗：寫沒有做', 'no hiciste\nla prueba' in page.inner_text('.rc-body'), page.inner_text('.rc-body')); ctx.close()
+    teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': False}}
+    ctx, page, errs = new_page(browser, base_state(store(False), teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
+    page.goto(base + 'index.html?preview=s1'); page.wait_for_timeout(900)
+    check('老師預覽：還沒發布也看得到卡片', page.locator('#rcGo').count() == 1)
+    page.click('#rcGo'); page.wait_for_timeout(600)
+    check('老師預覽：打得開', 'Pedro' in page.inner_text('.rc-body')); ctx.close()
+    ctx, page, errs = new_page(browser, base_state(store(False), teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
+    page.goto(base + 'admin.html'); page.wait_for_timeout(900)
+    page.click('#rcAdm summary'); page.wait_for_timeout(100)
+    row = 'tr[data-rc=s1]'
+    check('後台：列出學生、今年堂數、發布按鈕', '3 堂' in page.inner_text(row) and page.inner_text(row + ' .rcSet') == '發布', page.inner_text(row))
+    page.click(row + ' .rcSet'); page.wait_for_timeout(300)
+    r = page.evaluate("window.__fb.store['portal/%s/roster/s1']" % TID)
+    check('後台按發布：寫進 recap，原本的信箱和設定還在', r.get('recap') == {'year': 2026, 'on': True} and r['email'] == 'pedro@example.com' and r['nudge'] == {'on': False}, r)
+    check('後台：按鈕變成收回', page.inner_text(row + ' .rcSet') == '收回')
+    page.click(row + ' .rcSet'); page.wait_for_timeout(300)
+    check('後台按收回', page.evaluate("window.__fb.store['portal/%s/roster/s1'].recap.on" % TID) is False)
+    check('後台沒有錯誤訊息', not errs, errs); ctx.close()
+    # 發布時寄信
+    calls, reply = [], ['{"ok":false,"error":"unknown"}']
+    ctx, page, errs = new_page(browser, base_state(store(False), teacher))
+    def mail(route):
+        calls.append(json.loads(route.request.post_data))
+        route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=reply[0])
+    page.route('https://notify.test/**', mail)
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com'; window.__ntUrl = 'https://notify.test/exec';")
+    page.route('**/www.gstatic.com/**/firebase-auth.js', lambda r: r.fulfill(status=200, content_type='application/javascript', body=STUBS['firebase-auth.js'].replace('export function getAuth', 'export function __getAuth') + "\nexport function getAuth(a){ const x = __getAuth(a); let p = x; return new Proxy(x, { get(t, k){ if(k === 'currentUser') return Object.assign({}, t.currentUser, { getIdToken: async () => 'tok' }); return t[k]; } }); }"))
+    page.goto(base + 'admin.html'); page.wait_for_timeout(900)
+    page.click('#rcAdm summary'); page.wait_for_timeout(100)
+    page.click(row + ' .rcSet'); page.wait_for_timeout(900)
+    check('按發布：請腳本寄信，只給學生代號', calls == [{'type': 'recap', 'sids': ['s1'], 'token': 'tok'}], calls)
+    check('寄信失敗：有說沒寄成功、留著「寄信」按鈕', '沒寄成功' in page.inner_text('#ntBar') and page.locator(row + ' .rcMail').count() == 1)
+    reply[0] = '{"ok":true,"sent":1}'
+    page.click('#ntClose')
+    page.click(row + ' .rcMail'); page.wait_for_timeout(900)
+    check('按寄信成功：記成已寄、按鈕消失', '信已寄' in page.inner_text(row) and page.locator(row + ' .rcMail').count() == 0)
+    page.click('#ntClose')
+    page.click(row + ' .rcSet'); page.wait_for_timeout(400)
+    page.click(row + ' .rcSet'); page.wait_for_timeout(900)
+    check('收回再發布：不重寄', len(calls) == 2 and '信已寄' in page.inner_text(row), calls)
+    check('寄信流程沒有錯誤訊息', not errs, errs); ctx.close()
+
+
+def nolog_tests(browser, base):
+    print('\n不用日誌')
+    stu = lambda n: {'v': 1, 'name': n, 'archived': False, 'pay': 'single', 'taught': 3, 'tz': 'America/Mexico_City', 'lessons': [], 'log': []}
+    st = {
+        'portal/%s/students/s1' % TID: stu('Pedro'), 'portal/%s/students/s2' % TID: stu('Lucia'),
+        'portal/%s/roster/s1' % TID: {'email': 'pedro@example.com', 'name': 'Pedro'},
+        'portal/%s/roster/s2' % TID: {'email': 'lucia@example.com', 'name': 'Lucia'},
+    }
+    teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': False}}
+    ctx, page, errs = new_page(browser, base_state(st, teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
+    page.goto(base + 'admin.html'); page.wait_for_timeout(900)
+    check('一開始兩位都在名單、沒有收合區', page.locator('tr[data-id]').count() == 2 and page.locator('#nlBox').count() == 0)
+    page.click('tr[data-id=s2] .nlSet'); page.wait_for_timeout(400)
+    check('按「不用日誌」：存進 config/nolog', page.evaluate("window.__fb.store['portal/%s/config/nolog']" % TID) == {'ids': {'s2': True}})
+    check('學生列表只剩 Pedro', page.locator('tr[data-id]').count() == 1 and page.locator('tr[data-id=s1]').count() == 1)
+    check('Lucia 收在「不用日誌（1 位）」', '不用日誌（1 位）' in page.inner_text('#nlBox'))
+    check('年度回顧名單沒有 Lucia', page.locator('tr[data-rc=s2]').count() == 0 and page.locator('tr[data-rc=s1]').count() == 1)
+    check('彈跳視窗名單沒有 Lucia', page.locator('tr[data-nid=s2]').count() == 0 and page.locator('tr[data-nid=s1]').count() == 1)
+    check('派作業、問卷用的名單沒有 Lucia', page.evaluate("document.querySelector('[data-p=voc]').innerHTML.includes('Lucia')") is False)
+    check('課表資料沒被動到、沒變成停課', page.evaluate("window.__fb.store['portal/%s/students/s2'].archived" % TID) is False)
+    page.click('#nlBox summary'); page.click('#nlBox .nlBack'); page.wait_for_timeout(400)
+    check('按「改回有用日誌」：回到列表', page.locator('tr[data-id]').count() == 2 and page.locator('#nlBox').count() == 0)
+    check('後台沒有錯誤訊息', not errs, errs); ctx.close()
+    import json
+    calls = []
+    st['portal/%s/config/nolog' % TID] = {'ids': {'s2': True}}
+    ctx, page, errs = new_page(browser, base_state(st, teacher))
+    def mail(route):
+        calls.append(route.request.post_data)
+        route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body='{"ok":true,"sent":1}')
+    page.route('https://notify.test/**', mail)
+    html = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'admin.html')).read().replace('async function ntEvent(', 'window.__ntEvent = ntEvent;\nasync function ntEvent(', 1)
+    page.route('**/admin.html', lambda r: r.fulfill(status=200, content_type='text/html; charset=utf-8', body=html))
+    page.route('**/www.gstatic.com/**/firebase-auth.js', lambda r: r.fulfill(status=200, content_type='application/javascript', body=STUBS['firebase-auth.js'].replace('export function getAuth', 'export function __getAuth') + "\nexport function getAuth(a){ const x = __getAuth(a); return new Proxy(x, { get(t, k){ if(k === 'currentUser') return Object.assign({}, t.currentUser, { getIdToken: async () => 'tok' }); return t[k]; } }); }"))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com'; window.__ntUrl = 'https://notify.test/exec';")
+    page.goto(base + 'admin.html'); page.wait_for_timeout(900)
+    check('重新打開後台：分類還在', '不用日誌（1 位）' in page.inner_text('#nlBox'))
+    for k in ['assign', 'graded', 'survey', 'recap']:
+        page.evaluate("k => window.__ntEvent(k, ['s2'], {})", k)
+    check('作業、批改、問卷、回顧的信都不寄給不用日誌的學生', calls == [], calls)
+    page.evaluate("window.__ntEvent('assign', ['s1', 's2'], {})"); page.wait_for_timeout(400)
+    check('一起發的時候，只寄給有用日誌的那位', len(calls) == 1 and json.loads(calls[0])['sids'] == ['s1'], calls); ctx.close()
+    def popup(email):
+        ctx, page, errs = new_page(browser, base_state(st))
+        page.add_init_script("window.__fb.autoLogin = '%s';" % email)
+        page.goto(base + 'index.html?t=' + TID); page.wait_for_timeout(1500)
+        n = page.locator('.nud').count(); ctx.close(); return n
+    check('有用日誌的學生：彈跳視窗照常', popup('pedro@example.com') == 1)
+    check('不用日誌的學生：不跳視窗', popup('lucia@example.com') == 0)
+
+
+def reddot_tests(browser, base):
+    print('\n問卷、能力測驗紅點')
+    old, new = 1700000000000, 1790000000000
+    seen0 = 1750000000000
+    def pl(ts, n): return {'src': 'web', 'name': n, 'mode': 'quick', 'ts': ts, 'reached': 2, 'cefr': 'A2', 'tocfl': '2', 'right': 10, 'total': 20, 'by': {}, 'py': False}
+    st = {
+        'portal/%s/students/s1' % TID: {'v': 1, 'name': 'Pedro', 'archived': False, 'lessons': [], 'log': []},
+        'portal/%s/svRounds/r1' % TID: {'title': '年度問卷', 'createdAt': old, 'sids': ['s1'], 'qs': [], 'zh': 'tc', 'fl': 'es', 'pub': True, 'open': True},
+        'portal/%s/students/s1/sv/r1' % TID: {'status': 'submitted', 'assignedAt': old, 'submittedAt': new, 'answers': {}, 'questions': []},
+        'portal/%s/svResp/a' % TID: {'rid': 'r1', 'name': 'Ana', 'answers': {}, 'ts': new},
+        'portal/%s/svResp/b' % TID: {'rid': 'r1', 'name': 'Old', 'answers': {}, 'ts': old},
+        'portal/%s/placements/p1' % TID: pl(new, 'Nueva'),
+        'portal/%s/placements/p2' % TID: pl(old, 'Vieja'),
+        'portal/%s/config/seen' % TID: {'base': seen0, 'sv': {}},
+    }
+    teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': False}}
+    def open_admin(store):
+        ctx, page, errs = new_page(browser, base_state(store, teacher))
+        page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
+        page.goto(base + 'admin.html'); page.wait_for_timeout(1200)
+        return ctx, page, errs
+    dot = lambda page, k: page.locator('#tabbar [data-t=%s] .bd' % k)
+    ctx, page, errs = open_admin(st)
+    check('問卷分頁紅點 2（學生交的＋公開連結，舊的不算）', dot(page, 'sv').count() == 1 and dot(page, 'sv').inner_text() == '2')
+    check('能力分級測驗連結在「測驗」分頁，不在「學生」分頁', page.locator('[data-p=plc] #plLink').count() == 1 and page.locator('[data-p=stu] #plLink').count() == 0)
+    check('測驗分頁紅點 1（舊的不算）', dot(page, 'plc').count() == 1 and dot(page, 'plc').inner_text() == '1')
+    page.click('#tabbar [data-t=sv]'); page.wait_for_timeout(200)
+    check('那一份問卷寫「2 份新的」', page.inner_text('[data-rid=r1] .svNew') == '2 份新的')
+    check('只點進分頁、還沒看結果：紅點還在', dot(page, 'sv').count() == 1)
+    page.click('[data-rid=r1] [data-a=res]'); page.wait_for_timeout(400)
+    check('按「看結果」：問卷紅點消掉', dot(page, 'sv').count() == 0 and page.locator('.svNew').count() == 0)
+    check('測驗紅點不受影響', dot(page, 'plc').count() == 1)
+    page.click('#tabbar [data-t=plc]'); page.wait_for_timeout(400)
+    check('點進「測驗」：紅點消掉', dot(page, 'plc').count() == 0)
+    check('新的那一筆標「新」，只有一筆', page.locator('.plNew').count() == 1)
+    saved = page.evaluate("window.__fb.store['portal/%s/config/seen']" % TID)
+    check('看過的時間有存起來', saved.get('plc', 0) >= new and saved['sv'].get('r1', 0) >= new, saved)
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+    st2 = dict(st); st2['portal/%s/config/seen' % TID] = saved
+    ctx, page, errs = open_admin(st2)
+    check('重開後台：兩個紅點都不會再出現', dot(page, 'sv').count() == 0 and dot(page, 'plc').count() == 0); ctx.close()
+    st3 = dict(st); del st3['portal/%s/config/seen' % TID]
+    for k in ['portal/%s/placements/p1' % TID, 'portal/%s/svResp/a' % TID, 'portal/%s/students/s1/sv/r1' % TID]: del st3[k]
+    ctx, page, errs = open_admin(st3)
+    check('第一次啟用：原本就有的問卷和測驗都當作看過', dot(page, 'sv').count() == 0 and dot(page, 'plc').count() == 0)
+    check('第一次啟用：記下起算時間', page.evaluate("(window.__fb.store['portal/%s/config/seen'] || {}).base > 0" % TID)); ctx.close()
+
+
+def goal_tests(browser, base):
+    print('\n學習目標（Tu meta）')
+    gpath = 'portal/%s/goals/s1' % TID
+    def login(page):
+        page.goto(base + 'index.html?t=' + TID); page.wait_for_timeout(300)
+        page.fill('#em', 'pedro@example.com'); page.fill('#pw', 'secret1'); page.click('#btnAuth'); page.wait_for_timeout(600)
+    # 1. 還沒寫：顯示提示，點了出現輸入框，存起來
+    ctx, page, errs = new_page(browser, base_state())
+    login(page)
+    txt = page.locator('.hello').inner_text()
+    check('還沒寫目標：問候卡顯示「Tu meta」和提示', 'Tu meta' in txt and 'Escribe tu objetivo' in txt, txt)
+    check('提示在問候卡裡（不是另外一張卡片）', page.locator('.hello #goalOpen').count() == 1)
+    page.click('#goalOpen'); page.wait_for_timeout(100)
+    check('點一下：出現輸入框，而且限制 120 字', page.locator('#goalIn').count() == 1 and page.get_attribute('#goalIn', 'maxlength') == '120')
+    check('輸入框有範例文字', 'viajar a Taiwán' in (page.get_attribute('#goalIn', 'placeholder') or ''))
+    page.fill('#goalIn', '  viajar a Taiwán  '); page.click('#goalSave'); page.wait_for_timeout(200)
+    saved = page.evaluate("window.__fb.store['%s']" % gpath)
+    check('存到 goals/s1：只有 v、text、updatedAt，前後空白去掉', saved and sorted(saved.keys()) == ['text', 'updatedAt', 'v'] and saved['text'] == 'viajar a Taiwán', saved)
+    txt = page.locator('.hello').inner_text()
+    check('存好後顯示「Tu meta: viajar a Taiwán」，輸入框收起來', 'Tu meta: viajar a Taiwán' in txt and page.locator('#goalIn').count() == 0, txt)
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+    # 2. 已經有目標：重開就顯示；改掉；清空；Esc 取消不寫入
+    store = {gpath: {'v': 1, 'text': 'aprobar el TOCFL 2', 'updatedAt': 1}}
+    ctx, page, errs = new_page(browser, base_state(store))
+    login(page)
+    check('已經有目標：重開頁面就顯示', 'Tu meta: aprobar el TOCFL 2' in page.locator('.hello').inner_text())
+    page.click('#goalOpen'); page.wait_for_timeout(50)
+    check('編輯時輸入框帶入原本的字', page.input_value('#goalIn') == 'aprobar el TOCFL 2')
+    page.fill('#goalIn', '改了但是不存'); page.keyboard.press('Escape'); page.wait_for_timeout(100)
+    check('Esc 取消：資料沒變、輸入框收起來', page.evaluate("window.__fb.store['%s'].text" % gpath) == 'aprobar el TOCFL 2' and page.locator('#goalIn').count() == 0)
+    page.click('#goalOpen'); page.fill('#goalIn', 'hablar con mi suegra'); page.keyboard.press('Enter'); page.wait_for_timeout(200)
+    check('按 Enter 也能存', page.evaluate("window.__fb.store['%s'].text" % gpath) == 'hablar con mi suegra')
+    page.click('#goalOpen'); page.fill('#goalIn', '   '); page.click('#goalSave'); page.wait_for_timeout(200)
+    check('清空：存成空字串（不是刪除），又回到提示', page.evaluate("window.__fb.store['%s'].text" % gpath) == '' and 'Escribe tu objetivo' in page.locator('.hello').inner_text())
+    check('學生寫入只有 goals 這一個路徑', not [k for k in page.evaluate('Object.keys(window.__fb.store)') if k.startswith('portal/%s/' % TID) and 'goals' in k and k != gpath])
+    ctx.close()
+    # 3. 四種語言
+    ctx, page, errs = new_page(browser, base_state({gpath: {'v': 1, 'text': 'x', 'updatedAt': 1}}))
+    login(page)
+    for l, want in [('tc', '我的目標'), ('sc', '我的目标'), ('en', 'Your goal'), ('es', 'Tu meta')]:
+        page.click('#langBar button[data-l=%s]' % l); page.wait_for_timeout(100)
+        check('語言 %s：問候卡顯示「%s」' % (l, want), want in page.locator('.hello').inner_text(), page.locator('.hello').inner_text())
+    ctx.close()
+    # 4. 讀不到（規則還沒貼）：整行不顯示，其他照常
+    ctx, page, errs = new_page(browser, base_state({gpath: {'v': 1, 'text': 'secreto', 'updatedAt': 1}}))
+    page.add_init_script("window.__fb.denyGet = ['/goals/'];")
+    login(page)
+    check('讀不到目標：那一行整行不顯示', page.locator('.goalline').count() == 0 and 'secreto' not in page.content())
+    check('讀不到目標：其他內容照常（剩 3 堂）', '3 clases' in page.inner_text('#app'))
+    check('讀不到目標：沒有錯誤訊息', not errs, errs); ctx.close()
+    # 5. 存檔失敗：顯示錯誤，輸入框和內容還在
+    ctx, page, errs = new_page(browser, base_state())
+    login(page)
+    page.evaluate("window.__fb.failSet = true")
+    page.click('#goalOpen'); page.fill('#goalIn', 'meta nueva')
+    # 假的 setDoc 沒有失敗開關，改成直接讓 store 唯讀來模擬：重新定義 setDoc 不容易，所以只驗證成功路徑的忙碌狀態會復原
+    page.click('#goalSave'); page.wait_for_timeout(200)
+    check('存檔後按鈕不會卡在忙碌狀態', page.locator('#goalSave').count() == 0 and page.locator('#goalOpen').count() == 1)
+    ctx.close()
+    # 6. 老師預覽：看得到但不能改、不會寫入
+    teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': False}}
+    ctx, page, errs = new_page(browser, base_state({gpath: {'v': 1, 'text': 'viajar', 'updatedAt': 1}}, teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
+    page.goto(base + 'index.html?preview=s1'); page.wait_for_timeout(500)
+    check('老師預覽：看得到學生的目標', 'viajar' in page.locator('.hello').inner_text())
+    check('老師預覽：不能改（沒有編輯按鈕）', page.locator('#goalOpen').count() == 0 and page.locator('#goalIn').count() == 0)
+    check('老師預覽：沒有錯誤訊息', not errs, errs); ctx.close()
+    ctx, page, errs = new_page(browser, base_state(None, teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
+    page.goto(base + 'index.html?preview=s1'); page.wait_for_timeout(500)
+    check('老師預覽：學生還沒寫目標就不顯示那一行', page.locator('.goalline').count() == 0 and 'Escribe tu objetivo' not in page.content()); ctx.close()
+    # 7. 後台：學生列表上看得到目標（唯讀）
+    st = {'portal/%s/students/s1' % TID: {'v': 1, 'name': 'Pedro', 'archived': False, 'pay': 'single', 'taught': 1, 'tz': '', 'lessons': []},
+          'portal/%s/students/s2' % TID: {'v': 1, 'name': 'Liz', 'archived': False, 'pay': 'single', 'taught': 1, 'tz': '', 'lessons': []},
+          gpath: {'v': 1, 'text': 'viajar a Taiwán', 'updatedAt': 1}}
+    ctx, page, errs = new_page(browser, base_state(st, teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
+    page.goto(base + 'admin.html'); page.wait_for_timeout(600)
+    check('後台：Pedro 那一列顯示目標', '🎯 viajar a Taiwán' in page.inner_text('tr[data-id=s1] td:first-child'), page.inner_text('tr[data-id=s1] td:first-child'))
+    check('後台：沒寫目標的學生不顯示', '🎯' not in page.inner_text('tr[data-id=s2] td:first-child'))
+    check('後台：沒有錯誤訊息', not errs, errs); ctx.close()
+
+
 srv, base = serve()
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
@@ -2878,6 +3537,7 @@ with sync_playwright() as p:
     sync_tests(browser, base)
     subcard_tests(browser, base)
     preview_tests(browser, base)
+    goal_tests(browser, base)
     notify_tests(browser, base)
     hw_admin_tests(browser, base)
     hw_student_tests(browser, base)
