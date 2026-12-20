@@ -1699,10 +1699,6 @@ async function svDeleteRound(rid){
   }catch(e){ console.error(e); svSetMsg('刪除失敗，請再試一次', false); }
   render();
 }
-async function svReopen(sid, rid){
-  if(!confirm('讓這位學生重新填寫？他之前的答案會保留，可以修改後再交出。')) return;
-  try{ await updateDoc(doc(db, 'portal', uid, 'students', sid, 'sv', rid), { status: 'todo' }); }catch(e){ console.error(e); svSetMsg('操作失敗', false); render(); }
-}
 
 
 /* ───── 公開連結（給沒有用學生日誌的學生）───── */
@@ -1941,7 +1937,7 @@ function svResultsHtml(rid, active){
   const stuOpts = cur => '<option value="">（不對應）</option>' + Object.keys(students).filter(sid => !students[sid].archived || sid === cur)
     .sort((x, y) => String(students[x].name).localeCompare(String(students[y].name))).map(sid => `<option value="${esc(sid)}"${sid === cur ? ' selected' : ''}>${esc(students[sid].name)}</option>`).join('');
   const stuEntries = entries.filter(x => x.kind === 'student'), pubEntries = svRoundAll(rid).filter(x => x.kind === 'public');
-  const chips = stuEntries.map(x => `<span class="small${svStale(x.sid) ? ' muted' : ''}">${esc(x.who)}${svStale(x.sid) ? `（${svStaleTag(x.sid)}）` : ''} <span class="chip ${x.status === 'submitted' ? 'graded' : 'todo'}">${x.status === 'submitted' ? (x.via === 'public' ? '已交（公開連結）' : '已交') : '未填'}</span>${x.status === 'submitted' && x.via !== 'public' ? `<button class="tiny quiet" data-a="reopen" data-sid="${esc(x.sid)}">退回</button>` : ''}</span>`).join('　');
+  const chips = stuEntries.map(x => `<span class="small${svStale(x.sid) ? ' muted' : ''}">${esc(x.who)}${svStale(x.sid) ? `（${svStaleTag(x.sid)}）` : ''} <span class="chip ${x.status === 'submitted' ? 'graded' : 'todo'}">${x.status === 'submitted' ? (x.via === 'public' ? '已交（公開連結）' : '已交') : '未填'}</span></span>`).join('　');
   const pubRows = pubEntries.map(x => `<div class="svresp small"><b>${esc(x.name)}</b> <span class="muted">${esc(fmtTime(x.ts))}</span>　對應學生 <select data-a="match" data-id="${esc(x.id)}">${stuOpts(x.sid)}</select>${x.hidden ? '<span class="muted">（已算在那位學生的那一份，沒有重複算）</span>' : ''} <button class="tiny quiet" data-a="delresp" data-id="${esc(x.id)}">刪除</button></div>`).join('');
   const lks = svLinkRids(rid, r), isOpen = r.open !== false;
   const link = lks.length ? lks.map((lr, i) => `<div class="row" style="margin:6px 0">${lks.length > 1 ? `<span class="muted small">連結 ${i + 1}</span>` : ''}<input id="svLink${i ? i : ''}" readonly value="${esc(svLinkUrl(lr))}" style="flex:1;min-width:200px"><button class="tiny" data-a="copylink" data-lid="svLink${i ? i : ''}" data-lr="${esc(lr)}">複製連結</button>${i === 0 ? `<button class="tiny quiet" data-a="toggleopen">${isOpen ? '關閉填寫' : '重新開放'}</button><span class="chip ${isOpen ? 'graded' : 'todo'}">${isOpen ? '開放中' : '已關閉'}</span>` : ''}</div>`).join('')
@@ -2070,7 +2066,6 @@ function bindSv(root, active){
     row.querySelectorAll('select[data-mergeto]').forEach(sel => sel.onchange = () => { svMerge.to = sel.value; });
   });
   pane.querySelectorAll('#svRes [data-a="resClose"]').forEach(b => b.onclick = () => { svView = null; render(); });
-  pane.querySelectorAll('#svRes [data-a="reopen"]').forEach(b => b.onclick = () => svReopen(b.dataset.sid, svView));
   pane.querySelectorAll('#svRes [data-a="mode"]').forEach(b => b.onclick = () => { svMode = b.dataset.m; render(); });
   pane.querySelectorAll('#svRes [data-a="xlsx"]').forEach(b => b.onclick = () => svExport(svView));
   pane.querySelectorAll('#svRes [data-a="trall"]').forEach(b => b.onclick = () => svTrRun(svView, ''));
