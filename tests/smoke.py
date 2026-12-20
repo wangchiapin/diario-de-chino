@@ -1445,6 +1445,106 @@ def survey_tests(browser, base):
     check('沒有錯誤訊息', not errs, errs); ctx.close()
 
 
+def survey_merge_adjust_tests(browser, base):
+    import json
+    print('\n問卷調查：合併兩份（兩個連結都留）、事後調整發給誰、發布時同時開公開連結')
+    P = 'portal/%s/' % TID
+    teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True}}
+    stu = lambda n: {'v': 1, 'name': n, 'archived': False, 'pay': 'single', 'taught': 1, 'tz': '', 'lessons': []}
+    qs = [{'id': 'q1', 't': 'text', 'zh': '你覺得課程如何？', 'es': '¿Qué te parece?', 'en': 'How?'},
+          {'id': 'consent', 't': 'consent', 'zh': '是否同意？', 'es': '¿Sí?', 'en': 'Yes?', 'opts': [{'id': 'y', 'zh': '同意', 'es': 'Sí', 'en': 'Yes'}, {'id': 'n', 'zh': '不同意', 'es': 'No', 'en': 'No'}]}]
+    survey = {'title': 'Mini 問卷', 'questions': qs[:1], 'createdAt': 1, 'updatedAt': 2}
+    r1 = {'surveyId': 'sa', 'title': 'Mini 問卷', 'qs': qs, 'zh': 'tc', 'fl': 'es', 'sids': ['s1', 's2'], 'createdAt': 1760000000000}
+    r2 = {'surveyId': 'sa', 'title': 'Mini 問卷', 'qs': qs, 'zh': 'tc', 'fl': 'es', 'sids': [], 'pub': True, 'open': True, 'createdAt': 1760000100000}
+    pub2 = {'title': 'Mini 問卷', 'qs': qs, 'zh': 'tc', 'fl': 'es', 'open': True, 'createdAt': 1760000100000}
+    mk = lambda st, ans: {'rid': 'r1', 'title': 'Mini 問卷', 'qs': qs, 'zh': 'tc', 'fl': 'es', 'status': st, 'answers': ans, 'assignedAt': 1, 'submittedAt': 1760000200000}
+    store = {P + 'students/s1': stu('Pedro'), P + 'students/s2': stu('Liz'), P + 'students/s3': stu('Ana'), P + 'surveys/sa': survey,
+             P + 'svRounds/r1': r1, P + 'svRounds/r2': r2, P + 'svPublic/r2': pub2,
+             P + 'students/s1/sv/r1': mk('submitted', {'q1': '很好', 'consent': 'y'}), P + 'students/s2/sv/r1': mk('todo', {}),
+             P + 'svResp/x1': {'rid': 'r2', 'name': 'Luis', 'answers': {'q1': 'Muy bien', 'consent': 'y'}, 'ts': 1760000300000}}
+    ctx, page, errs = new_page(browser, base_state(store, teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
+    page.goto(base + 'admin.html'); page.wait_for_timeout(600)
+    tab(page, 'sv')
+    get = lambda k: page.evaluate("window.__fb.store[%s]" % json.dumps(P + k))
+    check('清單：兩份，各有「合併」「調整對象」', page.locator('.hwrow[data-rid]').count() == 2 and page.locator('[data-a=merge]').count() == 2 and page.locator('[data-a=adj]').count() == 2)
+    # 1. 合併
+    page.click('.hwrow[data-rid="r1"] [data-a=merge]'); page.wait_for_timeout(100)
+    check('合併面板：預設選到另一份', page.input_value('select[data-mergeto]') == 'r2')
+    msgs = []
+    page.once('dialog', lambda d: (msgs.append(d.message), d.accept())); page.click('[data-a=mergeOk]'); page.wait_for_timeout(500)
+    check('合併：確認視窗說明兩個連結都還能用', msgs and '都還能用' in msgs[0], msgs)
+    check('合併後：清單只剩一份', page.locator('.hwrow[data-rid]').count() == 1)
+    check('合併後：發布紀錄 r2 刪掉，r1 記下 merged=[r2]', get('svRounds/r2') is None and get('svRounds/r1')['merged'] == ['r2'])
+    check('合併後：公開連結 r2 的題目和回覆都還在，仍開放', get('svPublic/r2')['open'] is True and get('svResp/x1') is not None)
+    txt = page.inner_text('.hwrow[data-rid]')
+    check('清單：學生已交 1／2、公開連結收到 1 份', '學生已交 1／2' in txt and '收到 1 份' in txt and '開放中' in txt, txt)
+    page.click('.hwrow[data-rid] [data-a=res]'); page.wait_for_timeout(200)
+    res = page.inner_text('#svRes')
+    check('結果：學生答案和公開回覆算在一起（2 人回答）', '2 人回答' in res and 'Luis' in res and '很好' in res and 'Muy bien' in res, res[:400])
+    check('結果：原本公開連結 r2 還在', ('r=r2') in page.input_value('#svLink'))
+    check('已經有連結，不會再顯示「建立公開連結」', page.locator('[data-a=addlink]').count() == 0)
+    page.click('[data-a=toggleopen]'); page.wait_for_timeout(300)
+    check('關閉填寫：r2 的公開版和發布紀錄一起關', get('svPublic/r2')['open'] is False and get('svRounds/r1')['open'] is False and '已關閉' in page.inner_text('#svRes'))
+    page.click('[data-a=toggleopen]'); page.wait_for_timeout(300)
+    check('重新開放：一起開', get('svPublic/r2')['open'] is True and get('svRounds/r1')['open'] is True)
+    # 2. 調整對象
+    page.click('.hwrow[data-rid="r1"] [data-a=adj]'); page.wait_for_timeout(100)
+    check('調整面板：原本的學生已勾、標示已交／未填', page.is_checked('input[data-adjsid=s1]') and page.is_checked('input[data-adjsid=s2]') and not page.is_checked('input[data-adjsid=s3]') and '（已交）' in page.inner_text('.svadj') and '（未填）' in page.inner_text('.svadj'))
+    page.check('input[data-adjsid=s3]'); page.uncheck('input[data-adjsid=s2]')
+    msgs = []
+    page.once('dialog', lambda d: (msgs.append(d.message), d.accept())); page.click('[data-a=adjOk]'); page.wait_for_timeout(500)
+    check('移除未填的：確認視窗沒有提到已交', msgs and '移除 1 位' in msgs[0] and '已經交' not in msgs[0], msgs)
+    s3 = get('students/s3/sv/r1')
+    check('加人：Ana 多一份，題目和語言一樣、todo、沒有答案', s3 and s3['status'] == 'todo' and s3['answers'] == {} and s3['qs'] == qs and s3['zh'] == 'tc' and s3['fl'] == 'es', s3)
+    check('移除：Liz 那一份刪掉，Pedro 的不動', get('students/s2/sv/r1') is None and get('students/s1/sv/r1')['status'] == 'submitted')
+    check('發布紀錄的學生名單更新', get('svRounds/r1')['sids'] == ['s1', 's3'], get('svRounds/r1')['sids'])
+    page.click('.hwrow[data-rid="r1"] [data-a=adj]'); page.wait_for_timeout(100)
+    page.uncheck('input[data-adjsid=s1]')
+    msgs = []
+    page.once('dialog', lambda d: (msgs.append(d.message), d.accept())); page.click('[data-a=adjOk]'); page.wait_for_timeout(500)
+    check('移除已交的：確認視窗提醒答案會一起刪', msgs and '已經交' in msgs[0], msgs)
+    check('已交的那一份也刪掉', get('students/s1/sv/r1') is None and get('svRounds/r1')['sids'] == ['s3'])
+    page.click('.hwrow[data-rid="r1"] [data-a=adj]'); page.wait_for_timeout(100)
+    page.click('[data-a=adjOk]'); page.wait_for_timeout(200)
+    check('沒改任何勾選：顯示沒有變動', '沒有變動' in page.inner_text('#app'))
+    check('沒有錯誤訊息', not errs, errs)
+    # 4. 刪除：兩個公開版和回覆一起清掉
+    page.once('dialog', lambda d: d.accept()); page.click('.hwrow[data-rid="r1"] [data-a=delr]'); page.wait_for_timeout(500)
+    ks = page.evaluate('Object.keys(window.__fb.store)')
+    check('刪除這份：svPublic r2、svResp、發布紀錄、學生那份都清掉', not [k for k in ks if '/svPublic/' in k or '/svResp/' in k or '/svRounds/' in k or '/sv/' in k] and [k for k in ks if '/surveys/' in k], ks)
+    ctx.close()
+
+    # 5. 發布：勾學生＋同時建立公開連結 → 只建一份
+    store = {P + 'students/s1': stu('Pedro'), P + 'students/s2': stu('Liz'), P + 'surveys/sa': survey}
+    ctx, page, errs = new_page(browser, base_state(store, teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
+    page.goto(base + 'admin.html'); page.wait_for_timeout(600)
+    tab(page, 'sv')
+    page.click('.hwrow[data-svid] [data-a=pub]'); page.wait_for_timeout(100)
+    page.check('input[data-sid=s1]'); page.check('input[data-a2=link]')
+    page.click('[data-a=send]'); page.wait_for_timeout(500)
+    ks = page.evaluate('Object.keys(window.__fb.store)')
+    rk = [k for k in ks if '/svRounds/' in k]; pk = [k for k in ks if '/svPublic/' in k]
+    check('一次發布只建一份：1 份發布紀錄、1 份公開版、1 位學生', len(rk) == 1 and len(pk) == 1 and len([k for k in ks if '/sv/' in k]) == 1, ks)
+    rnd = page.evaluate("window.__fb.store['%s']" % rk[0])
+    check('發布紀錄：有學生、pub、open；公開版代號跟發布一樣', rnd['sids'] == ['s1'] and rnd['pub'] is True and rnd['open'] is True and pk[0].split('/')[-1] == rk[0].split('/')[-1], rnd)
+    check('結果畫面直接顯示公開連結', 'survey.html?t=%s&r=%s' % (TID, rk[0].split('/')[-1]) in page.input_value('#svLink'))
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+
+    # 6. 只發給學生的，事後再開公開連結
+    store = {P + 'students/s1': stu('Pedro'), P + 'surveys/sa': survey, P + 'svRounds/r1': r1, P + 'students/s1/sv/r1': mk('todo', {})}
+    ctx, page, errs = new_page(browser, base_state(store, teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
+    page.goto(base + 'admin.html'); page.wait_for_timeout(600)
+    tab(page, 'sv')
+    check('只有一份時沒有「合併」按鈕', page.locator('[data-a=merge]').count() == 0)
+    page.click('.hwrow[data-rid] [data-a=res]'); page.wait_for_timeout(100)
+    page.click('[data-a=addlink]'); page.wait_for_timeout(400)
+    check('事後建立公開連結：寫 svPublic（跟發布同代號）並標 pub', page.evaluate("window.__fb.store[%s].open" % json.dumps(P + 'svPublic/r1')) is True and page.evaluate("window.__fb.store[%s].pub" % json.dumps(P + 'svRounds/r1')) is True and 'r=r1' in page.input_value('#svLink'))
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+
+
 def survey_public_tests(browser, base):
     import json, zipfile
     print('\n問卷調查：公開連結（建立、公開頁填寫、後台對應學生、彙整表、Excel、翻譯）')
@@ -1535,7 +1635,7 @@ def survey_public_tests(browser, base):
     page.add_init_script("window.__fb.autoLogin = 'teacher@example.com'; try{ delete self.Translator; }catch(e){}")
     page.goto(base + 'admin.html'); page.wait_for_timeout(600)
     tab(page, 'sv')
-    check('清單：公開連結、收到 3 份（學生 1＋公開 2）', '收到 3 份' in page.inner_text('#app'), page.inner_text('#app')[-300:])
+    check('清單：學生已交 1／1、公開連結收到 2 份', '學生已交 1／1' in page.inner_text('#app') and '收到 2 份' in page.inner_text('#app'), page.inner_text('#app')[-300:])
     page.click('.hwrow[data-rid] [data-a=res]'); page.wait_for_timeout(200)
     txt = page.inner_text('#svRes')
     check('逐題：學生和公開的回答都在，標示公開連結', 'Pedro' in txt and 'Luis（公開連結）' in txt and 'Ana（公開連結）' in txt and 'Nadie' not in txt, txt[:500])
@@ -2744,6 +2844,7 @@ with sync_playwright() as p:
     bb_admin_tests(browser, base)
     survey_tests(browser, base)
     survey_public_tests(browser, base)
+    survey_merge_adjust_tests(browser, base)
     survey_preview_tests(browser, base)
     lang_link_tests(browser, base)
     theme_tests(browser, base)

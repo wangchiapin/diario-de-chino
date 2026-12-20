@@ -793,6 +793,20 @@ test('合併回覆：學生日誌交出的＋公開連結的；公開的可對�
   assert.strictEqual(e[3].who, 'Luis（公開連結）'); assert.strictEqual(e[3].kind, 'public'); assert.strictEqual(e[3].sid, '');
   assert.ok(e.every(x => x.key));
 });
+test('合併兩份發布：merged 裡的公開連結回覆也算進來；沒有 merged 的不受影響', () => {
+  const resps = [{ id: 'x1', rid: 'r1', name: 'A', answers: {}, ts: 1 }, { id: 'x2', rid: 'r2', name: 'B', answers: {}, ts: 2 }, { id: 'x3', rid: 'r3', name: 'C', answers: {}, ts: 3 }];
+  const docs = { s1: { r1: { status: 'submitted', answers: {}, submittedAt: 5 } } };
+  const e = C('svCollect')('r1', { sids: ['s1'], merged: ['r2'] }, docs, resps, s => s);
+  assert.strictEqual(JSON.stringify(e.map(x => x.who)), JSON.stringify(['s1', 'A（公開連結）', 'B（公開連結）']));   // r3 是別份，不算
+  assert.strictEqual(C('svCollect')('r1', { sids: ['s1'] }, docs, resps, s => s).length, 2);
+});
+test('公開連結清單：自己的（pub）在前，併進來的在後，不重複', () => {
+  const f = C('svLinkRids');
+  assert.strictEqual(JSON.stringify(f('r1', { pub: true, merged: ['r2', 'r1', 'r3'] })), JSON.stringify(['r1', 'r2', 'r3']));
+  assert.strictEqual(JSON.stringify(f('r1', { merged: ['r2'] })), JSON.stringify(['r2']));
+  assert.strictEqual(JSON.stringify(f('r1', { sids: ['s1'] })), JSON.stringify([]));
+  assert.strictEqual(JSON.stringify(f('r1', undefined)), JSON.stringify([]));
+});
 test('合併回覆：沒有任何回覆也不會出錯', () => {
   assert.strictEqual(C('svCollect')('r1', undefined, {}, [], s => s).length, 0);
 });

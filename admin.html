@@ -230,7 +230,7 @@ let adminTab = (function(){ try{ return localStorage.getItem('dc.adminTab') || '
 const helpOpen = new Set();
 function helpBox(k, inner){ return `<details class="help" data-hk="${k}" ${helpOpen.has(k) ? 'open' : ''}><summary>說明</summary><div class="hb muted small">${inner}</div></details>`; }
 document.addEventListener('toggle', e => { const d = e.target; if(d && d.classList && d.classList.contains('help')){ if(d.open) helpOpen.add(d.dataset.hk); else helpOpen.delete(d.dataset.hk); } }, true);
-let surveys = {}, svRounds = {}, sv = {}, svUnsubs = {}, svEdit = null, svMsg = null, svPub = null, svView = null, svResps = [], svMode = 'q', svTr = {}, svTrMsg = '';   // 問卷：surveys 老師的問卷；svRounds 發布紀錄；sv：學生代號 → { 發布代號 → 學生那份 }
+let surveys = {}, svRounds = {}, sv = {}, svUnsubs = {}, svEdit = null, svMsg = null, svPub = null, svView = null, svResps = [], svMode = 'q', svTr = {}, svTrMsg = '', svAdj = null, svMerge = null;   // 問卷：surveys 老師的問卷；svRounds 發布紀錄；sv：學生代號 → { 發布代號 → 學生那份 }
 let nudCfg = null, nudDraft = null, nudOpen = false, nudMsg = null, nudRowMsg = {};
 let uid = null, students = {}, roster = {}, studentsLoaded = false, rosterLoaded = false, loadErr = '';
 let unsubs = [];
@@ -1660,18 +1660,25 @@ async function svSend(){
   const pick = Object.keys(svPub.sel).filter(sid => svPub.sel[sid] && students[sid] && !students[sid].archived && !isNolog(sid));
   if(!pick.length){ svSetMsg('請先勾選要發給哪些學生', false); return render(); }
   const err = svValidate(s); if(err){ svSetMsg(err, false); return render(); }
-  const rid = svNewId('r'), qs = svPublishQs(s), now = Date.now(), intro = svPublishIntro(s);
+  const rid = svNewId('r'), qs = svPublishQs(s), now = Date.now(), intro = svPublishIntro(s), withLink = !!svPub.link;
   let okN = 0, failN = 0; const okSids = [];
   for(const sid of pick){
     try{ await setDoc(doc(db, 'portal', uid, 'students', sid, 'sv', rid), Object.assign({ rid, title: s.title, qs, zh: svPub.zh, fl: svPub.fl, status: 'todo', answers: {}, assignedAt: now }, intro ? { intro } : {})); okN++; okSids.push(sid); }
     catch(e){ console.error(e); failN++; }
   }
+  let linked = false;
   if(okN){
-    try{ await setDoc(doc(db, 'portal', uid, 'svRounds', rid), Object.assign({ surveyId: svPub.id, title: s.title, qs, zh: svPub.zh, fl: svPub.fl, sids: pick, createdAt: now }, intro ? { intro } : {})); }catch(e){ console.error(e); failN++; }
+    const round = Object.assign({ surveyId: svPub.id, title: s.title, qs, zh: svPub.zh, fl: svPub.fl, sids: okSids, createdAt: now }, withLink ? { pub: true, open: true } : {}, intro ? { intro } : {});
+    try{
+      if(withLink) await setDoc(doc(db, 'portal', uid, 'svPublic', rid), svPublicDoc(round));
+      await setDoc(doc(db, 'portal', uid, 'svRounds', rid), round);
+      linked = withLink;
+    }catch(e){ console.error(e); failN++; }
   }
   svPub = null;
+  if(linked) svView = rid;
   ntEvent('survey', okSids, { rid });
-  svSetMsg(failN ? `發出 ${okN} 位，${failN} 件失敗（可能是規則還沒加）` : `✓ 已發給 ${okN} 位學生，到下面「已發布的問卷」看填寫狀況`, !failN);
+  svSetMsg(failN ? `發出 ${okN} 位，${failN} 件失敗（可能是規則還沒加）` : `✓ 已發給 ${okN} 位學生${linked ? '，並建立公開連結（在下面「結果」裡複製）' : ''}，到下面「已發布的問卷」看填寫狀況`, !failN);
   render();
 }
 async function svDeleteRound(rid){
@@ -1682,7 +1689,7 @@ async function svDeleteRound(rid){
       if(x.kind === 'student') await deleteDoc(doc(db, 'portal', uid, 'students', x.sid, 'sv', rid));
       else await deleteDoc(doc(db, 'portal', uid, 'svResp', x.id));
     }
-    if(svRounds[rid] && svRounds[rid].pub) await deleteDoc(doc(db, 'portal', uid, 'svPublic', rid));
+    for(const lr of svLinkRids(rid, svRounds[rid])) await deleteDoc(doc(db, 'portal', uid, 'svPublic', lr));
     await deleteDoc(doc(db, 'portal', uid, 'svRounds', rid));
     if(svView === rid) svView = null;
     svSetMsg('已刪除', true);
@@ -1715,9 +1722,69 @@ async function svToggleOpen(rid){
   const r = svRounds[rid]; if(!r) return;
   const open = r.open === false;
   try{
-    await updateDoc(doc(db, 'portal', uid, 'svPublic', rid), { open });
+    for(const lr of svLinkRids(rid, r)) await updateDoc(doc(db, 'portal', uid, 'svPublic', lr), { open });
     await updateDoc(doc(db, 'portal', uid, 'svRounds', rid), { open });
   }catch(e){ console.error(e); svSetMsg('操作失敗', false); render(); }
+}
+/* 已經發給學生的那一份，事後再開公開連結 */
+async function svAddLink(rid){
+  const r = svRounds[rid]; if(!r || r.pub) return;
+  try{
+    await setDoc(doc(db, 'portal', uid, 'svPublic', rid), svPublicDoc(Object.assign({}, r, { open: true })));
+    await updateDoc(doc(db, 'portal', uid, 'svRounds', rid), { pub: true, open: true });
+    for(const lr of (r.merged || [])) await updateDoc(doc(db, 'portal', uid, 'svPublic', lr), { open: true });
+    svSetMsg('✓ 已建立公開連結', true);
+  }catch(e){ console.error(e); svSetMsg('建立失敗（可能是規則還沒加：svPublic）', false); }
+  render();
+}
+/* 合併兩份已發布的問卷：回覆算在一起，兩邊的公開連結都繼續能用。
+   只有一份有發給學生（學生那份各自存在每位學生底下，沒辦法搬）；沒發給學生的那份被併進去。 */
+async function svMergeRun(a, b){
+  const A = svRounds[a], B = svRounds[b];
+  if(!A || !B || a === b){ svMerge = null; return render(); }
+  const sa = (A.sids || []).length > 0, sb = (B.sids || []).length > 0;
+  if(sa && sb){ svSetMsg('這兩份都有發給學生，不能合併（學生那份是各自存的）。只能把「公開連結」那份併進「發給學生」那份', false); return render(); }
+  const tgt = sb && !sa ? b : a, src = tgt === a ? b : a, T = svRounds[tgt], S = svRounds[src];
+  if(!svLinkRids(src, S).length){ svSetMsg('要被併進去的那份沒有公開連結，不需要合併', false); return render(); }
+  const diff = T.surveyId !== S.surveyId ? '\n\n⚠ 這兩份不是同一份問卷樣板發出的，題目可能對不上。' : '';
+  if(!confirm(`把「${S.title}」（${fmtTime(S.createdAt)}）併進「${T.title}」（${fmtTime(T.createdAt)}）？\n兩份的回覆會算在一起，兩個公開連結都還能用。${diff}`)) return;
+  const merged = (T.merged || []).slice();
+  svLinkRids(src, S).forEach(x => { if(merged.indexOf(x) < 0) merged.push(x); });
+  const open = svLinkRids(tgt, T).length ? T.open !== false : S.open !== false;
+  try{
+    for(const lr of merged) await updateDoc(doc(db, 'portal', uid, 'svPublic', lr), { open });
+    if(T.pub) await updateDoc(doc(db, 'portal', uid, 'svPublic', tgt), { open });
+    await updateDoc(doc(db, 'portal', uid, 'svRounds', tgt), { merged, open });
+    await deleteDoc(doc(db, 'portal', uid, 'svRounds', src));
+    if(svView === src) svView = tgt;
+    svMerge = null; svSetMsg('✓ 已合併，兩個公開連結都還能用', true);
+  }catch(e){ console.error(e); svSetMsg('合併失敗，請再試一次', false); }
+  render();
+}
+/* 事後調整這次發布發給哪些學生：加人（建立他那一份並通知）、移除（他那一份刪掉，已交的答案也一起刪） */
+async function svAdjApply(){
+  const rid = svAdj.rid, r = svRounds[rid];
+  if(!r){ svAdj = null; return render(); }
+  const cur = r.sids || [], sel = svAdj.sel;
+  const add = Object.keys(sel).filter(sid => sel[sid] && cur.indexOf(sid) < 0 && students[sid] && !students[sid].archived && !isNolog(sid));
+  const rem = cur.filter(sid => sid in sel && !sel[sid]);
+  if(!add.length && !rem.length){ svAdj = null; svSetMsg('沒有變動', true); return render(); }
+  const subN = rem.filter(sid => ((sv[sid] || {})[rid] || {}).status === 'submitted').length;
+  if(rem.length && !confirm(`移除 ${rem.length} 位學生？${subN ? `其中 ${subN} 位已經交了，他們的答案會一起刪掉，` : ''}無法復原。`)) return;
+  const now = Date.now(); let failN = 0; const added = [], removed = [];
+  for(const sid of add){
+    try{ await setDoc(doc(db, 'portal', uid, 'students', sid, 'sv', rid), Object.assign({ rid, title: r.title, qs: r.qs, zh: r.zh, fl: r.fl, status: 'todo', answers: {}, assignedAt: now }, r.intro ? { intro: r.intro } : {})); added.push(sid); }
+    catch(e){ console.error(e); failN++; }
+  }
+  for(const sid of rem){
+    try{ await deleteDoc(doc(db, 'portal', uid, 'students', sid, 'sv', rid)); removed.push(sid); }
+    catch(e){ console.error(e); failN++; }
+  }
+  try{ await updateDoc(doc(db, 'portal', uid, 'svRounds', rid), { sids: cur.filter(sid => removed.indexOf(sid) < 0).concat(added) }); }catch(e){ console.error(e); failN++; }
+  svAdj = null;
+  if(added.length) ntEvent('survey', added, { rid });
+  svSetMsg(failN ? `加了 ${added.length} 位、移除 ${removed.length} 位，${failN} 件失敗` : `✓ 加了 ${added.length} 位、移除 ${removed.length} 位`, !failN);
+  render();
 }
 async function svMatch(id, sid){
   try{ await updateDoc(doc(db, 'portal', uid, 'svResp', id), { sid }); }catch(e){ console.error(e); svSetMsg('對應失敗', false); render(); }
@@ -1873,7 +1940,9 @@ function svResultsHtml(rid, active){
   const stuEntries = entries.filter(x => x.kind === 'student'), pubEntries = entries.filter(x => x.kind === 'public');
   const chips = stuEntries.map(x => `<span class="small">${esc(x.who)} <span class="chip ${x.status === 'submitted' ? 'graded' : 'todo'}">${x.status === 'submitted' ? '已交' : '未填'}</span>${x.status === 'submitted' ? `<button class="tiny quiet" data-a="reopen" data-sid="${esc(x.sid)}">退回</button>` : ''}</span>`).join('　');
   const pubRows = pubEntries.map(x => `<div class="svresp small"><b>${esc(x.name)}</b> <span class="muted">${esc(fmtTime(x.ts))}</span>　對應學生 <select data-a="match" data-id="${esc(x.id)}">${stuOpts(x.sid)}</select> <button class="tiny quiet" data-a="delresp" data-id="${esc(x.id)}">刪除</button></div>`).join('');
-  const link = r.pub ? `<div class="row" style="margin:6px 0"><input id="svLink" readonly value="${esc(svLinkUrl(rid))}" style="flex:1;min-width:200px"><button class="tiny" data-a="copylink">複製連結</button><button class="tiny quiet" data-a="toggleopen">${r.open === false ? '重新開放' : '關閉填寫'}</button><span class="chip ${r.open === false ? 'todo' : 'graded'}">${r.open === false ? '已關閉' : '開放中'}</span></div>` : '';
+  const lks = svLinkRids(rid, r), isOpen = r.open !== false;
+  const link = lks.length ? lks.map((lr, i) => `<div class="row" style="margin:6px 0">${lks.length > 1 ? `<span class="muted small">連結 ${i + 1}</span>` : ''}<input id="svLink${i ? i : ''}" readonly value="${esc(svLinkUrl(lr))}" style="flex:1;min-width:200px"><button class="tiny" data-a="copylink" data-lid="svLink${i ? i : ''}" data-lr="${esc(lr)}">複製連結</button>${i === 0 ? `<button class="tiny quiet" data-a="toggleopen">${isOpen ? '關閉填寫' : '重新開放'}</button><span class="chip ${isOpen ? 'graded' : 'todo'}">${isOpen ? '開放中' : '已關閉'}</span>` : ''}</div>`).join('')
+    : `<div class="row" style="margin:6px 0"><button class="tiny quiet" data-a="addlink">建立公開連結（給沒用日誌的學生）</button></div>`;
   let body = '';
   if(svMode === 'tb'){
     const rowsH = done.map(e => `<tr><td>${esc(fmtTime(e.ts))}</td><td>${esc(e.who)}</td>${r.qs.map(q => `<td>${q.t === 'text' ? svAnsHtml(rid, e, q, e.answers[q.id] || '', r) : esc(svAnswerText(q, e.answers[q.id]))}</td>`).join('')}</tr>`).join('');
@@ -1894,7 +1963,7 @@ function svResultsHtml(rid, active){
     }).join('');
   }
   return `<div class="card" id="svRes"><div class="row"><h2 style="margin:0">${esc(r.title)} · 結果</h2><span style="flex:1"></span><button class="tiny quiet" data-a="resClose">收起</button></div>
-    <div class="muted small" style="margin:4px 0">${esc(fmtTime(r.createdAt))}　${r.zh === 'sc' ? '簡體' : '繁體'} ＋ ${r.fl === 'en' ? 'English' : 'Español'}　${r.pub ? '公開連結' : ''}　已交 ${done.length}／${entries.length}</div>
+    <div class="muted small" style="margin:4px 0">${esc(fmtTime(r.createdAt))}　${r.zh === 'sc' ? '簡體' : '繁體'} ＋ ${r.fl === 'en' ? 'English' : 'Español'}　${lks.length ? '公開連結' : ''}　已交 ${done.length}／${entries.length}</div>
     ${link}
     <div class="row" style="margin:6px 0"><button class="tiny ${svMode === 'q' ? '' : 'quiet'}" data-a="mode" data-m="q">逐題看</button><button class="tiny ${svMode === 'tb' ? '' : 'quiet'}" data-a="mode" data-m="tb">彙整表</button><span style="flex:1"></span>
       <button class="tiny" data-a="xlsx">匯出 Excel</button><button class="tiny quiet" data-a="trall">翻譯全部回答（中文）</button></div>
@@ -1920,7 +1989,7 @@ function svHtml(active, using){
       h += `<div style="margin-top:8px"><div class="row small"><span class="muted">中文</span><label><input type="radio" name="svzh" value="tc" ${svPub.zh === 'tc' ? 'checked' : ''}> 繁體</label><label><input type="radio" name="svzh" value="sc" ${svPub.zh === 'sc' ? 'checked' : ''}> 簡體</label>
         <span class="muted" style="margin-left:10px">外語</span><label><input type="radio" name="svfl" value="es" ${svPub.fl === 'es' ? 'checked' : ''}> Español</label><label><input type="radio" name="svfl" value="en" ${svPub.fl === 'en' ? 'checked' : ''}> English</label></div>
         ${picksHtml(using, sid => `<label><input type="checkbox" data-sid="${esc(sid)}" ${svPub.sel[sid] ? 'checked' : ''}>${esc(students[sid].name)}${!roster[sid] ? '（還沒填電子郵件）' : ''}</label>`)}
-        <div class="row" style="margin-top:6px">${hasSections(using) ? '' : '<button class="tiny quiet" data-a="all">全選</button>'}<button class="tiny" data-a="send">發給勾選的學生</button><span class="muted small">或</span><button class="tiny" data-a="pubLink">建立公開連結（給沒用日誌的學生）</button></div></div>`;
+        <div class="row" style="margin-top:6px">${hasSections(using) ? '' : '<button class="tiny quiet" data-a="all">全選</button>'}<button class="tiny" data-a="send">發給勾選的學生</button><label class="small"><input type="checkbox" data-a2="link" ${svPub.link ? 'checked' : ''} style="width:auto"> 同時建立公開連結</label><span class="muted small">或</span><button class="tiny" data-a="pubLink">建立公開連結（給沒用日誌的學生）</button></div></div>`;
     }
     h += '</div>';
   });
@@ -1929,8 +1998,21 @@ function svHtml(active, using){
   if(!rids.length) h += '<div class="muted small">還沒有發布過。</div>';
   rids.forEach(rid => {
     const r = svRounds[rid], en = svRoundEntries(rid), done = en.filter(x => x.status === 'submitted').length;
-    h += `<div class="hwrow" data-rid="${esc(rid)}"><div class="row"><b>${esc(r.title)}</b>${svNew(rid) ? `<span class="small err svNew"><b>${svNew(rid)} 份新的</b></span>` : ''}<span class="muted small">${esc(fmtTime(r.createdAt))}　${r.zh === 'sc' ? '簡' : '繁'}＋${r.fl === 'en' ? 'EN' : 'ES'}　${r.pub ? `公開連結（${r.open === false ? '已關閉' : '開放中'}）　收到 ${done} 份` : `已交 ${done}／${en.length}`}</span>
-      <button class="tiny quiet toR" data-a="res">${svView === rid ? '收起結果' : '看結果'}</button><button class="tiny quiet" data-a="delr">刪除</button></div></div>`;
+    const stuEn = en.filter(x => x.kind === 'student'), pubN = en.length - stuEn.length, lks = svLinkRids(rid, r);
+    const stat = lks.length ? `${stuEn.length ? `學生已交 ${stuEn.filter(x => x.status === 'submitted').length}／${stuEn.length}　` : ''}公開連結（${r.open === false ? '已關閉' : '開放中'}）　收到 ${pubN} 份` : `已交 ${done}／${en.length}`;
+    h += `<div class="hwrow" data-rid="${esc(rid)}"><div class="row"><b>${esc(r.title)}</b>${svNew(rid) ? `<span class="small err svNew"><b>${svNew(rid)} 份新的</b></span>` : ''}<span class="muted small">${esc(fmtTime(r.createdAt))}　${r.zh === 'sc' ? '簡' : '繁'}＋${r.fl === 'en' ? 'EN' : 'ES'}　${stat}</span>
+      <button class="tiny quiet toR" data-a="res">${svView === rid ? '收起結果' : '看結果'}</button><button class="tiny quiet" data-a="adj">${svAdj && svAdj.rid === rid ? '收起' : '調整對象'}</button>${rids.length > 1 ? `<button class="tiny quiet" data-a="merge">${svMerge && svMerge.rid === rid ? '收起' : '合併'}</button>` : ''}<button class="tiny quiet" data-a="delr">刪除</button></div>`;
+    if(svAdj && svAdj.rid === rid){
+      h += `<div class="svadj" style="margin-top:8px"><div class="muted small">勾選＝發給他；取消勾選＝移除（已交的答案會一起刪掉）。新勾的學生會收到通知。</div>
+        ${picksHtml(using, sid => `<label><input type="checkbox" data-adjsid="${esc(sid)}" ${svAdj.sel[sid] ? 'checked' : ''}>${esc(students[sid].name)}${(r.sids || []).indexOf(sid) >= 0 ? (((sv[sid] || {})[rid] || {}).status === 'submitted' ? '（已交）' : '（未填）') : ''}</label>`)}
+        <div class="row" style="margin-top:6px"><button class="tiny" data-a="adjOk">套用</button><button class="tiny quiet" data-a="adjNo">取消</button></div></div>`;
+    }
+    if(svMerge && svMerge.rid === rid){
+      const others = rids.filter(x => x !== rid).sort((x, y) => (svRounds[y].title === r.title) - (svRounds[x].title === r.title));
+      h += `<div class="svmerge" style="margin-top:8px"><div class="muted small">兩份的回覆會算在一起，兩個公開連結都還能用。只能把「公開連結」那份併進「發給學生」那份。</div>
+        <div class="row" style="margin-top:6px"><span class="small">跟這一份合併：</span><select data-mergeto>${others.map(x => `<option value="${esc(x)}"${svMerge.to === x ? ' selected' : ''}>${esc(svRounds[x].title)}　${esc(fmtTime(svRounds[x].createdAt))}　${(svRounds[x].sids || []).length ? '發給學生' : '公開連結'}</option>`).join('')}</select><button class="tiny" data-a="mergeOk">合併</button><button class="tiny quiet" data-a="mergeNo">取消</button></div></div>`;
+    }
+    h += '</div>';
   });
   h += '</div>';
   if(svView && svRounds[svView]) h += svResultsHtml(svView, active);
@@ -1948,7 +2030,7 @@ function bindSv(root, active){
       if(a === 'edit'){ svEdit = { id, draft: { title: surveys[id].title, intro: svIntroClean(surveys[id].intro), questions: JSON.parse(JSON.stringify(surveys[id].questions || [])) } }; svMsg = null; svPub = null; render(); toTop(); }
       else if(a === 'copy') svCreate('copy', id);
       else if(a === 'del') svDelete(id);
-      else if(a === 'pub'){ svPub = svPub && svPub.id === id ? null : { id, zh: 'tc', fl: 'es', sel: {} }; svMsg = null; render(); }
+      else if(a === 'pub'){ svPub = svPub && svPub.id === id ? null : { id, zh: 'tc', fl: 'es', sel: {}, link: false }; svMsg = null; render(); }
       else if(a === 'all'){ const g2 = b.dataset.g2; (g2 == null ? active : secSids(active, g2)).forEach(sid => { svPub.sel[sid] = true; }); render(); }
       else if(a === 'send') svSend();
       else if(a === 'pubLink') svPublish();
@@ -1956,13 +2038,32 @@ function bindSv(root, active){
     row.querySelectorAll('input[name="svzh"]').forEach(i => i.onchange = () => { svPub.zh = i.value; });
     row.querySelectorAll('input[name="svfl"]').forEach(i => i.onchange = () => { svPub.fl = i.value; });
     row.querySelectorAll('input[data-sid]').forEach(i => i.onchange = () => { svPub.sel[i.dataset.sid] = i.checked; });
+    row.querySelectorAll('input[data-a2="link"]').forEach(i => i.onchange = () => { svPub.link = i.checked; });
   });
   pane.querySelectorAll('.hwrow[data-rid]').forEach(row => {
     const rid = row.dataset.rid;
     row.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
-      if(b.dataset.a === 'res'){ svView = svView === rid ? null : rid; if(svView) svMarkSeen(rid); render(); }
-      else if(b.dataset.a === 'delr') svDeleteRound(rid);
+      const a = b.dataset.a;
+      if(a === 'res'){ svView = svView === rid ? null : rid; if(svView) svMarkSeen(rid); render(); }
+      else if(a === 'delr') svDeleteRound(rid);
+      else if(a === 'adj'){
+        if(svAdj && svAdj.rid === rid) svAdj = null;
+        else{ const cur = (svRounds[rid] || {}).sids || [], sel = {}; active.forEach(sid => { sel[sid] = cur.indexOf(sid) >= 0; }); svAdj = { rid, sel }; svMerge = null; }
+        svMsg = null; render();
+      }
+      else if(a === 'adjOk') svAdjApply();
+      else if(a === 'adjNo'){ svAdj = null; render(); }
+      else if(a === 'all'){ const g2 = b.dataset.g2; (g2 == null ? active : secSids(active, g2)).forEach(sid => { svAdj.sel[sid] = true; }); render(); }
+      else if(a === 'merge'){
+        if(svMerge && svMerge.rid === rid) svMerge = null;
+        else{ const first = Object.keys(svRounds).filter(x => x !== rid).sort((x, y) => (svRounds[y].title === svRounds[rid].title) - (svRounds[x].title === svRounds[rid].title))[0]; svMerge = { rid, to: first }; svAdj = null; }
+        svMsg = null; render();
+      }
+      else if(a === 'mergeOk') svMergeRun(rid, svMerge.to);
+      else if(a === 'mergeNo'){ svMerge = null; render(); }
     });
+    row.querySelectorAll('input[data-adjsid]').forEach(i => i.onchange = () => { svAdj.sel[i.dataset.adjsid] = i.checked; });
+    row.querySelectorAll('select[data-mergeto]').forEach(sel => sel.onchange = () => { svMerge.to = sel.value; });
   });
   pane.querySelectorAll('#svRes [data-a="resClose"]').forEach(b => b.onclick = () => { svView = null; render(); });
   pane.querySelectorAll('#svRes [data-a="reopen"]').forEach(b => b.onclick = () => svReopen(b.dataset.sid, svView));
@@ -1971,7 +2072,8 @@ function bindSv(root, active){
   pane.querySelectorAll('#svRes [data-a="trall"]').forEach(b => b.onclick = () => svTrRun(svView, ''));
   pane.querySelectorAll('#svRes [data-a="trq"]').forEach(b => b.onclick = () => svTrRun(svView, b.dataset.qid));
   pane.querySelectorAll('#svRes [data-a="toggleopen"]').forEach(b => b.onclick = () => svToggleOpen(svView));
-  pane.querySelectorAll('#svRes [data-a="copylink"]').forEach(b => b.onclick = async () => { try{ await navigator.clipboard.writeText(svLinkUrl(svView)); b.textContent = '已複製'; }catch(e){ const i = $('svLink'); if(i) i.select(); } });
+  pane.querySelectorAll('#svRes [data-a="copylink"]').forEach(b => b.onclick = async () => { try{ await navigator.clipboard.writeText(svLinkUrl(b.dataset.lr)); b.textContent = '已複製'; }catch(e){ const i = $(b.dataset.lid); if(i) i.select(); } });
+  pane.querySelectorAll('#svRes [data-a="addlink"]').forEach(b => b.onclick = () => svAddLink(svView));
   pane.querySelectorAll('#svRes select[data-a="match"]').forEach(sel => sel.onchange = () => svMatch(sel.dataset.id, sel.value));
   pane.querySelectorAll('#svRes [data-a="delresp"]').forEach(b => b.onclick = () => svDelResp(b.dataset.id));
 }
@@ -2187,7 +2289,7 @@ function plcMarkSeen(){
   plcMark = seen.plc || seen.base;   // 這次打開期間，新的那幾列還是標「新」
   seenSave(Object.assign({}, seen, { plc: placements.reduce((t, r) => Math.max(t, r.ts || 0), Date.now()) }));
 }
-function stop(){ seen = null; plcMark = Infinity; seenBusy = false; nolog = {}; nologMsg = ''; unsubs.forEach(u => u()); unsubs = []; Object.keys(hwUnsubs).forEach(id => hwUnsubs[id]()); hwUnsubs = {}; hw = {}; Object.keys(svUnsubs).forEach(id => svUnsubs[id]()); svUnsubs = {}; sv = {}; surveys = {}; svRounds = {}; svResps = []; svTr = {}; svTrMsg = ''; svEdit = null; svPub = null; svView = null; svMsg = null; pool = {}; poolLoaded = false; admins = {}; reqs = {}; lists = {}; marks = {}; bbPosts = []; bbWall = []; bbDm = []; placements = []; notes = {}; noteDraft = {}; members = {}; membersLoaded = false; membersErr = false; dmSeen = {}; groupsCfg = null; groupsLoaded = false; grpDraft = { name: '', add: {}, rename: {} }; grpMsg = {}; grpSync = null; }
+function stop(){ seen = null; plcMark = Infinity; seenBusy = false; nolog = {}; nologMsg = ''; unsubs.forEach(u => u()); unsubs = []; Object.keys(hwUnsubs).forEach(id => hwUnsubs[id]()); hwUnsubs = {}; hw = {}; Object.keys(svUnsubs).forEach(id => svUnsubs[id]()); svUnsubs = {}; sv = {}; surveys = {}; svRounds = {}; svResps = []; svTr = {}; svTrMsg = ''; svEdit = null; svPub = null; svView = null; svMsg = null; svAdj = null; svMerge = null; pool = {}; poolLoaded = false; admins = {}; reqs = {}; lists = {}; marks = {}; bbPosts = []; bbWall = []; bbDm = []; placements = []; notes = {}; noteDraft = {}; members = {}; membersLoaded = false; membersErr = false; dmSeen = {}; groupsCfg = null; groupsLoaded = false; grpDraft = { name: '', add: {}, rename: {} }; grpMsg = {}; grpSync = null; }
 function start(){
   stop(); students = {}; roster = {}; studentsLoaded = rosterLoaded = false; loadErr = '';
   const onErr = err => { console.error(err); loadErr = err && err.code === 'permission-denied' ? '沒有權限讀取：Firestore 規則還沒加 portal 那段（見 README）。' : '讀取失敗，請重新整理。'; render(); };

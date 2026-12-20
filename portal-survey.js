@@ -4,7 +4,7 @@
 
    資料（都在 portal/{老師uid}/ 底下）：
    - surveys/{問卷代號}              老師的問卷（題目樣板）：{ title, questions:[題目], createdAt, updatedAt }   只有老師讀寫
-   - svRounds/{發布代號}             一次發布：{ surveyId, title, qs:[題目＋固定最後一題], zh:'tc'|'sc', fl:'es'|'en', sids:[學生代號], createdAt }   只有老師
+   - svRounds/{發布代號}             一次發布：{ surveyId, title, qs:[題目＋固定最後一題], zh:'tc'|'sc', fl:'es'|'en', sids:[學生代號], createdAt, pub?:true（自己也有公開連結）, open?, merged?:[併進來的公開連結發布代號] }   只有老師
    - students/{sid}/sv/{發布代號}    發給某位學生的那一份：{ rid, title, qs, zh, fl, status:'todo'|'submitted', answers, assignedAt, submittedAt }
                                      學生讀自己的；只能改 answers／status／submittedAt（做法同作業 hw）
 
@@ -272,6 +272,13 @@ function svPublicDoc(round) {
   if (round.intro) d.intro = round.intro;
   return d;
 }
+/* 這次發布有哪幾個公開連結（發布代號）：自己的（pub）＋併進來的（merged） */
+function svLinkRids(rid, round) {
+  var out = [];
+  if (round && round.pub) out.push(rid);
+  ((round && round.merged) || []).forEach(function (x) { if (out.indexOf(x) < 0) out.push(x); });
+  return out;
+}
 function svPublicUrl(base, tid, rid) { return base + 'survey.html?t=' + encodeURIComponent(tid) + '&r=' + encodeURIComponent(rid); }
 
 /* 把一次發布的所有回覆合在一起：學生日誌裡交出的＋公開連結的。
@@ -279,12 +286,13 @@ function svPublicUrl(base, tid, rid) { return base + 'survey.html?t=' + encodeUR
    回傳 [{ key, kind:'student'|'public', sid, who, ts, status:'todo'|'submitted', answers, id? }] */
 function svCollect(rid, round, studentDocs, resps, nameOf) {
   var out = [];
+  var rids = [rid].concat((round && round.merged) || []);   // merged：併進來的其他公開連結，回覆一起算
   ((round && round.sids) || []).forEach(function (sid) {
     var d = (studentDocs[sid] || {})[rid];
     if (!d) return;
     out.push({ key: 's:' + sid, kind: 'student', sid: sid, who: nameOf(sid), ts: d.submittedAt || d.assignedAt || 0, status: d.status === 'submitted' ? 'submitted' : 'todo', answers: d.answers || {} });
   });
-  (resps || []).filter(function (r) { return r.rid === rid; }).sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); }).forEach(function (r) {
+  (resps || []).filter(function (r) { return rids.indexOf(r.rid) > -1; }).sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); }).forEach(function (r) {
     var matched = r.sid ? nameOf(r.sid) : '';
     out.push({ key: 'p:' + r.id, kind: 'public', id: r.id, sid: r.sid || '', who: matched ? matched + '（公開連結：' + r.name + '）' : r.name + '（公開連結）', name: r.name, ts: r.ts || 0, status: 'submitted', answers: r.answers || {} });
   });
