@@ -98,6 +98,11 @@ def tab(page, k):
     page.click('#tabbar [data-t=%s]' % k); page.wait_for_timeout(50)
 
 
+def hw_open(page):
+    # 作業搬進「學習」後：首頁只有一行提醒，點「看作業」進作業分頁，再開那份作業（同一個動作做完，中間不留空檔）
+    page.wait_for_selector('#hwRemindGo, [data-hw=w1]', state='attached')
+    page.evaluate("(() => { const g = document.querySelector('#hwRemindGo'); if(g) g.click(); document.querySelector('[data-hw=w1]').click(); })()")
+
 def check(name, cond, extra=''):
     global passed, failed
     if cond:
@@ -275,7 +280,7 @@ def preview_tests(browser, base):
     txt = page.inner_text('#app')
     check('老師預覽：看到「老師預覽」橫幅與學生姓名', '老師預覽' in txt and 'Pedro' in txt, txt[:200])
     check('預覽看到跟學生一樣的內容（剩 3 堂、12 堂、月曆）', '3 clases' in txt and '12 clases' in txt and page.locator('.day.st-done').count() >= 1)
-    check('預覽直接讀老師自己路徑下的那位學生（不查對照表）', page.evaluate('window.__fb.reads.length') == 0 and sorted(page.evaluate("window.__fb.subs.map(s => s.ref.q ? s.ref.col.path : s.ref.path)")) == sorted(['portal/%s/students/s1' % TID, 'portal/%s/students/s1/hw' % TID, 'portal/%s/students/s1/sv' % TID] + ['portal/%s/%s' % (TID, c) for c in ('board', 'wall', 'dm')]))
+    check('預覽直接讀老師自己路徑下的那位學生（不查對照表）', page.evaluate('window.__fb.reads.length') == 0 and sorted(page.evaluate("window.__fb.subs.map(s => s.ref.q ? s.ref.col.path : s.ref.path)")) == sorted(['portal/%s/students/s1' % TID, 'portal/%s/students/s1/hw' % TID, 'portal/%s/students/s1/sv' % TID, 'portal/%s/students/s1/lessonSums' % TID] + ['portal/%s/%s' % (TID, c) for c in ('board', 'wall', 'dm')]))
     check('預覽沒有登出按鈕', page.locator('#btnLogout').count() == 0)
     page.select_option('#tzSel', 'Asia/Taipei'); page.wait_for_timeout(100)
     check('預覽改時區不會存起來', page.evaluate("localStorage.getItem('dc.tz.%s')" % TID) is None)
@@ -297,6 +302,103 @@ HW_STATE = {'meta': {'title': '把字句', 'grammar': '把字句'}, 'opts': {'cu
     {'id': 's1', 'type': 'fill', 'enabled': True, 'bank': ['放'], 'items': [{'id': 'f1', 'enabled': True, 'zh': '請你__書放好。', 'answer': '把', 'es': 'Pon el libro.'}]},
     {'id': 's2', 'type': 'choice', 'enabled': True, 'bank': [], 'items': [{'id': 'c1', 'enabled': True, 'es': 'Elige', 'options': ['我書把放好', '我把書放好', '把我書放好'], 'answer': 1}]},
     {'id': 's3', 'type': 'sentence', 'enabled': True, 'bank': [], 'items': [{'id': 'se1', 'enabled': True, 'cue': '把', 'es': '', 'answer': '我把書放好。'}]}]}
+
+
+
+def lsum_tests(browser, base):
+    import json
+    print('\n課後摘要')
+    teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True}}
+    st = dict(HW_STATE, recap=[{'point': '把字句', 'examples': [{'zh': '我把書放好。', 'es': 'Puse el libro en su lugar.', 'en': 'I put the book away.'}]}])
+    pool = lambda wid: {'id': wid, 'ts': 1760000000000, 'upd': 1760000000000, 'name': '把字句練習', 'grammar': '把字句', 'count': 3, 'data': json.dumps(st)}
+    store = {'portal/%s/students/s1' % TID: {'v': 1, 'name': 'Pedro', 'archived': False, 'pay': 'single', 'taught': 1, 'tz': '', 'lessons': []},
+             'portal/%s/students/s2' % TID: {'v': 1, 'name': 'Liz', 'archived': False, 'pay': 'single', 'taught': 1, 'tz': '', 'lessons': []},
+             'portal/%s/roster/s1' % TID: {'email': 'pedro@example.com', 'name': 'Pedro', 'nudge': {'on': False}},
+             'portal/%s/roster/s2' % TID: {'email': 'liz@example.com', 'name': 'Liz', 'nudge': {'on': False}},
+             'portal/%s/hwPool/w1' % TID: pool('w1')}
+    ctx, page, errs = new_page(browser, base_state(store, teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
+    page.goto(base + 'admin.html'); page.wait_for_timeout(600)
+    tab(page, 'hw')
+    page.click('.hwrow[data-wid=w1] [data-a=assign]'); page.wait_for_timeout(100)
+    check('發作業面板：「同時發課後摘要」預設勾選，日期預設今天', page.locator('.hwrow[data-wid=w1] input[data-sumon]').is_checked() and page.input_value('.hwrow[data-wid=w1] input[data-sumdate]') == str(tw_today()))
+    page.fill('.hwrow[data-wid=w1] input[data-sumdate]', '2026-12-18'); page.dispatch_event('.hwrow[data-wid=w1] input[data-sumdate]', 'change')
+    page.check('.picks input[data-sid=s1]'); page.click('.hwrow[data-wid=w1] [data-a=send]'); page.wait_for_timeout(400)
+    sp = 'portal/%s/students/s1/lessonSums/w1' % TID
+    d = page.evaluate("window.__fb.store['%s']" % sp)
+    check('發出後：摘要存進這位學生的 lessonSums，用練習單代號當文件名', d is not None and d['date'] == '2026-12-18' and d['wid'] == 'w1', d)
+    check('摘要內容：語法點帶著簡報的原句，沒有 undefined', d and d['points'][0]['n'] == '把字句' and d['points'][0]['ex'][0]['zh'] == '我把書放好。' and 'undefined' not in json.dumps(d, ensure_ascii=False), d)
+    check('沒勾的學生沒有摘要', ('portal/%s/students/s2/lessonSums/w1' % TID) not in page.evaluate('Object.keys(window.__fb.store)'))
+    check('發出訊息有提到已發摘要', '課後摘要' in page.inner_text('.hwrow[data-wid=w1]') or '課後摘要' in page.inner_text('#app'))
+    # 不勾：作業發了、摘要沒發
+    if not page.locator('.hwrow[data-wid=w1] input[data-sumon]').count(): page.click('.hwrow[data-wid=w1] [data-a=assign]'); page.wait_for_timeout(100)
+    page.uncheck('.hwrow[data-wid=w1] input[data-sumon]'); page.check('.picks input[data-sid=s2]')
+    page.click('.hwrow[data-wid=w1] [data-a=send]'); page.wait_for_timeout(400)
+    keys = page.evaluate('Object.keys(window.__fb.store)')
+    check('取消勾選：作業發出，但這位沒有摘要', ('portal/%s/students/s2/hw/w1' % TID) in keys and ('portal/%s/students/s2/lessonSums/w1' % TID) not in keys)
+    # 管理區：看、手動新增、刪除
+    page.select_option('#smSid', 's1'); page.wait_for_timeout(300)
+    check('課後摘要管理：列出這位學生的摘要（日期、文法數、例句數）', '2026-12-18' in page.inner_text('#app') and '例句 1 句' in page.inner_text('#app'))
+    page.fill('#smG', '# 被字句\n他被罵了。｜Lo regañaron.｜He got scolded.'); page.fill('#smV', '罵｜regañar｜scold')
+    page.fill('#smDate', '2026-12-19'); page.dispatch_event('#smDate', 'change')
+    page.click('#smAdd'); page.wait_for_timeout(400)
+    ids = [k for k in page.evaluate('Object.keys(window.__fb.store)') if k.startswith('portal/%s/students/s1/lessonSums/m' % TID)]
+    check('手動新增：存成一份新摘要（代號 m 開頭）', len(ids) == 1 and page.evaluate("window.__fb.store['%s']" % ids[0])['date'] == '2026-12-19', ids)
+    check('手動新增後欄位清空、列表多一筆', page.input_value('#smG') == '' and page.locator('[data-smdel]').count() == 2)
+    page.fill('#smG', '他被罵了。｜Lo regañaron.'); page.click('#smAdd'); page.wait_for_timeout(200)
+    check('例句沒有語法點：擋下來並說明', '還沒有語法點' in page.inner_text('#app'))
+    page.on('dialog', lambda dl: dl.accept())
+    page.click('[data-smdel="%s"]' % ids[0].split('/')[-1]); page.wait_for_timeout(400)
+    check('刪除單份摘要：只刪那一份', ids[0] not in page.evaluate('Object.keys(window.__fb.store)') and sp in page.evaluate('Object.keys(window.__fb.store)'))
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+
+    # 刪練習單／收回作業，摘要保留
+    store2 = dict(store, **{'portal/%s/students/s1/hw/w1' % TID: {'status': 'todo', 'title': '把字句練習', 'total': 3, 'answers': {}, 'assignedAt': 1760000000000},
+                            'portal/%s/students/s1/lessonSums/w1' % TID: {'v': 1, 'date': '2026-12-18', 'points': [{'n': '把字句', 'ex': []}], 'vocab': [], 'createdAt': 1, 'updatedAt': 1, 'wid': 'w1'}})
+    ctx, page, errs = new_page(browser, base_state(store2, teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
+    page.goto(base + 'admin.html'); page.wait_for_timeout(600)
+    tab(page, 'hw')
+    page.click('.hwrow[data-wid=w1] [data-a=del]'); page.wait_for_timeout(500)
+    check('刪除練習單的說明有提到「課後摘要會保留」', '課後摘要會保留' in page.inner_text('#app'))
+    page.check('input[data-delok]') if page.locator('input[data-delok]').count() else None
+    page.wait_for_timeout(100); page.click('.hwrow[data-wid=w1] [data-a=delgo]'); page.wait_for_timeout(600)
+    keys = page.evaluate('Object.keys(window.__fb.store)')
+    check('刪掉練習單：學生的作業沒了，摘要還在', ('portal/%s/hwPool/w1' % TID) not in keys and ('portal/%s/students/s1/hw/w1' % TID) not in keys and ('portal/%s/students/s1/lessonSums/w1' % TID) in keys, [k for k in keys if 'w1' in k])
+    ctx.close()
+
+    # 學生頁
+    S = lambda i, date, ct: {'v': 1, 'date': date, 'points': [{'n': '把字句' if i == 'a' else '被字句', 'ex': [{'zh': '我把書放好。' if i == 'a' else '他被罵了。', 'es': 'Puse el libro.' if i == 'a' else 'Lo regañaron.', 'en': 'x'}]}],
+                             'vocab': [{'zh': '書' if i == 'a' else '罵', 'es': 'libro' if i == 'a' else 'regañar', 'en': 'book'}], 'createdAt': ct, 'updatedAt': ct}
+    store3 = {'portal/%s/students/s1/lessonSums/a' % TID: S('a', '2026-12-10', 1), 'portal/%s/students/s1/lessonSums/b' % TID: S('b', '2026-12-17', 2),
+              'portal/%s/students/s1/hw/w1' % TID: hw_doc()['portal/%s/students/s1/hw/w1' % TID] if False else {'status': 'todo', 'title': '把字句練習', 'total': 3, 'answers': {}, 'assignedAt': 1760000000000, 'sections': []}}
+    def login(page):
+        page.goto(base + 'index.html?t=' + TID); page.wait_for_timeout(300)
+        page.fill('#em', 'pedro@example.com'); page.fill('#pw', 'secret1'); page.click('#btnAuth'); page.wait_for_timeout(700)
+    ctx, page, errs = new_page(browser, base_state(store3))
+    login(page)
+    card = page.locator('.sumcard')
+    check('首頁有「Última clase」卡，顯示日期最新的那一堂', card.count() == 1 and 'Última clase' in card.inner_text() and '被字句' in card.inner_text() and 'Lo regañaron' in card.inner_text(), card.inner_text() if card.count() else '')
+    check('有拼音、翻譯、單字', 'Lo regañaron' in card.inner_text() and 'regañar' in card.inner_text() and card.locator('.py').count() >= 2)
+    check('最新一堂：「下一堂」鍵不能按、「上一堂」可以按', page.locator('#sumNewer').is_disabled() and not page.locator('#sumOlder').is_disabled())
+    page.click('#sumOlder'); page.wait_for_timeout(150)
+    check('往前翻：看到舊的一堂', '把字句' in page.locator('.sumcard').inner_text() and 'Lo regañaron' not in page.locator('.sumcard').inner_text())
+    check('首頁沒有整張作業卡，只有提醒', page.locator('.hwremind').count() == 1 and page.locator('[data-hw]').count() == 0)
+    page.click('#hwRemindGo'); page.wait_for_timeout(200)
+    check('點提醒：進「學習」的作業分頁，看得到作業', page.locator('[data-lt=hw]').count() == 1 and page.locator('[data-hw=w1]').count() == 1)
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+    for lang, word in (('en', 'Last class'), ('tc', '最近一堂課'), ('sc', '最近一堂课')):
+        ctx, page, errs = new_page(browser, base_state(store3)); login(page)
+        page.click('#langBar button[data-l=%s]' % lang); page.wait_for_timeout(200)
+        check('語言 %s：卡片標題換成 %s' % (lang, word), word in page.locator('.sumcard').inner_text() and 'undefined' not in page.locator('.sumcard').inner_text())
+        ctx.close()
+    # 讀不到（規則還沒貼）：沒有卡，其他照常
+    ctx, page, errs = new_page(browser, base_state(store3)); page.add_init_script("window.__fb.denyRead = ['lessonSums'];"); login(page)
+    check('規則還沒貼（讀不到摘要）：沒有摘要卡，首頁其他正常', page.locator('.sumcard').count() == 0 and page.locator('.hello').count() == 1 and not [e for e in errs])
+    ctx.close()
+    # 沒有摘要：沒有卡
+    ctx, page, errs = new_page(browser, base_state()); login(page)
+    check('沒有任何摘要：不顯示卡片', page.locator('.sumcard').count() == 0); ctx.close()
 
 
 def notify_tests(browser, base):
@@ -424,8 +526,11 @@ def hw_student_tests(browser, base):
     ctx, page, errs = new_page(browser, base_state({path: hw_doc()}))
     login(page)
     txt = page.inner_text('#app')
-    check('首頁有作業卡片：標題、還沒交、開始作答', '把字句練習' in txt and '還沒交' in txt and '開始作答' in txt, txt[:300])
-    page.click('[data-hw=w1]'); page.wait_for_timeout(200)
+    check('首頁只有一行作業提醒（不再放整張作業卡）', page.locator('#hwRemindGo').count() == 1 and '把字句練習' not in txt, txt[:300])
+    page.click('#hwRemindGo'); page.wait_for_timeout(200); txt = page.inner_text('#app')
+    check('作業在「學習」的作業分頁：標題、還沒交、開始作答', '把字句練習' in txt and '還沒交' in txt and '開始作答' in txt, txt[:300])
+    page.click('#learnBack'); page.wait_for_timeout(150)
+    hw_open(page); page.wait_for_timeout(200)
     txt = page.inner_text('#app')
     check('九種題型標題都顯示', all(k in txt for k in ['選詞填空', '段落填空', '排序', '選擇', '改錯', '西翻中', '中翻西', '配對', '造句']))
     check('詞庫顯示', '把　被' in txt)
@@ -466,7 +571,7 @@ def hw_student_tests(browser, base):
 
     # 存檔失敗要提醒
     ctx, page, errs = new_page(browser, base_state({path: hw_doc()}))
-    login(page); page.click('[data-hw=w1]'); page.evaluate('window.__fb.failUpdate = true')
+    login(page); hw_open(page); page.evaluate('window.__fb.failUpdate = true')
     page.fill('input[data-id=f1]', '把'); page.wait_for_timeout(1800)
     check('存檔失敗：顯示儲存失敗', '儲存失敗' in page.inner_text('#hwSave'))
     ctx.close()
@@ -474,8 +579,10 @@ def hw_student_tests(browser, base):
     # 已批改／已交出的作業：唯讀＋分數
     ctx, page, errs = new_page(browser, base_state({path: hw_doc('graded', {'f1': '把'}, {'got': 7, 'max': 11})}))
     login(page)
-    check('首頁顯示已批改和分數', '已批改' in page.inner_text('#app') and '7／11' in page.inner_text('#app'))
-    page.click('[data-hw=w1]'); page.wait_for_timeout(200)
+    check('首頁提醒：老師批改好了', '批改好了 1 份' in page.inner_text('#app'))
+    page.click('#hwRemindGo'); page.wait_for_timeout(200)
+    check('作業分頁顯示已批改和分數', '已批改' in page.inner_text('#app') and '7／11' in page.inner_text('#app'))
+    hw_open(page); page.wait_for_timeout(200)
     check('已批改的作業：唯讀、顯示分數', page.locator('input[data-id=f1]').is_disabled() and '7／11' in page.inner_text('#app'))
     page.click('#hwBack'); page.wait_for_timeout(100)
     check('返回首頁', '下一堂課' in page.inner_text('#app') or 'Próxima' in page.inner_text('#app') or '作業' in page.inner_text('#app'))
@@ -493,7 +600,7 @@ def hw_student_tests(browser, base):
     page.goto(base + 'index.html?preview=s1'); page.wait_for_timeout(500)
     page.click('#langBar button[data-l=tc]')
     before = page.evaluate("JSON.stringify(window.__fb.store['%s'])" % path)
-    page.click('[data-hw=w1]'); page.wait_for_timeout(200)
+    hw_open(page); page.wait_for_timeout(200)
     check('老師預覽：看得到作業，但輸入框都不能填、沒有交出按鈕', page.locator('input[data-id=f1]').is_disabled() and page.locator('#hwSubmit').count() == 0 and '只能看' in page.inner_text('#app'))
     page.wait_for_timeout(1500)
     check('老師預覽：沒有寫入任何資料', page.evaluate("JSON.stringify(window.__fb.store['%s'])" % path) == before)
@@ -583,7 +690,7 @@ def hw_grade_tests(browser, base):
     ctx, page, errs = new_page(browser, base_state(store))
     page.goto(base + 'index.html?t=' + TID); page.wait_for_timeout(300)
     page.fill('#em', 'pedro@example.com'); page.fill('#pw', 'secret1'); page.click('#btnAuth'); page.wait_for_timeout(600)
-    page.click('#langBar button[data-l=tc]'); page.click('[data-hw=w1]'); page.wait_for_timeout(200)
+    page.click('#langBar button[data-l=tc]'); hw_open(page); page.wait_for_timeout(200)
     txt = page.inner_text('#app')
     check('學生：看到分數、老師的話', '1.5' in txt and '很棒！' in txt and '老師的話' in txt, txt[:300])
     check('學生：答對的標對，答錯的標錯並看到標準答案和備註', '答對了' in txt and '答錯了' in txt and '我把書放好' in txt and '把字句：把＋物品＋動作' in txt)
@@ -597,8 +704,9 @@ def hw_grade_tests(browser, base):
     page.goto(base + 'index.html?t=' + TID); page.wait_for_timeout(300)
     page.fill('#em', 'pedro@example.com'); page.fill('#pw', 'secret1'); page.click('#btnAuth'); page.wait_for_timeout(600)
     page.click('#langBar button[data-l=tc]')
+    page.click('#hwRemindGo'); page.wait_for_timeout(200)
     check('不顯示分數：作業清單沒有分數', '1.5' not in page.inner_text('#app') and '已批改' in page.inner_text('#app'))
-    page.click('[data-hw=w1]'); page.wait_for_timeout(200)
+    hw_open(page); page.wait_for_timeout(200)
     txt = page.inner_text('#app')
     check('不顯示分數：作業裡沒有分數，但對錯、標準答案、老師的話都在', '得分' not in txt and '0.5/1' not in txt and '答對了' in txt and '答錯了' in txt and '我把書放好' in txt and '很棒！' in txt, txt[:300])
     check('沒有錯誤訊息', not errs, errs); ctx.close()
@@ -698,7 +806,7 @@ def hw_fix_tests(browser, base):
     ctx, page, errs = new_page(browser, base_state(store))
     page.goto(base + 'index.html?t=' + TID); page.wait_for_timeout(300)
     page.fill('#em', 'pedro@example.com'); page.fill('#pw', 'secret1'); page.click('#btnAuth'); page.wait_for_timeout(600)
-    page.click('[data-hw=w1]'); page.wait_for_timeout(200)
+    hw_open(page); page.wait_for_timeout(200)
     txt = page.inner_text('#app')
     check('學生西文：西文說明在前、中文在下、有備註和評語', 0 <= txt.find('No se pone') < txt.find('不能放') and '也可以说高很多' in txt and '¡Casi! <b>' in txt and 'Comentario' in txt, txt[:800])
     check('學生：看到老師紅刪的訂正', page.locator('.rv .tfix .mk span[style*=line-through]').count() == 1)
@@ -716,7 +824,7 @@ def hw_fix_tests(browser, base):
     ctx, page, errs = new_page(browser, base_state(store))
     page.goto(base + 'index.html?t=' + TID); page.wait_for_timeout(300)
     page.fill('#em', 'pedro@example.com'); page.fill('#pw', 'secret1'); page.click('#btnAuth'); page.wait_for_timeout(600)
-    page.click('[data-hw=w1]'); page.wait_for_timeout(200)
+    hw_open(page); page.wait_for_timeout(200)
     check('舊的批改：填空照樣標示、舊說明還在', '→ 洗澡' in page.inner_text('#app') and '旧的说明' in page.inner_text('#app'))
     check('沒有錯誤訊息', not errs, errs); ctx.close()
 
@@ -741,7 +849,7 @@ def hw_word_tests(browser, base):
     ctx, page, errs = new_page(browser, base_state({path: hw_doc()}))
     page.goto(base + 'index.html?t=' + TID); page.wait_for_timeout(300)
     page.fill('#em', 'pedro@example.com'); page.fill('#pw', 'secret1'); page.click('#btnAuth'); page.wait_for_timeout(600)
-    page.click('[data-hw=w1]'); page.wait_for_timeout(300)
+    hw_open(page); page.wait_for_timeout(300)
     check('學生：作業頁有「下載 Word」和「上傳」', page.locator('#hwWDown').count() == 1 and page.locator('#hwWUp').count() == 1)
     with page.expect_download() as dl:
         page.click('#hwWDown')
@@ -796,7 +904,7 @@ def hw_word_tests(browser, base):
     ctx, page, errs = new_page(browser, base_state(store | {path: dict(grade_docs('graded', {'word': w, 'note': 'Casi!', 'hideScore': True}, {'got': 2, 'max': 3}))}))
     page.goto(base + 'index.html?t=' + TID); page.wait_for_timeout(300)
     page.fill('#em', 'pedro@example.com'); page.fill('#pw', 'secret1'); page.click('#btnAuth'); page.wait_for_timeout(600)
-    page.click('#langBar button[data-l=tc]'); page.click('[data-hw=w1]'); page.wait_for_timeout(300)
+    page.click('#langBar button[data-l=tc]'); hw_open(page); page.wait_for_timeout(300)
     txt = page.inner_text('#app')
     check('學生：看到老師批改後的 Word、標準答案、老師的話，沒有分數也沒有空白題目', '老師批改後的 Word' in txt and '標準答案' in txt and 'Casi!' in txt and '得分' not in txt and page.locator('.mk span[style*=line-through]').count() >= 1 and page.locator('.hwq').count() == 0, txt[:300])
     check('沒有錯誤訊息', not errs, errs); ctx.close()
@@ -841,7 +949,7 @@ def nudge_tests(browser, base):
     ctx, page, errs = mk(dict(on, **{HW: hw_doc()}), 'window.__nudEvery=900; Math.random=()=>0.0;')
     login(page); page.wait_for_timeout(200)
     if page.locator('.nud').count(): page.click('.nudx')
-    page.click('[data-hw=w1]'); page.wait_for_timeout(2000)
+    hw_open(page); page.wait_for_timeout(2000)
     check('正在做作業時不彈出', page.locator('.nud').count() == 0, page.inner_text('#app')[:80]); ctx.close()
 
     # 4. 沒有練習單、沒有提醒：只會出激勵句（預設 20 句），且沒留下大括號
@@ -1022,7 +1130,7 @@ def learn_tests(browser, base):
     txt = page.inner_text('#app')
     check('上課紀錄：新的在上面、有每堂課的進度', txt.index('可以') < txt.index('圖片：延長線') < txt.index('把') and '共 3 堂紀錄' in txt, txt[:200])
     check('上課紀錄：有下次預告', '比較句' in txt and '下次預告' in txt)
-    check('只有四個分頁（沒有已學清單）', page.locator('[data-lt]').count() == 4 and page.locator('[data-lt=words]').count() == 0)
+    check('只有五個分頁：日誌、作業、複習、能力、檔案（沒有已學清單）', page.locator('[data-lt]').count() == 5 and page.locator('[data-lt=words]').count() == 0)
     page.click('[data-lt=review]'); page.wait_for_timeout(300)
     check('複習有三個切換：卡片、單字總表、語法總表', page.locator('[data-rs]').count() == 3)
     check('卡片：新學的優先（老師加的電腦在最前）、先只看到中文', page.inner_text('.rcard .z').replace('🔊', '').strip() == '電腦' and page.inner_text('.rcard .back').strip() == '')
@@ -2639,16 +2747,16 @@ def group_tests(browser, base):
         return c, pg, er
     ctx, page, errs = member()
     check('群組成員：沒有行事曆、下一堂課、堂數、時區', page.locator('.cal-grid, #tzSel, #tzSel2, #calPrev').count() == 0, page.inner_text('#app'))
-    check('群組成員：有作業、公布欄、學習、小遊戲', page.locator('#boardGo').count() == 1 and page.locator('#learnGo').count() == 1 and page.locator('#gamesGo').count() == 1 and 'Por entregar' in page.inner_text('#app'), page.inner_text('#app'))
+    check('群組成員：有作業、公布欄、學習、小遊戲', page.locator('#boardGo').count() == 1 and page.locator('#learnGo').count() == 1 and page.locator('#gamesGo').count() == 1 and page.locator('#hwRemindGo').count() == 1, page.inner_text('#app'))
     check('留言板關掉：沒有去訂閱 wall', not [1 for x in page.evaluate("window.__fb.subs.map(s => (s.ref.q ? s.ref.col : s.ref).path)") if x.endswith('/wall')])
     page.click('#boardGo'); page.wait_for_timeout(200)
     check('公布欄分頁只剩公告、私訊', page.locator('[data-bt]').evaluate_all('a => a.map(b => b.dataset.bt)') == ['board', 'dm'])
     page.click('#boardBack'); page.click('#learnGo'); page.wait_for_timeout(200)
-    check('學習分頁只剩複習、能力', page.locator('[data-lt]').evaluate_all('a => a.map(b => b.dataset.lt)') == ['review', 'ability'])
+    check('學習分頁只剩複習、能力', page.locator('[data-lt]').evaluate_all('a => a.map(b => b.dataset.lt)') == ['hw', 'review', 'ability'])
     check('沒有錯誤訊息', not errs, errs)
     page.click('#learnBack'); page.screenshot(path='/tmp/shot_member.png', full_page=True); ctx.close()
     ctx, page, errs = member({'hw': False, 'learn': False, 'board': False, 'dm': False, 'game': False, 'lessons': True})
-    check('功能全關：作業、學習、公布欄、小遊戲都不見', page.locator('#boardGo, #learnGo, #gamesGo').count() == 0 and 'Por entregar' not in page.inner_text('#app'), page.inner_text('#app'))
+    check('功能全關：作業、學習、公布欄、小遊戲都不見', page.locator('#boardGo, #learnGo, #gamesGo').count() == 0 and page.locator('#hwRemindGo').count() == 0, page.inner_text('#app'))
     check('打開行事曆：看得到月曆', page.locator('.cal-grid').count() == 1)
     check('沒有錯誤訊息', not errs, errs); ctx.close()
 
@@ -3215,16 +3323,16 @@ def group_tests(browser, base):
         return c, pg, er
     ctx, page, errs = member()
     check('群組成員：沒有行事曆、下一堂課、堂數、時區', page.locator('.cal-grid, #tzSel, #tzSel2, #calPrev').count() == 0, page.inner_text('#app'))
-    check('群組成員：有作業、公布欄、學習、小遊戲', page.locator('#boardGo').count() == 1 and page.locator('#learnGo').count() == 1 and page.locator('#gamesGo').count() == 1 and 'Por entregar' in page.inner_text('#app'), page.inner_text('#app'))
+    check('群組成員：有作業、公布欄、學習、小遊戲', page.locator('#boardGo').count() == 1 and page.locator('#learnGo').count() == 1 and page.locator('#gamesGo').count() == 1 and page.locator('#hwRemindGo').count() == 1, page.inner_text('#app'))
     check('留言板關掉：沒有去訂閱 wall', not [1 for x in page.evaluate("window.__fb.subs.map(s => (s.ref.q ? s.ref.col : s.ref).path)") if x.endswith('/wall')])
     page.click('#boardGo'); page.wait_for_timeout(200)
     check('公布欄分頁只剩公告、私訊', page.locator('[data-bt]').evaluate_all('a => a.map(b => b.dataset.bt)') == ['board', 'dm'])
     page.click('#boardBack'); page.click('#learnGo'); page.wait_for_timeout(200)
-    check('學習分頁只剩複習、能力', page.locator('[data-lt]').evaluate_all('a => a.map(b => b.dataset.lt)') == ['review', 'ability'])
+    check('學習分頁只剩複習、能力', page.locator('[data-lt]').evaluate_all('a => a.map(b => b.dataset.lt)') == ['hw', 'review', 'ability'])
     check('沒有錯誤訊息', not errs, errs)
     page.click('#learnBack'); page.screenshot(path='/tmp/shot_member.png', full_page=True); ctx.close()
     ctx, page, errs = member({'hw': False, 'learn': False, 'board': False, 'dm': False, 'game': False, 'lessons': True})
-    check('功能全關：作業、學習、公布欄、小遊戲都不見', page.locator('#boardGo, #learnGo, #gamesGo').count() == 0 and 'Por entregar' not in page.inner_text('#app'), page.inner_text('#app'))
+    check('功能全關：作業、學習、公布欄、小遊戲都不見', page.locator('#boardGo, #learnGo, #gamesGo').count() == 0 and page.locator('#hwRemindGo').count() == 0, page.inner_text('#app'))
     check('打開行事曆：看得到月曆', page.locator('.cal-grid').count() == 1)
     check('沒有錯誤訊息', not errs, errs); ctx.close()
 
@@ -3538,6 +3646,7 @@ with sync_playwright() as p:
     subcard_tests(browser, base)
     preview_tests(browser, base)
     goal_tests(browser, base)
+    lsum_tests(browser, base)
     notify_tests(browser, base)
     hw_admin_tests(browser, base)
     hw_student_tests(browser, base)

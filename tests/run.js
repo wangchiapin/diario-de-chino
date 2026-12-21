@@ -14,6 +14,7 @@ vm.runInContext(fs.readFileSync(path.join(root, 'portal-hw.js'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'portal-nudge.js'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'portal-learn.js'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'portal-board.js'), 'utf8'), ctx);
+vm.runInContext(fs.readFileSync(path.join(root, 'portal-lsum.js'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'portal-group.js'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'portal-survey.js'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'portal-pinyin.js'), 'utf8') + ';this.symToZhuyin = symToZhuyin;', ctx);
@@ -1081,6 +1082,41 @@ test('訂閱比對：舊的過期、新的有效 → 不停用；別組還有效
     roster: { grp_a: { email: 'a@x.com' }, grp_b: { email: 'b@x.com' } } });
   assert.strictEqual(JSON.stringify(p.stop.map(x => [x.sid, x.check])), '[["grp_b",false]]');
   assert.strictEqual(p.add.length, 0);
+});
+
+console.log('\n課後摘要');
+test('lsumBuild：文法點、例句（照名稱對上）、單字；沒有 undefined', () => {
+  const hd = { grammar: '把字句＋被字句', vocab: [{ zh: '書', es: 'libro', en: 'book' }, { zh: '桌子', es: 'mesa' }] };
+  const st = { recap: [{ point: '把字句', examples: [{ zh: '我把書放好。', es: 'Puse el libro.', en: 'I put it.' }] }, { point: '補語', examples: [{ zh: '他跑得快。', es: 'Corre rápido.' }] }] };
+  const d = C('lsumBuild')(hd, st, '2026-12-21', 1000, 'w1');
+  assert.strictEqual(d.date, '2026-12-21'); assert.strictEqual(d.wid, 'w1');
+  assert.strictEqual(JSON.stringify(d.points.map(p => [p.n, p.ex.length])), '[["把字句",1],["被字句",0],["補語",1]]');
+  assert.strictEqual(d.vocab.length, 2);
+  assert.ok(JSON.stringify(d).indexOf('undefined') < 0);
+});
+test('lsumBuild：沒有任何內容回 null；壞日期變空字串；超量被截斷', () => {
+  assert.strictEqual(C('lsumBuild')({ grammar: '', vocab: [] }, {}, '2026-12-21', 1, 'w'), null);
+  assert.strictEqual(C('lsumBuild')({ grammar: 'A', vocab: [] }, {}, 'abc', 1, 'w').date, '');
+  const many = []; for (let i = 0; i < 100; i++) many.push({ zh: '字' + i, es: 'x' });
+  assert.strictEqual(C('lsumBuild')({ grammar: 'A', vocab: many }, {}, '2026-12-21', 1, 'w').vocab.length, 60);
+  const gs = []; for (let i = 0; i < 20; i++) gs.push('點' + i);
+  assert.strictEqual(C('lsumBuild')({ grammar: gs.join('＋'), vocab: [] }, {}, '2026-12-21', 1, 'w').points.length, 12);
+});
+test('lsumParseManual：# 語法點、例句三欄、單字；例句在語法點前會報錯', () => {
+  const r = C('lsumParseManual')('# 把字句\n我把書放好。｜Puse el libro.｜I put it.\n被字句\n他被罵了。｜Lo regañaron.', '書｜libro｜book\n桌子|mesa');
+  assert.strictEqual(r.errors.length, 0);
+  assert.strictEqual(JSON.stringify(r.clean.points.map(p => [p.n, p.ex.length])), '[["把字句",1],["被字句",1]]');
+  assert.strictEqual(r.clean.vocab.length, 2);
+  assert.ok(C('lsumParseManual')('我愛你｜Te quiero', '').errors.length > 0);
+  assert.strictEqual(C('lsumParseManual')('', '').clean, null);
+});
+test('lsumList：日期新到舊，同一天看建立時間；壞資料不會壞', () => {
+  const l = C('lsumList')({ a: { date: '2026-12-01', createdAt: 1, points: [{ n: 'A', ex: [] }], vocab: [] }, b: { date: '2026-12-20', createdAt: 1, points: [{ n: 'A', ex: [] }], vocab: [] }, c: { date: '2026-12-20', createdAt: 5, points: [{ n: 'A', ex: [] }], vocab: [] }, d: null, e: 'x' });
+  assert.strictEqual(l.map(x => x.id).join(''), 'cba');
+});
+test('課後摘要與作業提醒的文字：四種語言都有，沒有缺的 key', () => {
+  const I = C('LSUM_I18N'); Object.keys(I.es).forEach(k => ['en', 'tc', 'sc'].forEach(L => assert.ok(I[L][k], L + ' 缺 ' + k)));
+  assert.ok(C('lsumT')('tc', 'hwRemind', { n: 2 }).indexOf('2') > -1);
 });
 
 console.log('\n年度回顧');

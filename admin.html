@@ -184,6 +184,7 @@ td.em{min-width:260px}
 <script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.29.5/dist/index.js"></script>
 <script src="vendor/opencc-t2cn.js"></script>
 <script src="portal-hw.js"></script>
+<script src="portal-lsum.js"></script>
 <script src="portal-theme.js"></script>
 <script src="portal-nudge.js"></script>
 <script src="portal-recap.js"></script>
@@ -238,6 +239,7 @@ let unsubs = [];
 let pool = {}, poolLoaded = false, admins = {}, hw = {}, hwUnsubs = {};   // hw：學生代號 → { 作業代號 → 文件 }
 let delOpen = null, delInfo = {}, delOk = {}, delBusy = false;
 let back = null;   // 正在確認「收回」的那一份：{ wid, sid, ok, busy, err }
+let assignSum = {}, sumMgr = { sid: '', list: null, busy: false, msg: null, g: '', v: '', date: '' };   // assignSum：發作業時「同時發課後摘要」的勾選與日期；sumMgr：作業分頁下面「課後摘要」管理區
 let assignOpen = null, assignSel = {}, hwNote = {}, adminDraft = { code: '', label: '' }, adminMsg = null;
 const poolCache = {};
 let gradeOpen = null, gdraft = null, gmsg = null;   // 批改中：{sid,wid}、批改草稿
@@ -590,9 +592,10 @@ async function grpDelMember(sid){
   if(!confirm(`刪除「${s.name}」？他的作業、作答、批改、問卷和私訊會一起刪掉，無法復原。`)) return;
   try{
     const ids = async c => (await getDocs(collection(db, 'portal', uid, 'students', sid, c))).docs.map(d => d.id);   // 停用的成員沒有在聽，直接讀一次
-    const hwIds = await ids('hw'), svIds = await ids('sv');
+    const hwIds = await ids('hw'), svIds = await ids('sv'), lsIds = await ids('lessonSums');
     for(const wid of hwIds){ await deleteDoc(doc(db, 'portal', uid, 'students', sid, 'hwFiles', wid)); await deleteDoc(doc(db, 'portal', uid, 'students', sid, 'hw', wid)); }
     for(const rid of svIds) await deleteDoc(doc(db, 'portal', uid, 'students', sid, 'sv', rid));
+    for(const lid of lsIds) await deleteDoc(doc(db, 'portal', uid, 'students', sid, 'lessonSums', lid));
     for(const m of bbDm.filter(x => x.sid === sid)) await deleteDoc(doc(db, 'portal', uid, 'dm', m.id));
     for(const c of ['lists', 'marks', 'notes', 'goals', 'roster']) await deleteDoc(doc(db, 'portal', uid, c, sid));
     delete roster[sid]; delete drafts[sid]; delete rowMsg[sid];
@@ -757,6 +760,8 @@ function nudReadFormRaw(root){
   return { enc: { tc: root.querySelector('#eTc').value, sc: root.querySelector('#eSc').value, es: root.querySelector('#eEs').value, en: root.querySelector('#eEn').value }, rem };
 }
 
+const todayTw = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
+const sumSetOf = wid => assignSum[wid] || (assignSum[wid] = { on: true, date: todayTw() });
 function hwHtml(active, using){
   let h = pendingHtml(active) + ntLateHtml(using) + `<div class="card"><h2>作業（從練習單產生器發布）</h2>`;
   const ids = Object.keys(pool).sort((a, b) => (pool[b].upd || pool[b].ts || 0) - (pool[a].upd || pool[a].ts || 0));
@@ -776,12 +781,65 @@ function hwHtml(active, using){
         const done = (hw[sid] || {})[wid], noMail = !roster[sid];
         return `<label><input type="checkbox" data-sid="${esc(sid)}" ${done ? 'disabled' : ''} ${sel[sid] && !done ? 'checked' : ''}>${esc(students[sid].name)}${done ? '（已發過）' : ''}${noMail && !done ? '（還沒填電子郵件）' : ''}</label>`;
       })}
+      <div class="row small" style="margin-top:6px"><label><input type="checkbox" style="width:auto" data-sumon ${sumSetOf(wid).on ? 'checked' : ''}> 同時發課後摘要</label><span class="muted">日期</span><input type="date" data-sumdate value="${esc(sumSetOf(wid).date)}" style="width:auto"><span class="muted">（內容：這份練習單的文法點、單字，和簡報上的例句）</span></div>
       <div class="row" style="margin-top:6px">${hasSections(using) ? '' : '<button class="tiny quiet" data-a="all">全選</button>'}<button class="tiny" data-a="send">發出</button><span class="small ${hwNote[wid] && !hwNote[wid].ok ? 'err' : 'ok'}">${esc(hwNote[wid] ? hwNote[wid].text : '')}</span></div>`;
     }
     h += '</div>';
   });
   h += `</div>`;
-  return h;
+  return h + sumMgrHtml(active);
+}
+/* ───────── 課後摘要管理：看某位學生已發的摘要、刪除、手動新增（沒出作業的那堂課用） ───────── */
+function sumMgrHtml(active){
+  const sids = active.filter(sid => students[sid] && !students[sid].group);
+  const m = sumMgr;
+  let h = `<div class="card"><h2>課後摘要</h2>${helpBox('sum1', '發作業時勾「同時發課後摘要」，摘要就會自動建好（文法點、單字，和簡報上的例句）。刪掉練習單或收回作業，<b>不會</b>刪掉摘要。這裡可以看每位學生已發的摘要、刪除某一堂，或手動新增（那堂課沒有出練習單時用）。學生首頁只顯示最近一堂，舊的可以往前翻。')}
+    <div class="row small"><span>學生</span><select id="smSid"><option value="">（選一位）</option>${sids.map(sid => `<option value="${esc(sid)}" ${sid === m.sid ? 'selected' : ''}>${esc(students[sid].name)}</option>`).join('')}</select></div>`;
+  if(m.sid){
+    if(m.list == null) h += '<div class="muted small" style="margin-top:6px">載入中…</div>';
+    else if(!m.list.length) h += '<div class="muted small" style="margin-top:6px">這位學生還沒有課後摘要。</div>';
+    else h += m.list.map(x => `<div class="row small" style="margin-top:6px"><b>${esc(x.date || '（沒有日期）')}</b><span class="muted">文法 ${x.points.length} 個　例句 ${x.points.reduce((a, p) => a + p.ex.length, 0)} 句　單字 ${x.vocab.length} 個${x.manual ? '　手動新增' : ''}</span><button class="tiny quiet toR" data-smdel="${esc(x.id)}">刪除</button></div>`).join('');
+    h += `<div class="small" style="margin-top:12px"><b>手動新增一堂</b></div>
+      <div class="row small" style="margin-top:4px"><span>日期</span><input type="date" id="smDate" value="${esc(m.date || todayTw())}" style="width:auto"></div>
+      <div class="small muted" style="margin-top:6px">文法與例句：「# 語法點」一行，底下每行一個例句，格式「中文｜西文｜英文」（英文可不寫）</div>
+      <textarea id="smG" rows="5" style="width:100%;box-sizing:border-box" placeholder="# 把字句\n我把書放在桌子上。｜Puse el libro sobre la mesa.｜I put the book on the table.">${esc(m.g)}</textarea>
+      <div class="small muted" style="margin-top:6px">單字：每行「字｜西文｜英文」（英文可不寫；拼音學生頁會自己加）</div>
+      <textarea id="smV" rows="4" style="width:100%;box-sizing:border-box" placeholder="書｜libro｜book">${esc(m.v)}</textarea>
+      <div class="row" style="margin-top:6px"><button class="tiny" id="smAdd" ${m.busy ? 'disabled' : ''}>${m.busy ? '儲存中…' : '新增摘要'}</button><span class="small ${m.msg && !m.msg.ok ? 'err' : 'ok'}">${esc(m.msg ? m.msg.text : '')}</span></div>`;
+  }
+  return h + '</div>';
+}
+async function sumLoad(){
+  const sid = sumMgr.sid; if(!sid) return;
+  sumMgr.list = null; render();
+  try{
+    const snap = await getDocs(collection(db, 'portal', uid, 'students', sid, 'lessonSums'));
+    if(sumMgr.sid !== sid) return;
+    const docs = {}; snap.forEach(d => docs[d.id] = d.data());
+    sumMgr.list = lsumList(docs).map(x => Object.assign(x, { manual: !(docs[x.id] && docs[x.id].wid) }));
+  }catch(err){ console.error(err); if(sumMgr.sid !== sid) return; sumMgr.list = []; sumMgr.msg = { text: err && err.code === 'permission-denied' ? '讀不到摘要：Firestore 規則第十四批還沒貼' : '讀取失敗，請再選一次', ok: false }; }
+  render();
+}
+async function sumAdd(){
+  const m = sumMgr; if(!m.sid || m.busy) return;
+  const date = m.date || todayTw();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){ m.msg = { text: '請選日期', ok: false }; return render(); }
+  const r = lsumParseManual(m.g, m.v);
+  if(r.errors.length){ m.msg = { text: r.errors[0], ok: false }; return render(); }
+  if(!r.clean){ m.msg = { text: '文法點和單字都是空的，沒有東西可以存', ok: false }; return render(); }
+  m.busy = true; m.msg = null; render();
+  const now = Date.now(), id = 'm' + now.toString(36);
+  try{
+    await setDoc(doc(db, 'portal', uid, 'students', m.sid, 'lessonSums', id), { v: 1, date, points: r.clean.points, vocab: r.clean.vocab, createdAt: now, updatedAt: now });
+    m.g = ''; m.v = ''; m.msg = { text: '✓ 已新增', ok: true }; m.busy = false; return sumLoad();
+  }catch(err){ console.error(err); m.busy = false; m.msg = { text: err && err.code === 'permission-denied' ? '沒有權限：Firestore 規則第十四批還沒貼' : '儲存失敗，請再試一次', ok: false }; render(); }
+}
+async function sumDel(id){
+  const m = sumMgr, x = (m.list || []).find(y => y.id === id); if(!x) return;
+  if(!confirm(`刪除 ${students[m.sid] ? students[m.sid].name : ''} ${x.date || ''} 的這份課後摘要？學生頁會馬上看不到，無法復原。`)) return;
+  try{ await deleteDoc(doc(db, 'portal', uid, 'students', m.sid, 'lessonSums', id)); m.msg = { text: '✓ 已刪除', ok: true }; }
+  catch(err){ console.error(err); m.msg = { text: '刪除失敗，請再試一次', ok: false }; }
+  sumLoad();
 }
 /* 收回作業：只刪「這一位」學生的那份（作答、批改、上傳的 Word），原稿和其他學生不動，之後可以再發給他 */
 function backPanelHtml(row){
@@ -791,6 +849,7 @@ function backPanelHtml(row){
     : used ? '他已經交了。收回後，他的作答和上傳的 Word 檔都會刪掉，無法復原。'
     : '他還沒交。收回後，這份作業會從他的頁面消失；寫到一半的答案和上傳的 Word 檔也會刪掉。';
   return `<div class="card" style="margin-top:8px;background:#f6e7e4;border-color:#d9a79e"><div class="small"><b>收回發給 ${esc(name)} 的這份作業？</b></div><div class="small" style="margin-top:4px">${esc(msg)}</div>
+    <div class="small muted" style="margin-top:4px">課後摘要會保留，不會跟著收回。</div>
     ${used ? `<label class="small" style="display:block;margin-top:6px"><input type="checkbox" style="width:auto" data-backok ${back.ok ? 'checked' : ''}> 我確定要連他的作答一起刪除</label>` : ''}
     <div class="row" style="margin-top:8px"><button class="tiny" data-a="backgo" ${(!used || back.ok) && !back.busy ? '' : 'disabled'}>${back.busy ? '收回中…' : '確定收回'}</button><button class="tiny quiet" data-a="backno">取消</button><span class="small err">${esc(back.err || '')}</span></div></div>`;
 }
@@ -816,6 +875,7 @@ function delPanelHtml(wid){
   const msg = !f.n ? '這份作業還沒發給任何學生，刪除後就從這裡消失，無法復原。'
     : `這份作業已發給 ${f.n} 位學生${f.sub || f.graded ? `，其中 ${f.sub} 位已交、${f.graded} 位已批改` : '，都還沒交'}。刪除後，他們的作業、作答、批改結果和上傳的 Word 檔都會一起消失，單字總表裡只來自這份作業的單字也會消失，無法復原。`;
   return `<div class="card" style="margin-top:8px;background:#f6e7e4;border-color:#d9a79e"><div class="small"><b>刪除「${esc(p.name || '（沒有名稱）')}」？</b></div><div class="small" style="margin-top:4px">${esc(msg)}</div>
+    ${f.n ? '<div class="small muted" style="margin-top:4px">課後摘要會保留（學生頁還是看得到，要刪請到下面的「課後摘要」）。</div>' : ''}
     ${need ? `<label class="small" style="display:block;margin-top:6px"><input type="checkbox" style="width:auto" data-delok ${delOk[wid] ? 'checked' : ''}> 我確定要連學生的作答和批改一起刪除</label>` : ''}
     <div class="row" style="margin-top:8px"><button class="tiny" data-a="delgo" ${ok && !delBusy ? '' : 'disabled'}>${delBusy ? '刪除中…' : '確定刪除'}</button><button class="tiny quiet" data-a="delno">取消</button><span class="small err">${esc(note && !note.ok ? note.text : '')}</span></div></div>`;
 }
@@ -1283,6 +1343,13 @@ function pubHtml(){
   return h;
 }
 function bindHw(root, active){
+  const smS = $('smSid'); if(smS) smS.onchange = () => { sumMgr = { sid: smS.value, list: null, busy: false, msg: null, g: '', v: '', date: '' }; if(sumMgr.sid) sumLoad(); else render(); };
+  const smG = $('smG'), smV = $('smV'), smD = $('smDate');
+  if(smG) smG.oninput = () => { sumMgr.g = smG.value; };
+  if(smV) smV.oninput = () => { sumMgr.v = smV.value; };
+  if(smD) smD.onchange = () => { sumMgr.date = smD.value; };
+  const smA = $('smAdd'); if(smA) smA.onclick = sumAdd;
+  root.querySelectorAll('[data-smdel]').forEach(b => b.onclick = () => sumDel(b.dataset.smdel));
   root.querySelectorAll('[data-g]').forEach(b => b.onclick = () => openGrade(b.dataset.g, b.dataset.gw));
   const thS = $('thSave'); if(thS) thS.onclick = themeSave;
   const c = $('tidCopy'); if(c) c.onclick = async () => { try{ await navigator.clipboard.writeText(uid); c.textContent = '已複製'; }catch(e){ $('tidShow').select(); } };
@@ -1310,6 +1377,8 @@ function bindHw(root, active){
     row.querySelectorAll('input[data-backok]').forEach(i => i.onchange = () => { if(back) back.ok = i.checked; render(); });
     row.querySelectorAll('input[data-delok]').forEach(i => i.onchange = () => { delOk[wid] = i.checked; render(); });
     row.querySelectorAll('input[data-sid]').forEach(i => i.onchange = () => { (assignSel[wid] = assignSel[wid] || {})[i.dataset.sid] = i.checked; });
+    row.querySelectorAll('input[data-sumon]').forEach(i => i.onchange = () => { sumSetOf(wid).on = i.checked; });
+    row.querySelectorAll('input[data-sumdate]').forEach(i => i.onchange = () => { sumSetOf(wid).date = i.value; });
   });
 }
 async function addAdmin(){
@@ -1327,14 +1396,24 @@ async function sendAssign(wid){
   const pick = Object.keys(sel).filter(sid => sel[sid] && students[sid] && !students[sid].archived && !isNolog(sid) && !(hw[sid] || {})[wid]);
   if(!pick.length){ hwNote[wid] = { text: '請先勾選要發給哪些學生', ok: false }; return render(); }
   if(!st || !st.sections){ hwNote[wid] = { text: '這份作業的內容讀不出來，請回產生器重新發布', ok: false }; return render(); }
-  let okN = 0, failN = 0; const okSids = [], docs = {};
+  let okN = 0, failN = 0, sumN = 0, sumFail = 0; const okSids = [], docs = {};
+  const sm = sumSetOf(wid);
   for(const sid of pick){
-    try{ const hd = hwAssignDoc(wid, st, Date.now()); await setDoc(doc(db, 'portal', uid, 'students', sid, 'hw', wid), hd); okN++; okSids.push(sid); docs[sid] = hd; }
+    try{
+      const now = Date.now(), hd = hwAssignDoc(wid, st, now);
+      await setDoc(doc(db, 'portal', uid, 'students', sid, 'hw', wid), hd); okN++; okSids.push(sid); docs[sid] = hd;
+      if(sm.on){   // 摘要失敗不影響作業已經發出去
+        const sd = lsumBuild(hd, st, sm.date, now, wid);
+        if(sd){ try{ await setDoc(doc(db, 'portal', uid, 'students', sid, 'lessonSums', wid), sd); sumN++; }catch(e){ console.error(e); sumFail++; } }
+      }
+    }
     catch(err){ console.error(err); failN++; }
   }
   assignSel[wid] = {};
   ntEvent('assign', okSids, { wid }, sid => ntTitle(sid, docs[sid]));
-  hwNote[wid] = failN ? { text: `發出 ${okN} 位，${failN} 位失敗（可能是規則還沒加）`, ok: false } : { text: `✓ 已發給 ${okN} 位學生`, ok: true };
+  const sumTxt = sumFail ? `；課後摘要有 ${sumFail} 位沒存成功（可能是規則第十四批還沒貼）` : sumN ? `，並發了課後摘要` : '';
+  hwNote[wid] = failN ? { text: `發出 ${okN} 位，${failN} 位失敗（可能是規則還沒加）${sumTxt}`, ok: false } : { text: `✓ 已發給 ${okN} 位學生${sumTxt}`, ok: !sumFail };
+  if(sumMgr.sid && okSids.indexOf(sumMgr.sid) > -1) sumMgr.list = null;   // 管理區正開著這位，下次重新讀
   render();
 }
 

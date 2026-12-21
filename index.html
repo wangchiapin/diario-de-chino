@@ -37,6 +37,23 @@ body{height:100vh;height:100dvh;box-sizing:border-box}
 .hello .hbox{min-width:0}
 .goalline{margin-top:6px}
 button.goalbtn{padding:2px 0;font-size:15px;text-align:left;text-decoration:none;color:var(--text)}
+.sumcard .sumhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.sumcard .sumhead h2{margin:0}
+.sumcard .sumdate{color:var(--sub)}
+.sumcard .sumnav{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sumcard .sumnav .muted{font-size:13px}
+.sumcard h3{font-size:14px;color:var(--sub);margin:12px 0 4px;font-weight:600}
+.sumcard .spt{margin:8px 0 2px;font-weight:600}
+.sumcard .sex{padding:5px 0 5px 10px;border-left:3px solid var(--line);margin:4px 0}
+.sumcard .sex .zh{font-size:17px}
+.sumcard .sex .py{font-size:13px;color:var(--accent)}
+.sumcard .sex .tr{font-size:14px;color:var(--sub)}
+.sumcard .swd{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 18px}
+.sumcard .swd>div{padding:5px 0;border-top:1px solid var(--line)}
+.sumcard .swd .zh{font-size:17px}
+.sumcard .swd .py{font-size:13px;color:var(--accent)}
+.sumcard .swd .tr{font-size:14px;color:var(--sub)}
+.hwremind{display:flex;align-items:center;gap:10px;justify-content:space-between}
 .goalrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}
 .goalrow input{flex:1 1 100%;min-width:0}
 .subgname{font-weight:600;overflow-wrap:anywhere}
@@ -258,6 +275,7 @@ button.link{background:none;border:0;color:var(--accent);font:inherit;font-size:
 <script src="portal-hw.js"></script>
 <script src="portal-nudge.js"></script>
 <script src="portal-learn.js"></script>
+<script src="portal-lsum.js"></script>
 <script src="portal-board.js"></script>
 <script src="portal-survey.js"></script>
 <script src="portal-pinyin.js"></script>
@@ -366,7 +384,7 @@ let rosterData = null;
 let groupsCfg = null;            // 老師的群組設定（config/groups）；群組成員靠它決定哪些功能要顯示
 const gid = () => String((studentDoc && studentDoc.group) || '');
 const feat = k => grpOn(groupsCfg, gid(), k);   // 沒有群組（一對一學生）一律 true
-const learnTabsOn = () => ['log', 'review', 'ability', 'files'].filter(k => feat(k === 'log' || k === 'files' ? 'log' : 'learn'));
+const learnTabsOn = () => ['log', 'hw', 'review', 'ability', 'files'].filter(k => feat(k === 'log' || k === 'files' ? 'log' : k === 'hw' ? 'hw' : 'learn'));
 const boardTabsOn = () => ['board', 'wall', 'dm'].filter(k => feat(k));
 function zhs(){ return zhsPick || (rosterData && (rosterData.script === 'tc' || rosterData.script === 'sc') ? rosterData.script : 'sc'); }
 let tid = null;                  // 老師的 uid，從老師給的連結（?t=）取得，之後記在這台裝置
@@ -808,7 +826,7 @@ function renderHome(root){
     </div>
     <div class="colB">
     <div class="it" style="order:4">${learnTabsOn().length ? learnCardHtml(HOME_DOTS) : ''}</div>
-    <div class="it" style="order:2">${feat('hw') ? hwCardHtml() : ''}${feat('sv') ? svCardHtml() : ''}</div>
+    <div class="it" style="order:2">${sumCardHtml()}${feat('hw') ? hwRemindHtml() : ''}${feat('sv') ? svCardHtml() : ''}</div>
     <div class="it" style="order:3">${boardTabsOn().length ? boardCardHtml(HOME_DOTS) : ''}${feat('game') ? gameCardHtml() : ''}</div>
     </div>
     ${les ? `<div class="colC">
@@ -834,7 +852,7 @@ function renderHome(root){
   if(les) $('calNext').onclick = () => { calMonth = calMonth.m === 12 ? { y: calMonth.y + 1, m: 1 } : { y: calMonth.y, m: calMonth.m + 1 }; render(); };
   if(les) ['tzSel', 'tzSel2'].forEach(id => $(id).onchange = e => { tzSetting = e.target.value; if(!PREVIEW) LS.set('dc.tz.' + tid, tzSetting); selDay = null; render(); });
   const rcGo = $('rcGo'); if(rcGo) rcGo.onclick = recapOpen;
-  bindLogout(); bindHwCard(root); bindSvCard(root); bindLearnCard(root); bindGoal(root); nudMaybeStart();
+  bindLogout(); bindSumCard(root); bindHwRemind(root); bindHwCard(root); bindSvCard(root); bindLearnCard(root); bindGoal(root); nudMaybeStart();
 }
 
 /* ───────── 學習分頁：上課紀錄、已學清單、複習、能力、教材 ───────── */
@@ -842,7 +860,7 @@ let learnOpen = false, learnTab = 'log', revSub = 'cards', revDir = 'z2e', revSh
 let listDoc = null, cloudMarks = null, learnDataTried = false;   // listDoc：老師為這位學生存的單字／語法清單；cloudMarks：雲端的「還不熟」（讀不到時為 null，就只用這台裝置的）
 // 彈跳視窗題庫：用「單字總表」（含老師補的英文意思、隱藏的字不會出）
 const nudPoolNow = () => { const t = learnTotals(hwDocs, listDoc); return { words: t.words.map(w => ({ zh: w.zh, es: w.es, en: w.en })), points: t.points.map(p => p.n) }; };
-const LT = (k, p) => uiS(learnT(lang, k, p));
+const LT = (k, p) => uiS(k === 'tHw' ? lsumT(lang, k, p) : learnT(lang, k, p));
 /* 單字拼音：老師存的優先；沒有就用 GoodTeacher 讀音規則現算（和後台同一套）。函式庫沒載入時就留空 */
 function learnTotalsPy(hwDocs, listDoc){
   const tot = learnTotals(hwDocs, listDoc);
@@ -956,7 +974,7 @@ function renderLearn(root){
   if(tabs.indexOf(learnTab) < 0) learnTab = tabs[0];
   const dots = dotsNow(); markNew(learnTab); dots[learnTab] = false;
   const tot = learnTotalsPy(hwDocs, listDoc);
-  const names = { log: 'tLog', review: 'tReview', ability: 'tAbility', files: 'tFiles' };
+  const names = { log: 'tLog', hw: 'tHw', review: 'tReview', ability: 'tAbility', files: 'tFiles' };
   let body = '';
   if(learnTab === 'log'){
     const groups = learnLogGroups(studentDoc.log), n = groups.reduce((a, g) => a + g.rows.length, 0);
@@ -964,6 +982,8 @@ function renderLearn(root){
     body = `<div class="logwrap">` + nx + (n ? `<div class="card loglist"><h2>${esc(LT('logCount', { n }))}</h2><div class="lscroll">` + groups.map(g => `<div class="lg"><div class="lym">${esc(pcFmtDate(g.ym + '-01', lang, { year: 'numeric', month: 'long' }))}</div>` +
       g.rows.map(r => `<div class="lrow"><span class="d">${esc(pcFmtDate(r.d, lang, { month: 'numeric', day: 'numeric' }))}</span><span>${esc(r.p)}</span></div>`).join('') + '</div>').join('') + '</div></div>'
       : `<div class="card center muted">${esc(LT('logEmpty'))}</div>`) + `</div>`;
+  }else if(learnTab === 'hw'){
+    body = hwCardHtml() || `<div class="card center muted">${esc(SM('hwEmpty'))}</div>`;
   }else if(learnTab === 'review'){
     const subs = [['cards', 'rvCards'], ['words', 'rvWords'], ['points', 'rvPoints']];
     const subBar = `<div class="lt">${subs.map(x => `<button data-rs="${x[0]}" class="${revSub === x[0] ? 'on' : ''}">${esc(LT(x[1]))}</button>`).join('')}</div>`;
@@ -1014,6 +1034,7 @@ function renderLearn(root){
     <div class="lt">${tabs.map(k => `<button data-lt="${k}" class="${k === learnTab ? 'on' : ''}">${esc(LT(names[k]))}${dotHtml(dots[k])}</button>`).join('')}</div></div>${body}${logoutBlock()}</div>`;
   $('foot').textContent = studentDoc.updatedAt ? T('updated', { t: fmtMs(studentDoc.updatedAt) }) : '';
   $('learnBack').onclick = () => { learnOpen = false; render(); toTop(); };
+  bindHwCard(root);
   root.querySelectorAll('[data-lt]').forEach(b => b.onclick = () => { learnTab = b.dataset.lt; revShown = false; revIdx = 0; revRound = null; render(); });
   const on = (id, f) => { const e = root.querySelector('#' + id); if(e) e.onclick = f; };
   root.querySelectorAll('[data-rs]').forEach(b => b.onclick = () => { revSub = b.dataset.rs; revShown = false; revIdx = 0; revRound = null; render(); });
@@ -1200,6 +1221,51 @@ function nudTick(){
   if(q) nudShow(q);
 }
 function nudStop(){ clearInterval(nudTimer); nudTimer = null; nudClose(); nudEntered = false; rosterReady = false; rosterData = null; nudCfgTried = false; nudCfg = null; nudSkip = false; }
+
+/* ───────── 課後摘要（老師發作業時一起發；首頁只放最近一堂，可以往前翻） ───────── */
+let sumDocs = {}, sumLoaded = false, unsubSum = null, sumIdx = 0;
+function startSum(sid){
+  if(unsubSum){ unsubSum(); unsubSum = null; }
+  sumDocs = {}; sumLoaded = false; sumIdx = 0;
+  unsubSum = onSnapshot(collection(db, 'portal', tid, 'students', sid, 'lessonSums'),
+    snap => { sumDocs = {}; snap.forEach(d => sumDocs[d.id] = d.data()); sumLoaded = true; renderSoft(); },
+    err => { console.error(err); sumDocs = {}; sumLoaded = true; });   // 讀不到（規則還沒貼）就當作沒有摘要，其他功能照常
+}
+function stopSum(){ if(unsubSum){ unsubSum(); unsubSum = null; } sumDocs = {}; sumLoaded = false; sumIdx = 0; }
+const SM = (k, p) => uiS(lsumT(lang, k, p));
+function sumPy(zh){ try{ return String(ptWord(zh) || '').replace(/\s*[。，、！？；：．「」『』（）]+/g, '').replace(/\s+/g, ' ').trim(); }catch(e){ return ''; } }
+function sumCardHtml(){
+  const list = lsumList(sumDocs);
+  if(!list.length) return '';
+  if(sumIdx >= list.length) sumIdx = list.length - 1;
+  if(sumIdx < 0) sumIdx = 0;
+  const d = list[sumIdx];
+  const spk = z => canSpeak() ? `<button class="spk" data-say="${escRaw(z)}" aria-label="${esc(SM('speak'))}">🔊</button>` : '';
+  const dateTxt = d.date ? pcFmtDate(d.date, lang, { year: 'numeric', month: 'long', day: 'numeric' }) : '';
+  const pts = d.points.map(p => `<div class="spt">${esc(p.n)}</div>` + (p.ex.length ? p.ex.map(e => `<div class="sex"><div class="zh">${esc(e.zh)} ${spk(e.zh)}</div><div class="py">${esc(sumPy(e.zh))}</div><div class="tr">${esc(lsumMean(e, lang))}</div></div>`).join('') : `<div class="muted" style="font-size:13px;margin-left:10px">${esc(SM('sumNoEx'))}</div>`)).join('');
+  const words = d.vocab.length ? `<h3>${esc(SM('sumWords'))}</h3><div class="swd">${d.vocab.map(w => `<div><div class="zh">${esc(w.zh)} ${spk(w.zh)}</div><div class="py">${esc(w.py || sumPy(w.zh))}</div><div class="tr">${esc(lsumMean(w, lang))}</div></div>`).join('')}</div>` : '';
+  const nav = list.length > 1 ? `<div class="sumnav"><button class="btn quiet" id="sumOlder" ${sumIdx >= list.length - 1 ? 'disabled' : ''}>${esc(SM('sumPrev'))}</button><span class="muted">${esc(SM('sumCount', { i: sumIdx + 1, n: list.length }))}</span><button class="btn quiet" id="sumNewer" ${sumIdx <= 0 ? 'disabled' : ''}>${esc(SM('sumNext'))}</button></div>` : '';
+  return `<div class="card sumcard"><div class="sumhead"><h2>${esc(SM('sumTitle'))}</h2><span class="sumdate">${esc(dateTxt)}</span>${nav}</div>${pts ? `<h3>${esc(SM('sumPoints'))}</h3>${pts}` : ''}${words}</div>`;
+}
+function bindSumCard(root){
+  const o = root.querySelector('#sumOlder'), n = root.querySelector('#sumNewer');
+  if(o) o.onclick = () => { sumIdx++; render(); };
+  if(n) n.onclick = () => { sumIdx--; render(); };
+  root.querySelectorAll('.sumcard [data-say]').forEach(b => b.onclick = () => speakZh(b.dataset.say));
+}
+/* 首頁：還有幾份作業沒交（作業本身搬進「學習」的「作業」分頁） */
+const hwTodoCount = () => Object.keys(hwDocs).filter(id => hwDocs[id].status === 'todo').length;
+function hwRemindHtml(){
+  const n = hwTodoCount(), seen = nudSeen();
+  const g = Object.keys(hwDocs).filter(id => hwDocs[id].status === 'graded' && !seen[id]).length;
+  if(!n && !g) return '';
+  const line = (n ? esc(SM('hwRemind', { n })) : '') + (n && g ? '<br>' : '') + (g ? esc(SM('hwGraded', { n: g })) : '');
+  return `<div class="card hwremind"><div>${line}</div><button class="btn" id="hwRemindGo">${esc(SM('hwRemindGo'))}</button></div>`;
+}
+function bindHwRemind(root){
+  const b = root.querySelector('#hwRemindGo');
+  if(b) b.onclick = () => { learnOpen = true; learnTab = 'hw'; revShown = false; revIdx = 0; revRound = null; loadMaterials(); loadLearnData(); render(); toTop(); };
+}
 
 /* ───────── 作業 ───────── */
 let hwDocs = {}, hwLoaded = false, hwErr = false, unsubHw = null;
@@ -1656,7 +1722,7 @@ async function startRoster(){
     themeLoad();
     tzSetting = LS.get('dc.tz.' + tid) || null;
     if(unsubDoc) unsubDoc();
-    startHw(studentId); startSv(studentId); startBoard(studentId);
+    startHw(studentId); startSum(studentId); startSv(studentId); startBoard(studentId);
     unsubDoc = onSnapshot(doc(db, 'portal', tid, 'students', studentId),
       s => { studentDoc = s.exists() ? s.data() : null; docLoaded = true; docError = null; if(hwOpen) return; render(); },
       err => { console.error(err); docLoaded = true; docError = (err && err.code === 'permission-denied') ? T('errNoPerm') : T('errOther'); render(); });
@@ -1671,7 +1737,7 @@ async function startPreview(user){
   tid = user.uid; studentId = PREVIEW; docError = null; docLoaded = false; tzSetting = null;
   themeLoad();
   await groupsLoad();
-  startHw(PREVIEW); startSv(PREVIEW); startBoard(PREVIEW);
+  startHw(PREVIEW); startSum(PREVIEW); startSv(PREVIEW); startBoard(PREVIEW);
   getDoc(doc(db, 'portal', tid, 'roster', PREVIEW)).then(s => { rosterData = s.exists() ? s.data() : null; }).catch(() => { rosterData = null; }).then(() => { rosterReady = true; if(syncLangZh()) paintLang(); render(); });
   unsubDoc = onSnapshot(doc(db, 'portal', tid, 'students', PREVIEW),
     s => { studentDoc = s.exists() ? s.data() : null; docLoaded = true; docError = null; if(hwOpen) return; render(); },
@@ -1683,7 +1749,7 @@ onAuthStateChanged(auth, user => {
   authReady = true;
   if(unsubDoc){ unsubDoc(); unsubDoc = null; }
   ptSetCfg(null); recapClose();
-  stopHw(); stopSv(); stopBoard(); learnDataDone = false; nudStop(); reqTried = false; reqOk = false; learnOpen = false; placeOpen = false; placeHist = null; matDoc = null; matLoaded = false; matTried = false; listDoc = null; cloudMarks = null; learnDataTried = false;
+  stopHw(); stopSum(); stopSv(); stopBoard(); learnDataDone = false; nudStop(); reqTried = false; reqOk = false; learnOpen = false; placeOpen = false; placeHist = null; matDoc = null; matLoaded = false; matTried = false; listDoc = null; cloudMarks = null; learnDataTried = false;
   studentDoc = null; docLoaded = false; studentId = null; groupsCfg = null; rosterState = 'loading'; busyErr = busyMsg = '';
   if(PREVIEW){ if(user) startPreview(user); else render(); return; }
   if(TRYHW){ if(user) startTry(user); else render(); return; }
