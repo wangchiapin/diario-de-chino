@@ -232,6 +232,12 @@ def student_tests(browser, base):
     check('已停課的帳號：顯示已停用', 'ya no está activa' in page.inner_text('#app')); ctx.close()
 
 
+def em_open(page, sid):
+    """學生分頁的電子郵件欄平常收起來，先按「編輯」（群組分頁本來就是展開的）"""
+    t = page.locator('tr[data-id=%s] .emToggle' % sid)
+    if page.locator('tr[data-id=%s] .emIn' % sid).count() == 0 and t.count(): t.click()
+
+
 def admin_tests(browser, base):
     print('\n老師後台')
     teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True}}
@@ -244,21 +250,40 @@ def admin_tests(browser, base):
     txt = page.inner_text('#app')
     check('列出在學學生，付費顯示包堂剩幾堂／單堂付費', 'Pedro' in txt and '包堂・剩 2 堂' in txt and '單堂付費' in txt, txt)
     check('停課的學生收在摺疊區，沒有電子郵件欄', page.locator('tr[data-id=s3]').count() == 0 and 'Old' in page.content())
-    check('提醒有學生沒設定所在地', '1 位學生還沒設定所在地' in txt)
+    check('提醒有學生沒設定所在地', '還沒設定所在地：Liz' in txt)
     check('學生網址包含老師代號', ('?t=' + TID) in page.input_value('#link'))
     check('後台：能力分級測驗連結指向 placement.html', '/placement.html?t=' + TID in page.input_value('#plLink') and page.locator('#plCopy').count() == 1, page.input_value('#plLink'))
+    check('學生分頁沒有時區、日誌更新欄', page.locator('[data-p=stu] th', has_text='時區').count() == 0 and page.locator('[data-p=stu] th', has_text='日誌更新').count() == 0)
+    check('日誌最後更新只寫一次', txt.count('日誌最後更新：') == 1)
+    check('年度回顧在對照表上面', page.evaluate("!!(document.querySelector('#rcAdm').compareDocumentPosition(document.querySelector('tr[data-id=s1]')) & 4)"))
+    check('電子郵件欄平常收起來', page.locator('[data-p=stu] .emIn').count() == 0)
+    em_open(page, 's1')
+    check('還沒改之前沒有「儲存」', not page.is_visible('tr[data-id=s1] .save'))
+    page.fill('tr[data-id=s1] .emIn', 'x@example.com')
+    check('改了才出現「儲存」', page.is_visible('tr[data-id=s1] .save'))
+    page.click('tr[data-id=s1] .emToggle')
+    check('收起＝放棄沒存的字', page.locator('tr[data-id=s1] .emIn').count() == 0)
+    a, b = page.locator('tr[data-id=s1] a.pv').bounding_box(), page.locator('tr[data-id=s1] .nlSet').bounding_box()
+    check('「不用日誌」在「預覽」右邊同一排', b['x'] > a['x'] and abs((a['y'] + a['height'] / 2) - (b['y'] + b['height'] / 2)) < 8, (a, b))
     # 存 Email
+    em_open(page, 's1')
+    page.fill('tr[data-id=s1] .emIn', ''); page.click('tr[data-id=s1] .save'); page.wait_for_timeout(300)   # 先清掉原本就存好的信箱
     page.fill('tr[data-id=s1] .emIn', 'Pedro@Example.com'); page.click('tr[data-id=s1] .save'); page.wait_for_timeout(300)
     check('儲存：存成小寫', page.evaluate("window.__fb.store['portal/%s/roster/s1'].email" % TID) == 'pedro@example.com')
+    em_open(page, 's2')
     page.fill('tr[data-id=s2] .emIn', 'pedro@example.com'); page.click('tr[data-id=s2] .save'); page.wait_for_timeout(300)
     check('同一個電子郵件不能給兩個人', '已經給了 Pedro' in page.inner_text('#app') and ('portal/%s/roster/s2' % TID) not in page.evaluate('Object.keys(window.__fb.store)'))
+    em_open(page, 's2')
     page.fill('tr[data-id=s2] .emIn', 'not-an-email'); page.click('tr[data-id=s2] .save'); page.wait_for_timeout(300)
     check('格式不對會擋下來', '格式不正確' in page.inner_text('#app'))
+    em_open(page, 's2')
     page.fill('tr[data-id=s2] .emIn', 'liz@example.com')
     page.evaluate("window.__fb.subs.forEach(s => s.fire())"); page.wait_for_timeout(200)   # 模擬日誌剛好更新
+    em_open(page, 's2')
     check('日誌更新、畫面重畫時，打到一半的字不會不見', page.input_value('tr[data-id=s2] .emIn') == 'liz@example.com')
     page.click('tr[data-id=s2] .save'); page.wait_for_timeout(300)
     check('第二位存成功', page.evaluate("window.__fb.store['portal/%s/roster/s2'].email" % TID) == 'liz@example.com')
+    em_open(page, 's2')
     page.fill('tr[data-id=s2] .emIn', ''); page.click('tr[data-id=s2] .save'); page.wait_for_timeout(300)
     check('清空再儲存＝取消這位學生的登入資格', ('portal/%s/roster/s2' % TID) not in page.evaluate('Object.keys(window.__fb.store)'))
     check('沒有錯誤訊息', not errs, errs); ctx.close()
@@ -421,6 +446,7 @@ def notify_tests(browser, base):
     page.add_init_script("window.__fb.autoLogin = 'teacher@example.com'; window.__ntUrl = 'https://notify.test/exec';")
     page.route('**/www.gstatic.com/**/firebase-auth.js', lambda r: r.fulfill(status=200, content_type='application/javascript', body=STUBS['firebase-auth.js'].replace('export function getAuth', 'export function __getAuth') + "\nexport function getAuth(a){ const x = __getAuth(a); let p = x; return new Proxy(x, { get(t, k){ if(k === 'currentUser') return Object.assign({}, t.currentUser, { getIdToken: async () => 'tok' }); return t[k]; } }); }"))
     page.goto(base + 'admin.html'); page.wait_for_timeout(900)
+    em_open(page, 's1'); em_open(page, 's2')
     check('學生名單有 WhatsApp 號碼欄', page.input_value('tr[data-id=s1] .waIn') == '+52 55 1234 5678')
     page.select_option('tr[data-id=s2] .mlSel', 'en'); page.wait_for_timeout(250)
     check('可以把學生的通知語言改成英文', page.evaluate("window.__fb.store['portal/%s/roster/s2'].mailLang" % TID) == 'en')
@@ -1013,7 +1039,7 @@ def nudge_admin_tests(browser, base):
     page.uncheck('tr[data-nid=s1] .nOn'); page.wait_for_timeout(300)
     check('關掉這位學生的彈跳視窗', page.evaluate("window.__fb.store['%s'].nudge.on" % R) is False)
     # 存電子郵件不會洗掉這些設定
-    tab(page, 'stu'); page.fill('tr[data-id=s1] .emIn', 'pedro@example.com'); page.click('tr[data-id=s1] .save'); page.wait_for_timeout(300); tab(page, 'nud')
+    tab(page, 'stu'); em_open(page, 's1'); page.fill('tr[data-id=s1] .emIn', 'pedro2@example.com'); page.click('tr[data-id=s1] .save'); page.wait_for_timeout(300); tab(page, 'nud')
     r = page.evaluate("window.__fb.store['%s']" % R)
     check('重新儲存電子郵件：開關還在', r['nudge']['on'] is False, r)
     # 編輯句子
@@ -1096,6 +1122,7 @@ def signup_tests(browser, base):
     r = page.evaluate("window.__fb.store['portal/%s/roster/s2']" % TID); keys = page.evaluate('Object.keys(window.__fb.store)')
     check('確認：信箱寫進那位學生的對照表，申請刪掉', r and r['email'] == 'new@example.com' and r['name'] == 'Liz' and ('portal/%s/requests/u_new' % TID) not in keys, r)
     check('已確認的那筆不再顯示，數字變成 1', '新註冊（1）' in page.inner_text('#app') and page.inner_text('#tabbar [data-t=stu] .bd') == '1')
+    em_open(page, 's2')
     check('對照表那一列也看到這個電子郵件', page.input_value('tr[data-id=s2] .emIn') == 'new@example.com')
     page.once('dialog', lambda d: d.accept()); page.click('[data-rq=u_x] .rqNo'); page.wait_for_timeout(300)
     check('忽略：申請刪掉、卡片消失', ('portal/%s/requests/u_x' % TID) not in page.evaluate('Object.keys(window.__fb.store)') and '新註冊' not in page.inner_text('#app'))

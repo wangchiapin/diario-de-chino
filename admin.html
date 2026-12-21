@@ -38,6 +38,10 @@ th{font-size:12px;color:var(--sub);font-weight:600}
 td.em{min-width:210px}
 .small{font-size:12px}
 a.pv{font-size:13px;color:var(--accent);margin-left:6px}
+td.acts{white-space:nowrap}
+td.em.closed{min-width:0}
+.emRow{display:flex;gap:6px;align-items:center}
+.emRow input{flex:1;min-width:0}
 .hwrow{border-top:1px solid var(--line);padding:10px 0}
 @media(min-width:700px){.hwrow > .row > .toR{margin-left:auto}}   /* 電腦版：作業／問卷列的按鈕靠右 */
 .hwrow:first-of-type{border-top:0}
@@ -116,6 +120,7 @@ details.nd summary{cursor:pointer;font-size:14px}
 #app>#tabbar button.on{border-color:var(--accent)}
 #app>.tabp{grid-column:2;min-width:0}
 td.em{min-width:260px}
+td.em.closed{min-width:0}
 .tabp[data-p="stu"],.tabp[data-p="pub"]{display:grid;grid-template-columns:1fr 1fr;column-gap:14px;align-items:start}
 .tabp[data-p="stu"]>.card,.tabp[data-p="pub"]>.card{grid-column:1/-1}
 .tabp[data-p="stu"]>.card.c-half,.tabp[data-p="pub"]>.card.half{grid-column:auto}
@@ -246,6 +251,7 @@ let gradeOpen = null, gdraft = null, gmsg = null;   // 批改中：{sid,wid}、�
 let rowMsg = {};          // 學生代號 → {text, ok}
 let groupsCfg = null, groupsLoaded = false, grpDraft = { name: '', add: {}, rename: {} }, grpMsg = {}, grpBusy = false, memAgain = false;   // 群組（config/groups）
 let drafts = {};          // 學生代號 → 還沒儲存的電子郵件
+const emOpen = new Set(); // 學生分頁：展開「編輯」中的學生
 let authReady = false, loginErr = '';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -2184,7 +2190,8 @@ function render(){
   const active = ids.filter(id => !students[id].archived).sort((a, b) => String(students[a].name).localeCompare(String(students[b].name), 'zh-Hant'));
   const archived = ids.filter(id => students[id].archived && !students[id].group);   // 停用的群組成員列在群組分頁
   const solo = active.filter(id => !students[id].group);   // 一對一（日誌來的）；群組成員另外列在群組卡片
-  const missingTz = solo.filter(id => !students[id].tz).length;
+  const missingTz = solo.filter(id => !students[id].tz).map(id => students[id].name);
+  const lastSync = Math.max(0, ...solo.map(id => students[id].updatedAt || 0));   // 日誌最近一次把資料傳過來的時間
   const using = active.filter(id => !isNolog(id)), soloUse = solo.filter(id => !isNolog(id)), soloNo = solo.filter(isNolog);
 
   const urlBox = `<div class="urlbox">
@@ -2200,22 +2207,24 @@ function render(){
   if(!ids.some(id => !students[id].group)){
     html += `<div class="card">${urlBox}</div><div class="card">還沒有學生資料。請先打開「華語教學日誌」，到 ⚙️ 設定 → 🎓 學生頁，按「立即更新學生頁」。</div>`;
   }else{
-    html += `<div class="card"><div class="stuhead"><div><div class="hline"><h2>對照表(${solo.length}位在學)</h2>${missingTz ? helpBox('tz', '學生頁會先用他們裝置的時區；到日誌「課表及學生設定」選好所在地就會自動帶入。') : ''}</div>${nologMsg ? `<div class="small err">${esc(nologMsg)}</div>` : ''}
-      ${missingTz ? `<div class="muted small" style="margin-bottom:6px">有 ${missingTz} 位學生還沒設定所在地。</div>` : ''}</div>${urlBox}</div>
-      <table><thead><tr><th>學生</th><th>付費</th><th>已上</th><th>上了多久</th><th>時區</th><th>日誌更新</th><th>中文字</th><th>登入用電子郵件</th><th></th></tr></thead><tbody>`;
+    html += recapAdminHtml(soloUse);   // 年度回顧放最上面
+    html += `<div class="card"><div class="stuhead"><div><div class="hline"><h2>對照表(${solo.length}位在學)</h2>${missingTz.length ? helpBox('tz', '學生頁會先用他們裝置的時區；到日誌「課表及學生設定」選好所在地就會自動帶入。') : ''}</div>${nologMsg ? `<div class="small err">${esc(nologMsg)}</div>` : ''}
+      <div class="muted small syncAt" style="margin-bottom:6px">日誌最後更新：${esc(fmtTime(lastSync))}</div>
+      ${missingTz.length ? `<div class="muted small noTz" style="margin-bottom:6px">還沒設定所在地：${esc(missingTz.join('、'))}</div>` : ''}</div>${urlBox}</div>
+      <table><thead><tr><th>學生</th><th>付費</th><th>已上</th><th>上了多久</th><th>中文字</th><th>登入用電子郵件</th><th></th></tr></thead><tbody>`;
     soloUse.forEach(id => {
       const s = students[id], r = roster[id], m = rowMsg[id];
       html += `<tr data-id="${esc(id)}">
         <td><b>${esc(s.name)}</b>${goals[id] && goals[id].text ? `<div class="small muted">🎯 ${esc(goals[id].text)}</div>` : ''}</td><td${s.pay === 'package' && s.remaining < 0 ? ' class="err"' : ''}>${esc(payText(s))}</td><td>${s.taught || 0} 堂</td>
         <td class="small" style="white-space:nowrap">${spanCell(s)}</td>
-        <td class="small">${esc(s.tz || '（沒設定）')}</td><td class="small">${esc(fmtTime(s.updatedAt))}</td>
         <td>${r ? `<select class="zhSel" title="學生頁一打開時的中文字；學生自己改過就以他的為準"><option value="sc"${r.script !== 'tc' ? ' selected' : ''}>簡體</option><option value="tc"${r.script === 'tc' ? ' selected' : ''}>繁體</option></select>` : '<span class="muted small">—</span>'}</td>
-        <td class="em"><input type="email" class="emIn" value="${esc(drafts[id] != null ? drafts[id] : (r ? r.email : ''))}" placeholder="student@example.com" autocapitalize="off">${ntCells(id, r)}</td>
-        <td><button class="save">儲存</button> <a class="pv" href="index.html?preview=${encodeURIComponent(id)}" target="_blank" rel="noopener">預覽</a> <button class="tiny quiet nlSet" data-nl="${esc(id)}" title="還在上課但不會用學生日誌：收起來，不派作業、不寄信、不跳視窗">不用日誌</button><div class="small ${m && !m.ok ? 'err' : 'ok'}">${esc(m ? m.text : (r ? '已設定' : ''))}</div></td></tr>`;
+        <td class="em${emOpen.has(id) ? '' : ' closed'}">${emOpen.has(id)
+          ? `<div class="emRow"><input type="email" class="emIn" value="${esc(drafts[id] != null ? drafts[id] : (r ? r.email : ''))}" placeholder="student@example.com" autocapitalize="off"><button class="save${emDirty(id) ? '' : ' hidden'}">儲存</button></div>${ntCells(id, r)}<button class="tiny quiet emToggle" style="margin-top:6px">收起</button>`
+          : `<span class="small muted">${r ? '電子郵件已設定' : '未填電子郵件'}</span> <button class="tiny quiet emToggle">編輯</button>`}<div class="small ${m && !m.ok ? 'err' : 'ok'}">${esc(m ? m.text : '')}</div></td>
+        <td class="acts"><a class="pv" href="index.html?preview=${encodeURIComponent(id)}" target="_blank" rel="noopener">預覽</a> <button class="tiny quiet nlSet" data-nl="${esc(id)}" title="還在上課但不會用學生日誌：收起來，不派作業、不寄信、不跳視窗">不用日誌</button></td></tr>`;
     });
     html += `</tbody></table></div>`;
     if(soloNo.length) html += `<div class="card" id="nlBox"><details><summary>不用日誌（${soloNo.length} 位）</summary><div class="small muted" style="margin:6px 0">還在上課，課表和堂數照常記。不會出現在派作業、問卷、年度回顧的名單，也不寄信、不跳視窗。</div>${soloNo.map(id => `<div class="row" style="padding:5px 0"><b>${esc(students[id].name)}</b><button class="tiny quiet nlBack" data-nl="${esc(id)}">改回有用日誌</button></div>`).join('')}</details></div>`;
-    html += recapAdminHtml(soloUse);
     if(archived.length) html += `<div class="card"><details><summary class="muted">已停課的學生（${archived.length} 位）</summary><div class="small muted" style="margin-top:6px">${archived.map(id => esc(students[id].name)).join('、')}　（他們看不到任何資料）</div></details></div>`;
   }
   const plLinkHtml = `<div class="card"><h2>能力分級測驗連結</h2><div class="muted small" style="margin-bottom:6px">給新學生（還沒有帳號也能做）。測完學生會複製結果貼給你。</div>
@@ -2254,8 +2263,14 @@ function render(){
   root.querySelectorAll('tr[data-id]').forEach(tr => {
     const id = tr.dataset.id;
     // 還沒按「儲存」的字先記著，日誌更新、畫面重畫時才不會被洗掉
-    tr.querySelector('.emIn').oninput = e => { drafts[id] = e.target.value; };
-    tr.querySelector('.save').onclick = () => saveEmail(id, tr.querySelector('.emIn').value);
+    const em = tr.querySelector('.emIn'), sv1 = tr.querySelector('.save'), tg = tr.querySelector('.emToggle');   // 學生分頁收起時沒有輸入框
+    if(em) em.oninput = e => { drafts[id] = e.target.value; if(tg) sv1.classList.toggle('hidden', !emDirty(id)); };
+    if(sv1) sv1.onclick = () => saveEmail(id, em.value);
+    if(tg) tg.onclick = () => {
+      if(emOpen.has(id)){ emOpen.delete(id); delete drafts[id]; delete waDrafts[id]; delete rowMsg[id]; }
+      else emOpen.add(id);
+      render();
+    };
     const zs = tr.querySelector('.zhSel');
     if(zs) zs.onchange = async () => {
       try{ await updateDoc(doc(db, 'portal', uid, 'roster', id), { script: zs.value }); roster[id] = Object.assign({}, roster[id], { script: zs.value }); rowMsg[id] = { text: '✓ 預設中文字已存', ok: true }; }
@@ -2303,6 +2318,9 @@ async function recapNotify(id){
   catch(err){ console.error(err); }
   render();
 }
+
+// 電子郵件打的內容跟已存的不一樣，才需要「儲存」
+function emDirty(id){ return drafts[id] != null && drafts[id].trim().toLowerCase() !== ((roster[id] && roster[id].email) || ''); }
 
 async function saveEmail(id, raw){
   const email = String(raw || '').trim().toLowerCase();
