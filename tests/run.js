@@ -1143,6 +1143,12 @@ vm.runInContext(fs.readFileSync(path.join(root, 'portal-recap.js'), 'utf8'), ctx
     const p = C('recapPages')(C('recapData')(Object.assign({}, base, { placements: [] })), 'es', id, id).join('');
     assert.ok(p.includes('Este año no hiciste\nla prueba de nivel'));
   });
+  test('繁、簡也有八頁，月份寫「N月」，沒有西文', () => {
+    const tc = C('recapPages')(d, 'tc', id, id).join(''), sc = C('recapPages')(d, 'sc', id, id).join('');
+    assert.strictEqual(C('recapPages')(d, 'tc', id, id).length, 8);
+    assert.ok(tc.includes('中文回顧') && sc.includes('中文回顾') && /最多的月份：\d+月/.test(tc));
+    assert.ok(!/clases|Tareas|Nivel/.test(tc + sc));
+  });
   test('測驗資料讀取失敗：不顯示測驗頁，不會誤寫成沒做', () => {
     const p = C('recapPages')(C('recapData')(Object.assign({}, base, { placements: null })), 'es', id, id);
     assert.strictEqual(p.length, 7); assert.ok(!p.join('').includes('prueba de nivel'));

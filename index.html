@@ -76,6 +76,7 @@ button.goalbtn{padding:2px 0;font-size:15px;text-align:left;text-decoration:none
 .hello .tzbox select{width:auto;max-width:260px;padding:6px 8px;font-size:14px}
 .tzcard{display:none}
 .hello .hi{font-size:22px;font-weight:700;color:var(--text)}
+.colA .card .row>h2{font-size:19px;font-weight:700;color:var(--text);letter-spacing:0}
 .colB .card h2{font-size:19px;font-weight:700;color:var(--text);letter-spacing:0}
 .lview{max-width:1200px;margin-left:auto;margin-right:auto}
 .calh{display:none}
@@ -536,7 +537,7 @@ function render(){
 
 /* 年度回顧：老師在後台開了（roster.recap.on）才出現；老師預覽一律看得到 */
 let rcBox = null, rcPages = null, rcData = null, rcIdx = 0, rcLang = 'es', rcRun = 0;
-const rcUiLang = () => lang === 'en' ? 'en' : 'es';
+const rcUiLang = () => RECAP_TEXT[lang] ? lang : 'es';
 function recapCardHtml(){
   if(!studentDoc || studentDoc.group) return '';
   const r = rosterData && rosterData.recap;
@@ -582,7 +583,7 @@ function recapDraw(){
   const n = rcPages ? rcPages.length : 0;
   rcIdx = Math.min(rcIdx, Math.max(0, n - 1));
   rcBox.innerHTML = `<canvas class="rc-fx"></canvas><div class="rc-in"><div class="rc-top"><span class="n">${n ? (rcIdx + 1) + ' / ' + n : ''}</span>
-    ${['es', 'en'].map(l => `<button data-rl="${l}" class="${l === rcLang ? 'on' : ''}">${l.toUpperCase()}</button>`).join('')}
+    ${[['es', 'ES'], ['en', 'EN'], ['tc', '繁'], ['sc', '简']].map(([l, n]) => `<button data-rl="${l}" class="${l === rcLang ? 'on' : ''}">${n}</button>`).join('')}
     <button data-rx aria-label="${escRaw(t.close)}">✕</button></div>
     <div class="rc-body">${n ? rcPages[rcIdx] : `<div class="rc-sub">${escRaw(rcData === false ? t.err : t.loading)}</div>`}</div>
     ${n ? `<div class="rc-nav"><button class="bk" data-rb aria-label="${escRaw(t.back)}">‹</button><button class="go" data-rn>${escRaw(rcIdx === n - 1 ? t.again : t.next)}</button></div>` : ''}</div>`;
@@ -823,11 +824,11 @@ function renderHome(root){
     <div class="it" style="order:0">${recapCardHtml()}${subCardHtml()}</div>
     ${les ? `<div class="it" style="order:1"><div class="card"><h2>${esc(T('nextClass'))}</h2>${nextHtml}</div></div>
     <div class="it" style="order:5">${stats}${stats2}</div>` : ''}
+    <div class="it" style="order:3">${boardTabsOn().length ? boardCardHtml(HOME_DOTS) : ''}${feat('game') ? gameCardHtml() : ''}</div>
     </div>
     <div class="colB">
     <div class="it" style="order:4">${learnTabsOn().length ? learnCardHtml(HOME_DOTS) : ''}</div>
     <div class="it" style="order:2">${sumCardHtml()}${feat('hw') ? hwRemindHtml() : ''}${feat('sv') ? svCardHtml() : ''}</div>
-    <div class="it" style="order:3">${boardTabsOn().length ? boardCardHtml(HOME_DOTS) : ''}${feat('game') ? gameCardHtml() : ''}</div>
     </div>
     ${les ? `<div class="colC">
     <div class="it" style="order:6"><div class="card">
