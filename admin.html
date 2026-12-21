@@ -18,7 +18,7 @@ body{height:100vh;height:100dvh}
 .wrap{height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 }
 header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
-h1{font-size:18px;margin:0}
+h1{font-size:26px;margin:0}
 h2{font-size:14px;margin:0 0 8px;color:var(--sub)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:12px}
 input{font:inherit;font-size:15px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--text);width:100%}
@@ -38,7 +38,8 @@ th{font-size:12px;color:var(--sub);font-weight:600}
 td.em{min-width:210px}
 .small{font-size:12px}
 a.pv{font-size:13px;color:var(--accent);margin-left:6px}
-td.acts{white-space:nowrap}
+td.acts{white-space:nowrap;text-align:right}
+.acts .rowbtn{display:inline-block;box-sizing:border-box;vertical-align:middle;font-family:inherit;font-size:12px;line-height:18px;padding:3px 10px;margin:0 0 0 6px;border:1px solid var(--accent);border-radius:8px;background:transparent;color:var(--accent);text-decoration:none;cursor:pointer}
 td.em.closed{min-width:0}
 .emRow{display:flex;gap:6px;align-items:center}
 .emRow input{flex:1;min-width:0}
@@ -2209,8 +2210,7 @@ function render(){
   }else{
     html += recapAdminHtml(soloUse);   // 年度回顧放最上面
     html += `<div class="card"><div class="stuhead"><div><div class="hline"><h2>對照表(${solo.length}位在學)</h2>${missingTz.length ? helpBox('tz', '學生頁會先用他們裝置的時區；到日誌「課表及學生設定」選好所在地就會自動帶入。') : ''}</div>${nologMsg ? `<div class="small err">${esc(nologMsg)}</div>` : ''}
-      <div class="muted small syncAt" style="margin-bottom:6px">日誌最後更新：${esc(fmtTime(lastSync))}</div>
-      ${missingTz.length ? `<div class="muted small noTz" style="margin-bottom:6px">還沒設定所在地：${esc(missingTz.join('、'))}</div>` : ''}</div>${urlBox}</div>
+      <div class="muted small syncAt" style="margin-bottom:6px">日誌最後更新：${esc(fmtTime(lastSync))}${missingTz.length ? `；<span class="noTz">還沒設定所在地：${esc(missingTz.join('、'))}</span>` : ''}</div></div>${urlBox}</div>
       <table><thead><tr><th>學生</th><th>付費</th><th>已上</th><th>上了多久</th><th>中文字</th><th>登入用電子郵件</th><th></th></tr></thead><tbody>`;
     soloUse.forEach(id => {
       const s = students[id], r = roster[id], m = rowMsg[id];
@@ -2219,9 +2219,9 @@ function render(){
         <td class="small" style="white-space:nowrap">${spanCell(s)}</td>
         <td>${r ? `<select class="zhSel" title="學生頁一打開時的中文字；學生自己改過就以他的為準"><option value="sc"${r.script !== 'tc' ? ' selected' : ''}>簡體</option><option value="tc"${r.script === 'tc' ? ' selected' : ''}>繁體</option></select>` : '<span class="muted small">—</span>'}</td>
         <td class="em${emOpen.has(id) ? '' : ' closed'}">${emOpen.has(id)
-          ? `<div class="emRow"><input type="email" class="emIn" value="${esc(drafts[id] != null ? drafts[id] : (r ? r.email : ''))}" placeholder="student@example.com" autocapitalize="off"><button class="save${emDirty(id) ? '' : ' hidden'}">儲存</button></div>${ntCells(id, r)}<button class="tiny quiet emToggle" style="margin-top:6px">收起</button>`
-          : `<span class="small muted">${r ? '電子郵件已設定' : '未填電子郵件'}</span> <button class="tiny quiet emToggle">編輯</button>`}<div class="small ${m && !m.ok ? 'err' : 'ok'}">${esc(m ? m.text : '')}</div></td>
-        <td class="acts"><a class="pv" href="index.html?preview=${encodeURIComponent(id)}" target="_blank" rel="noopener">預覽</a> <button class="tiny quiet nlSet" data-nl="${esc(id)}" title="還在上課但不會用學生日誌：收起來，不派作業、不寄信、不跳視窗">不用日誌</button></td></tr>`;
+          ? `<div class="emRow"><input type="email" class="emIn" value="${esc(drafts[id] != null ? drafts[id] : (r ? r.email : ''))}" placeholder="student@example.com" autocapitalize="off"><button class="save${emDirty(id) ? '' : ' hidden'}">儲存</button></div>${ntCells(id, r)}`
+          : `<span class="emShow${r ? '' : ' small muted'}">${esc(r ? r.email : '未填電子郵件')}</span>`}<div class="small ${m && !m.ok ? 'err' : 'ok'}">${esc(m ? m.text : '')}</div></td>
+        <td class="acts"><button class="rowbtn emToggle">${emOpen.has(id) ? '收起' : '編輯'}</button><a class="rowbtn pv" href="index.html?preview=${encodeURIComponent(id)}" target="_blank" rel="noopener">預覽</a><button class="rowbtn nlSet" data-nl="${esc(id)}" title="還在上課但不會用學生日誌：收起來，不派作業、不寄信、不跳視窗">不用日誌</button></td></tr>`;
     });
     html += `</tbody></table></div>`;
     if(soloNo.length) html += `<div class="card" id="nlBox"><details><summary>不用日誌（${soloNo.length} 位）</summary><div class="small muted" style="margin:6px 0">還在上課，課表和堂數照常記。不會出現在派作業、問卷、年度回顧的名單，也不寄信、不跳視窗。</div>${soloNo.map(id => `<div class="row" style="padding:5px 0"><b>${esc(students[id].name)}</b><button class="tiny quiet nlBack" data-nl="${esc(id)}">改回有用日誌</button></div>`).join('')}</details></div>`;

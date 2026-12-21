@@ -256,6 +256,8 @@ def admin_tests(browser, base):
     check('學生分頁沒有時區、日誌更新欄', page.locator('[data-p=stu] th', has_text='時區').count() == 0 and page.locator('[data-p=stu] th', has_text='日誌更新').count() == 0)
     check('日誌最後更新只寫一次', txt.count('日誌最後更新：') == 1)
     check('年度回顧在對照表上面', page.evaluate("!!(document.querySelector('#rcAdm').compareDocumentPosition(document.querySelector('tr[data-id=s1]')) & 4)"))
+    bx = [page.locator('tr[data-id=s1] .%s' % c).bounding_box() for c in ('emToggle', 'pv', 'nlSet')]
+    check('編輯、預覽、不用日誌：一樣高、同一排、靠右', max(b['height'] for b in bx) - min(b['height'] for b in bx) < 2 and max(b['y'] for b in bx) - min(b['y'] for b in bx) < 2 and page.locator('tr[data-id=s1] td.acts').evaluate("e => getComputedStyle(e).textAlign") == 'right', bx)
     check('電子郵件欄平常收起來', page.locator('[data-p=stu] .emIn').count() == 0)
     em_open(page, 's1')
     check('還沒改之前沒有「儲存」', not page.is_visible('tr[data-id=s1] .save'))
@@ -270,6 +272,8 @@ def admin_tests(browser, base):
     page.fill('tr[data-id=s1] .emIn', ''); page.click('tr[data-id=s1] .save'); page.wait_for_timeout(300)   # 先清掉原本就存好的信箱
     page.fill('tr[data-id=s1] .emIn', 'Pedro@Example.com'); page.click('tr[data-id=s1] .save'); page.wait_for_timeout(300)
     check('儲存：存成小寫', page.evaluate("window.__fb.store['portal/%s/roster/s1'].email" % TID) == 'pedro@example.com')
+    page.click('tr[data-id=s1] .emToggle')
+    check('收起時直接顯示已設定的電子郵件', page.inner_text('tr[data-id=s1] .emShow') == 'pedro@example.com')
     em_open(page, 's2')
     page.fill('tr[data-id=s2] .emIn', 'pedro@example.com'); page.click('tr[data-id=s2] .save'); page.wait_for_timeout(300)
     check('同一個電子郵件不能給兩個人', '已經給了 Pedro' in page.inner_text('#app') and ('portal/%s/roster/s2' % TID) not in page.evaluate('Object.keys(window.__fb.store)'))
