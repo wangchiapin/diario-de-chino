@@ -233,7 +233,7 @@ def student_tests(browser, base):
 
 
 def em_open(page, sid):
-    """學生分頁的電子郵件欄平常收起來，先按「編輯」（群組分頁本來就是展開的）"""
+    """學生、群組分頁的電子郵件欄平常收起來，先按「編輯」"""
     t = page.locator('tr[data-id=%s] .emToggle' % sid)
     if page.locator('tr[data-id=%s] .emIn' % sid).count() == 0 and t.count(): t.click()
 
@@ -2661,7 +2661,12 @@ def sync_tests(browser, base):
     r = get("window.__fb.store['%s']" % new[0])
     check('帶方案、VIP、WhatsApp；備註和年齡不帶', r['subPlan'] == 'bimonthly' and r['subLevel'] == 'vip' and r['subWa'] == '+52 33 1115 9999' and 'note' not in r and 'age' not in r, r)
     row = page.inner_text(card)
-    check('後台成員列：方案、最後有效日、剩幾天、WhatsApp 連結', 'VIP 群組・雙月方案' in row and '最後有效日 %s（剩 30 天）' % day(29) in row and page.locator(card + ' a.gWa[href="https://wa.me/523311159999"]').count() == 1, row)
+    check('後台成員列：方案、最後有效日、剩幾天、WhatsApp 連結', all(x in row for x in ('VIP 群組・雙月方案', day(29), '剩 30 天')) and page.locator(card + ' a.gWa[href="https://wa.me/523311159999"]').count() == 1, row)
+    mrow = 'tr[data-id=%s]' % new[0].split('/')[-1]
+    check('群組成員列平常收起來：只顯示電子郵件文字', page.locator(card + ' .emIn').count() == 0 and 'nueva@example.com' in page.inner_text(mrow))
+    page.click(mrow + ' .emToggle')
+    check('按「編輯」：出現電子郵件、WhatsApp、語言', all(page.locator(mrow + ' ' + c).count() == 1 for c in ('.emIn', '.waIn', '.mlSel')))
+    page.click(mrow + ' .emToggle')
     check('到期當天的人停用，資料還在', get("window.__fb.store['%sstudents/grp_ven'].archived" % P) is True)
     check('續訂的人恢復', get("window.__fb.store['%sstudents/grp_back'].archived" % P) is False)
     check('手動加的人不動、一對一學生不動', not get("window.__fb.store['%sstudents/grp_man'].archived" % P) and not get("window.__fb.store['%sstudents/s1'].archived" % P))
@@ -3245,7 +3250,12 @@ def sync_tests(browser, base):
     r = get("window.__fb.store['%s']" % new[0])
     check('帶方案、VIP、WhatsApp；備註和年齡不帶', r['subPlan'] == 'bimonthly' and r['subLevel'] == 'vip' and r['subWa'] == '+52 33 1115 9999' and 'note' not in r and 'age' not in r, r)
     row = page.inner_text(card)
-    check('後台成員列：方案、最後有效日、剩幾天、WhatsApp 連結', 'VIP 群組・雙月方案' in row and '最後有效日 %s（剩 30 天）' % day(29) in row and page.locator(card + ' a.gWa[href="https://wa.me/523311159999"]').count() == 1, row)
+    check('後台成員列：方案、最後有效日、剩幾天、WhatsApp 連結', all(x in row for x in ('VIP 群組・雙月方案', day(29), '剩 30 天')) and page.locator(card + ' a.gWa[href="https://wa.me/523311159999"]').count() == 1, row)
+    mrow = 'tr[data-id=%s]' % new[0].split('/')[-1]
+    check('群組成員列平常收起來：只顯示電子郵件文字', page.locator(card + ' .emIn').count() == 0 and 'nueva@example.com' in page.inner_text(mrow))
+    page.click(mrow + ' .emToggle')
+    check('按「編輯」：出現電子郵件、WhatsApp、語言', all(page.locator(mrow + ' ' + c).count() == 1 for c in ('.emIn', '.waIn', '.mlSel')))
+    page.click(mrow + ' .emToggle')
     check('到期當天的人停用，資料還在', get("window.__fb.store['%sstudents/grp_ven'].archived" % P) is True)
     check('續訂的人恢復', get("window.__fb.store['%sstudents/grp_back'].archived" % P) is False)
     check('手動加的人不動、一對一學生不動', not get("window.__fb.store['%sstudents/grp_man'].archived" % P) and not get("window.__fb.store['%sstudents/s1'].archived" % P))

@@ -43,6 +43,7 @@ td.acts{white-space:nowrap;text-align:right}
 td.em.closed{min-width:0}
 .emRow{display:flex;gap:6px;align-items:center}
 .emRow input{flex:1;min-width:0}
+.mlb{display:none}
 .hwrow{border-top:1px solid var(--line);padding:10px 0}
 @media(min-width:700px){.hwrow > .row > .toR{margin-left:auto}}   /* 電腦版：作業／問卷列的按鈕靠右 */
 .hwrow:first-of-type{border-top:0}
@@ -170,6 +171,8 @@ td.em.closed{min-width:0}
   tr{border:1px solid var(--line);border-radius:8px;margin-bottom:10px;padding:8px;background:#fff}
   td{border:0;padding:3px 2px}
   td.em{min-width:0}
+  .mlb{display:inline}
+  td.nosub{display:none}
 }
 .stuhead{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;align-items:flex-start}
 .stuhead .urlbox{flex:0 1 460px;min-width:min(260px,100%);margin-left:auto}
@@ -252,7 +255,7 @@ let gradeOpen = null, gdraft = null, gmsg = null;   // 批改中：{sid,wid}、�
 let rowMsg = {};          // 學生代號 → {text, ok}
 let groupsCfg = null, groupsLoaded = false, grpDraft = { name: '', add: {}, rename: {} }, grpMsg = {}, grpBusy = false, memAgain = false;   // 群組（config/groups）
 let drafts = {};          // 學生代號 → 還沒儲存的電子郵件
-const emOpen = new Set(); // 學生分頁：展開「編輯」中的學生
+const emOpen = new Set(); // 學生、群組分頁：展開「編輯」中的人
 let authReady = false, loginErr = '';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -454,22 +457,30 @@ function picksHtml(active, label){
 const hasSections = active => { const s = pickSections(active); return s.length > 1 || !!(s[0] && s[0].id); };
 const secSids = (active, gid) => { const x = pickSections(active).find(y => y.id === gid); return x ? x.sids : []; };
 
-/* 成員列的訂閱資訊（同步來的）；WhatsApp 點了直接開對話 */
-function grpSubLine(r){
-  const v = grpSubView(r, grpToday()); if(!v) return '';
-  const t = GRP_SUB_TEXT.tc, wa = String(v.wa).replace(/\D/g, '');
-  const info = [v.level && t[v.level], v.plan && t[v.plan]].filter(Boolean).join('・');
-  return `<div class="muted small">${info ? esc(info) + '<br>' : ''}最後有效日 ${esc(v.last)}（${v.days > 0 ? '剩 ' + v.days + ' 天' : '已到期'}）${wa ? `<br><a class="gWa" href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp ${esc(v.wa)}</a>` : ''}</div>`;
-}
+/* 群組成員表：欄位和按鈕跟學生分頁一樣，平常一人一行，按「編輯」才展開。訂閱資訊是同步來的；WhatsApp 點了直接開對話 */
+const GRP_HEAD = '<thead><tr><th>學生</th><th>方案</th><th>最後有效日</th><th>中文字</th><th>登入用電子郵件</th><th></th></tr></thead>';
 function grpMemberRows(sids){
   return sids.map(id => {
     const s = students[id], r = roster[id], m = rowMsg[id];
+    const v = grpSubView(r, grpToday()), t = GRP_SUB_TEXT.tc, wa = v ? String(v.wa).replace(/\D/g, '') : '';
+    const info = v ? [v.level && t[v.level], v.plan && t[v.plan]].filter(Boolean).join('・') : '';
     return `<tr data-id="${esc(id)}">
-      <td><b>${esc(s.name)}</b>${grpSubLine(r)}</td>
-      <td>${r ? `<select class="zhSel" title="學生頁一打開時的中文字"><option value="sc"${r.script !== 'tc' ? ' selected' : ''}>簡體</option><option value="tc"${r.script === 'tc' ? ' selected' : ''}>繁體</option></select>` : '<span class="muted small">—</span>'}</td>
-      <td class="em"><input type="email" class="emIn" value="${esc(drafts[id] != null ? drafts[id] : (r ? r.email : ''))}" placeholder="student@example.com" autocapitalize="off">${ntCells(id, r)}</td>
-      <td><button class="save">儲存</button> <a class="pv" href="index.html?preview=${encodeURIComponent(id)}" target="_blank" rel="noopener">預覽</a> <button class="tiny quiet mDel">刪除</button><div class="small ${m && !m.ok ? 'err' : 'ok'}">${esc(m ? m.text : (r ? '已設定' : ''))}</div></td></tr>`;
+      <td><b>${esc(s.name)}</b>${wa ? `<div class="small"><a class="gWa" href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp ${esc(v.wa)}</a></div>` : ''}</td>
+      <td class="small${info ? '' : ' nosub'}" style="white-space:nowrap">${esc(info || '—')}</td>
+      <td class="small${v ? '' : ' nosub'}" style="white-space:nowrap">${v ? `<span class="mlb">最後有效日 </span>${esc(v.last)}<div class="muted${v.days > 0 ? '' : ' err'}">${v.days > 0 ? '剩 ' + v.days + ' 天' : '已到期'}</div>` : '—'}</td>
+      <td>${r ? `<select class="zhSel" title="學生頁一打開時的中文字；學生自己改過就以他的為準"><option value="sc"${r.script !== 'tc' ? ' selected' : ''}>簡體</option><option value="tc"${r.script === 'tc' ? ' selected' : ''}>繁體</option></select>` : '<span class="muted small">—</span>'}</td>
+      ${emCell(id, r, m)}
+      <td class="acts">${emBtns(id)}<button class="rowbtn mDel">刪除</button></td></tr>`;
   }).join('');
+}
+/* 學生、群組兩個分頁共用的電子郵件欄和「編輯／預覽」按鈕 */
+function emCell(id, r, m){
+  return `<td class="em${emOpen.has(id) ? '' : ' closed'}">${emOpen.has(id)
+    ? `<div class="emRow"><input type="email" class="emIn" value="${esc(drafts[id] != null ? drafts[id] : (r ? r.email : ''))}" placeholder="student@example.com" autocapitalize="off"><button class="save${emDirty(id) ? '' : ' hidden'}">儲存</button></div>${ntCells(id, r)}`
+    : `<span class="emShow${r ? '' : ' small muted'}">${esc(r ? r.email : '未填電子郵件')}</span>`}<div class="small ${m && !m.ok ? 'err' : 'ok'}">${esc(m ? m.text : '')}</div></td>`;
+}
+function emBtns(id){
+  return `<button class="rowbtn emToggle">${emOpen.has(id) ? '收起' : '編輯'}</button><a class="rowbtn pv" href="index.html?preview=${encodeURIComponent(id)}" target="_blank" rel="noopener">預覽</a>`;
 }
 function grpHtml(active){
   const gs = grpList(groupsCfg);
@@ -485,7 +496,7 @@ function grpHtml(active){
       ${grpSync && grpSync.gid === g.id ? grpSyncHtml() : ''}
       ${grpDraft.rename[g.id] != null ? `<div class="row" style="margin-top:8px"><input class="gNew" value="${esc(grpDraft.rename[g.id])}" maxlength="40" style="flex:1"><button class="tiny gRenOk">存名稱</button><button class="tiny quiet gRenNo">取消</button></div>` : ''}
       <div class="row" style="margin-top:8px"><input class="mName" placeholder="姓名" value="${esc(a.name || '')}" maxlength="60" style="flex:1;min-width:120px"><input type="email" class="mEmail" placeholder="電子郵件（可以之後再填）" value="${esc(a.email || '')}" autocapitalize="off" style="flex:1.4;min-width:180px"><button class="mAdd">新增成員</button></div>${msg(g.id)}
-      ${sids.length ? `<table style="margin-top:6px"><thead><tr><th>姓名</th><th>中文字</th><th>登入用電子郵件</th><th></th></tr></thead><tbody>${grpMemberRows(sids)}</tbody></table>` : ''}
+      ${sids.length ? `<table style="margin-top:6px">${GRP_HEAD}<tbody>${grpMemberRows(sids)}</tbody></table>` : ''}
       ${stopped(g.id).length ? `<details class="gStopped" style="margin-top:8px" ${helpOpen.has('stop' + g.id) ? 'open' : ''}><summary class="muted small">已停用（${stopped(g.id).length} 人，資料還在，登入看不到內容）</summary>${stopped(g.id).map(sid => `<div class="row small" data-sid="${esc(sid)}" style="margin-top:6px"><b style="flex:1">${esc(students[sid].name)}</b><button class="tiny gBack">恢復</button><button class="tiny quiet gKill">刪除</button></div>`).join('')}</details>` : ''}</div>`;
   });
   return h;
@@ -2218,10 +2229,8 @@ function render(){
         <td><b>${esc(s.name)}</b>${goals[id] && goals[id].text ? `<div class="small muted">🎯 ${esc(goals[id].text)}</div>` : ''}</td><td${s.pay === 'package' && s.remaining < 0 ? ' class="err"' : ''}>${esc(payText(s))}</td><td>${s.taught || 0} 堂</td>
         <td class="small" style="white-space:nowrap">${spanCell(s)}</td>
         <td>${r ? `<select class="zhSel" title="學生頁一打開時的中文字；學生自己改過就以他的為準"><option value="sc"${r.script !== 'tc' ? ' selected' : ''}>簡體</option><option value="tc"${r.script === 'tc' ? ' selected' : ''}>繁體</option></select>` : '<span class="muted small">—</span>'}</td>
-        <td class="em${emOpen.has(id) ? '' : ' closed'}">${emOpen.has(id)
-          ? `<div class="emRow"><input type="email" class="emIn" value="${esc(drafts[id] != null ? drafts[id] : (r ? r.email : ''))}" placeholder="student@example.com" autocapitalize="off"><button class="save${emDirty(id) ? '' : ' hidden'}">儲存</button></div>${ntCells(id, r)}`
-          : `<span class="emShow${r ? '' : ' small muted'}">${esc(r ? r.email : '未填電子郵件')}</span>`}<div class="small ${m && !m.ok ? 'err' : 'ok'}">${esc(m ? m.text : '')}</div></td>
-        <td class="acts"><button class="rowbtn emToggle">${emOpen.has(id) ? '收起' : '編輯'}</button><a class="rowbtn pv" href="index.html?preview=${encodeURIComponent(id)}" target="_blank" rel="noopener">預覽</a><button class="rowbtn nlSet" data-nl="${esc(id)}" title="還在上課但不會用學生日誌：收起來，不派作業、不寄信、不跳視窗">不用日誌</button></td></tr>`;
+        ${emCell(id, r, m)}
+        <td class="acts">${emBtns(id)}<button class="rowbtn nlSet" data-nl="${esc(id)}" title="還在上課但不會用學生日誌：收起來，不派作業、不寄信、不跳視窗">不用日誌</button></td></tr>`;
     });
     html += `</tbody></table></div>`;
     if(soloNo.length) html += `<div class="card" id="nlBox"><details><summary>不用日誌（${soloNo.length} 位）</summary><div class="small muted" style="margin:6px 0">還在上課，課表和堂數照常記。不會出現在派作業、問卷、年度回顧的名單，也不寄信、不跳視窗。</div>${soloNo.map(id => `<div class="row" style="padding:5px 0"><b>${esc(students[id].name)}</b><button class="tiny quiet nlBack" data-nl="${esc(id)}">改回有用日誌</button></div>`).join('')}</details></div>`;
