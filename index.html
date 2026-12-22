@@ -40,8 +40,10 @@ button.goalbtn{padding:2px 0;font-size:15px;text-align:left;text-decoration:none
 .sumcard .sumhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
 .sumcard .sumhead h2{margin:0}
 .sumcard .sumdate{color:var(--sub)}
-.sumcard .sumnav{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sumcard .sumnav{flex-basis:100%;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .sumcard .sumnav .muted{font-size:13px}
+.sumcard #sumFold{margin-left:auto}
+.sumcard.closed .sumhead{margin-bottom:0}
 .sumcard h3{font-size:14px;color:var(--sub);margin:12px 0 4px;font-weight:600}
 .sumcard .spt{margin:8px 0 2px;font-weight:600}
 .sumcard .sex{padding:5px 0 5px 10px;border-left:3px solid var(--line);margin:4px 0}
@@ -828,7 +830,7 @@ function renderHome(root){
     </div>
     <div class="colB">
     <div class="it" style="order:4">${learnTabsOn().length ? learnCardHtml(HOME_DOTS) : ''}</div>
-    <div class="it" style="order:2">${sumCardHtml()}${feat('hw') ? hwRemindHtml() : ''}${feat('sv') ? svCardHtml() : ''}</div>
+    <div class="it" style="order:2">${feat('hw') ? hwRemindHtml() : ''}${feat('sv') ? svCardHtml() : ''}${sumCardHtml()}</div>
     </div>
     ${les ? `<div class="colC">
     <div class="it" style="order:6"><div class="card">
@@ -1235,6 +1237,7 @@ function startSum(sid){
 function stopSum(){ if(unsubSum){ unsubSum(); unsubSum = null; } sumDocs = {}; sumLoaded = false; sumIdx = 0; }
 const SM = (k, p) => uiS(lsumT(lang, k, p));
 function sumPy(zh){ try{ return String(ptWord(zh) || '').replace(/\s*[。，、！？；：．「」『』（）]+/g, '').replace(/\s+/g, ' ').trim(); }catch(e){ return ''; } }
+let sumClosed = false;   // 「最近一堂課」收合狀態：不存檔，重新開網頁就是展開
 function sumCardHtml(){
   const list = lsumList(sumDocs);
   if(!list.length) return '';
@@ -1246,10 +1249,15 @@ function sumCardHtml(){
   const pts = d.points.map(p => `<div class="spt">${esc(p.n)}</div>` + (p.ex.length ? p.ex.map(e => `<div class="sex"><div class="zh">${esc(e.zh)} ${spk(e.zh)}</div><div class="py">${esc(sumPy(e.zh))}</div><div class="tr">${esc(lsumMean(e, lang))}</div></div>`).join('') : `<div class="muted" style="font-size:13px;margin-left:10px">${esc(SM('sumNoEx'))}</div>`)).join('');
   const words = d.vocab.length ? `<h3>${esc(SM('sumWords'))}</h3><div class="swd">${d.vocab.map(w => `<div><div class="zh">${esc(w.zh)} ${spk(w.zh)}</div><div class="py">${esc(w.py || sumPy(w.zh))}</div><div class="tr">${esc(lsumMean(w, lang))}</div></div>`).join('')}</div>` : '';
   const nav = list.length > 1 ? `<div class="sumnav"><button class="btn quiet" id="sumOlder" ${sumIdx >= list.length - 1 ? 'disabled' : ''}>${esc(SM('sumPrev'))}</button><span class="muted">${esc(SM('sumCount', { i: sumIdx + 1, n: list.length }))}</span><button class="btn quiet" id="sumNewer" ${sumIdx <= 0 ? 'disabled' : ''}>${esc(SM('sumNext'))}</button></div>` : '';
-  return `<div class="card sumcard"><div class="sumhead"><h2>${esc(SM('sumTitle'))}</h2><span class="sumdate">${esc(dateTxt)}</span>${nav}</div>${pts ? `<h3>${esc(SM('sumPoints'))}</h3>${pts}` : ''}${words}</div>`;
+  const fold = `<button class="btn quiet" id="sumFold" aria-expanded="${!sumClosed}">${esc(SM(sumClosed ? 'sumShow' : 'sumHide'))}</button>`;
+  const head = `<div class="sumhead"><h2>${esc(SM('sumTitle'))}</h2><span class="sumdate">${esc(dateTxt)}</span>${fold}${sumClosed ? '' : nav}</div>`;
+  if(sumClosed) return `<div class="card sumcard closed">${head}</div>`;
+  return `<div class="card sumcard">${head}${pts ? `<h3>${esc(SM('sumPoints'))}</h3>${pts}` : ''}${words}</div>`;
 }
 function bindSumCard(root){
   const o = root.querySelector('#sumOlder'), n = root.querySelector('#sumNewer');
+  const f = root.querySelector('#sumFold');
+  if(f) f.onclick = () => { sumClosed = !sumClosed; render(); };
   if(o) o.onclick = () => { sumIdx++; render(); };
   if(n) n.onclick = () => { sumIdx--; render(); };
   root.querySelectorAll('.sumcard [data-say]').forEach(b => b.onclick = () => speakZh(b.dataset.say));
@@ -1602,9 +1610,10 @@ function stopSv(){ if(unsubSv){ unsubSv(); unsubSv = null; } svDocs = {}; svLoad
 const svChip = d => `<span class="chip ${d.status === 'submitted' ? 'submitted' : 'todo'}">${esc(SVT(d.status === 'submitted' ? 'svStDone' : 'svStTodo'))}</span>`;
 
 function svCardHtml(){
-  const ids = Object.keys(svDocs).sort((a, b) => (svDocs[b].assignedAt || 0) - (svDocs[a].assignedAt || 0));
+  // 只列還沒填的；交出後就從首頁消失
+  const ids = Object.keys(svDocs).filter(id => svDocs[id].status !== 'submitted').sort((a, b) => (svDocs[b].assignedAt || 0) - (svDocs[a].assignedAt || 0));
   if(!ids.length) return '';
-  return `<div class="card"><h2>${esc(SVT('svTitle'))}</h2>` + ids.map(id => {
+  return `<div class="card svcard"><h2>${esc(SVT('svTitle'))}</h2>` + ids.map(id => {
     const d = svDocs[id], todo = d.status !== 'submitted' && !PREVIEW;
     return `<div class="hwitem"><div><div class="t">${esc(svZhS(d, d.title))}</div>${d.assignedAt ? `<div class="muted hwdate">${esc(SVT('svPosted'))}：${esc(fmtDay(d.assignedAt))}</div>` : ''}${svChip(d)}</div>
       <button class="btn ${todo ? '' : 'quiet'}" data-sv="${esc(id)}">${esc(SVT(todo ? 'svStart' : 'svView'))}</button></div>`;

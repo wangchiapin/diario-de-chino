@@ -412,6 +412,11 @@ def lsum_tests(browser, base):
     check('最新一堂：「下一堂」鍵不能按、「上一堂」可以按', page.locator('#sumNewer').is_disabled() and not page.locator('#sumOlder').is_disabled())
     page.click('#sumOlder'); page.wait_for_timeout(150)
     check('往前翻：看到舊的一堂', '把字句' in page.locator('.sumcard').inner_text() and 'Lo regañaron' not in page.locator('.sumcard').inner_text())
+    check('摘要預設展開，按鈕是「收合」那顆', page.locator('.sumcard .spt').count() > 0 and page.get_attribute('#sumFold', 'aria-expanded') == 'true')
+    shown = page.inner_text('#sumFold'); page.click('#sumFold'); page.wait_for_timeout(150)
+    check('收合：內容和翻頁鈕收起來，同一顆鈕換字', page.locator('.sumcard .spt, .sumcard .sumnav').count() == 0 and page.inner_text('#sumFold') != shown)
+    page.click('#sumFold'); page.wait_for_timeout(150)
+    check('再按一次：展開，停在原本那一堂', '把字句' in page.locator('.sumcard').inner_text() and page.inner_text('#sumFold') == shown)
     check('首頁沒有整張作業卡，只有提醒', page.locator('.hwremind').count() == 1 and page.locator('[data-hw]').count() == 0)
     page.click('#hwRemindGo'); page.wait_for_timeout(200)
     check('點提醒：進「學習」的作業分頁，看得到作業', page.locator('[data-lt=hw]').count() == 1 and page.locator('[data-hw=w1]').count() == 1)
@@ -1558,9 +1563,9 @@ def survey_tests(browser, base):
     page.click('#svYes'); page.wait_for_timeout(400)
     d2 = page.evaluate("window.__fb.store['%s']" % path)
     check('交出：狀態 submitted、有交出時間', d2['status'] == 'submitted' and d2.get('submittedAt'))
-    page.click('#svBack'); page.wait_for_timeout(100)
-    page.click('[data-sv]'); page.wait_for_timeout(200)
     check('交出後：鎖住（不能改）、顯示已交出', page.locator('textarea[data-id=q1]').is_disabled() and '交出了' in page.inner_text('#app') and page.locator('#svSubmit').count() == 0)
+    page.click('#svBack'); page.wait_for_timeout(150)
+    check('交出後：首頁的問卷卡片消失', page.locator('.svcard').count() == 0 and page.locator('[data-sv]').count() == 0 and page.locator('.hello').count() == 1)
     check('沒有錯誤訊息', not errs, errs); ctx.close()
 
     # 後台看結果
