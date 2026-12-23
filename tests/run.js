@@ -16,6 +16,7 @@ vm.runInContext(fs.readFileSync(path.join(root, 'portal-learn.js'), 'utf8'), ctx
 vm.runInContext(fs.readFileSync(path.join(root, 'portal-board.js'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'portal-lsum.js'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'portal-group.js'), 'utf8'), ctx);
+vm.runInContext(fs.readFileSync(path.join(root, 'portal-card.js'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'portal-survey.js'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'portal-pinyin.js'), 'utf8') + ';this.symToZhuyin = symToZhuyin;', ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'portal-theme.js'), 'utf8'), ctx);
@@ -1157,6 +1158,24 @@ vm.runInContext(fs.readFileSync(path.join(root, 'portal-recap.js'), 'utf8'), ctx
     assert.strictEqual(C('recapPages')(C('recapData')({ student: {}, placements: [] }), 'en', id, id).length, 5);
   });
 })();
+
+console.log('\n單字卡');
+test('單字池：合併作業和課後摘要，隱藏的字不放', () => {
+  const p = C('cardPool')([{ zh: '下雨', es: 'llover' }, { zh: '書', es: 'libro' }], [{ vocab: [{ zh: '下雨', en: 'rain' }, { zh: '餐廳', es: 'restaurante' }] }], ['書']);
+  assert.strictEqual(J(p), J([{ zh: '下雨', py: '', es: 'llover', en: 'rain' }, { zh: '餐廳', py: '', es: 'restaurante', en: '' }]));
+});
+test('抽字：沒抽過的優先，不夠才補最久以前的；不會重複', () => {
+  const pool = ['一', '二', '三', '四', '五'].map(zh => ({ zh })), z = a => Array.from(a, w => w.zh);
+  assert.deepStrictEqual(z(C('cardPick')(pool, ['一', '二', '三'], 3, [], () => 0)).sort(), ['一', '四', '五'].sort());
+  assert.strictEqual(C('cardPick')(pool, [], 3).length, 3);
+  assert.deepStrictEqual(z(C('cardPick')(pool.slice(0, 2), [], 3, [], () => 0.99)), ['一', '二']);
+  assert.deepStrictEqual(z(C('cardPick')(pool, [], 1, ['一', '二', '三', '四'])), ['五']);
+  assert.strictEqual(J(C('cardRemember')(['一', '二'], ['一', '三'])), J(['二', '一', '三']));
+});
+test('例句：只挑含這個字的，不重複', () => {
+  const e = { zh: '因為下雨了。' }, sums = [{ points: [{ ex: [e, { zh: '我吃飯。' }] }] }, { points: [{ ex: [e] }] }];
+  assert.strictEqual(C('cardExamples')(sums, '下雨').length, 1);
+});
 
 console.log('\n' + (failed ? '有 ' + failed + ' 項沒通過（通過 ' + passed + ' 項）' : '全部通過（' + passed + ' 項）') + '\n');
 process.exit(failed ? 1 : 0);

@@ -48,6 +48,17 @@ td.em.closed{min-width:0}
 @media(min-width:700px){.hwrow > .row > .toR{margin-left:auto}}   /* 電腦版：作業／問卷列的按鈕靠右 */
 .hwrow:first-of-type{border-top:0}
 .chip{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:var(--accent-soft);margin:2px 4px 2px 0}
+#cardBox{position:fixed;inset:0;z-index:40;background:rgba(40,36,28,.45);overflow:auto;padding:14px}
+.cardPanel{max-width:940px;margin:0 auto;background:var(--card);border-radius:12px;padding:16px}
+.cardPanel h2{margin:0;font-size:18px;color:var(--text);flex:1}
+.cardCols{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:18px;align-items:start;margin-top:10px}
+.cardZh{font-size:22px;flex:1}
+.cardPair{display:grid;grid-template-columns:1fr 1.3fr;gap:6px;margin-top:6px}
+.cardItem>input,.cardMode{width:100%;margin-top:6px}
+.cardMode,.cardPanel .row select{font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.cardSide{position:sticky;top:0}
+#cardCv{width:100%;height:auto;border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
+@media(max-width:720px){.cardCols{grid-template-columns:1fr}.cardSide{position:static}}
 #ntBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:50;width:min(420px,calc(100% - 24px));max-height:45vh;overflow:auto;box-sizing:border-box;background:#fff;border:1px solid #d9d3c5;border-radius:14px;padding:12px 14px;box-shadow:0 6px 24px rgba(60,50,30,.16)}
 #ntBar[hidden]{display:none}
 #ntLate>summary{cursor:pointer;font-weight:600}
@@ -204,6 +215,7 @@ td.em.closed{min-width:0}
 <script src="portal-survey.js"></script>
 <script src="portal-group.js"></script>
 <script src="portal-notify.js"></script>
+<script src="portal-card.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -480,7 +492,7 @@ function emCell(id, r, m){
     : `<span class="emShow${r ? '' : ' small muted'}">${esc(r ? r.email : '未填電子郵件')}</span>`}<div class="small ${m && !m.ok ? 'err' : 'ok'}">${esc(m ? m.text : '')}</div></td>`;
 }
 function emBtns(id){
-  return `<button class="rowbtn emToggle">${emOpen.has(id) ? '收起' : '編輯'}</button><a class="rowbtn pv" href="index.html?preview=${encodeURIComponent(id)}" target="_blank" rel="noopener">預覽</a>`;
+  return `<button class="rowbtn emToggle">${emOpen.has(id) ? '收起' : '編輯'}</button><a class="rowbtn pv" href="index.html?preview=${encodeURIComponent(id)}" target="_blank" rel="noopener">預覽</a><button class="rowbtn wcard" title="抽 3 個單字做成圖片，用 WhatsApp 傳給他">單字卡</button>`;
 }
 function grpHtml(active){
   const gs = grpList(groupsCfg);
@@ -929,6 +941,22 @@ async function delRun(wid){
 const VOC_MAX = 1500;
 const vocList = sid => lists[sid] || { v: 1, words: [], hideW: [], points: [], hideP: [] };
 const vocTotals = sid => learnTotals(hw[sid] || {}, vocList(sid));
+/* 單字卡（portal-card.js）：單字來自單字總表＋課後摘要，例句來自課後摘要 */
+async function openCard(sid, btn){
+  if(!students[sid]) return;
+  if(btn) btn.disabled = true;
+  let sums = [];
+  try{
+    const snap = await getDocs(collection(db, 'portal', uid, 'students', sid, 'lessonSums'));
+    const docs = {}; snap.forEach(d => docs[d.id] = d.data()); sums = lsumList(docs);
+  }catch(err){ console.error(err); }   // 讀不到摘要：照樣能用作業和老師清單的單字
+  try{ await ptLoad(); }catch(e){}
+  if(btn) btn.disabled = false;
+  if(!uid) return;
+  const r = roster[sid];
+  cardOpen({ sid, name: students[sid].name, lang: ntLang(r), script: r && r.script === 'tc' ? 'tc' : 'sc', phone: ntPhone(r),
+    pool: cardPool(vocTotals(sid).words, sums, vocList(sid).hideW), sums, ua: navigator.userAgent, touch: navigator.maxTouchPoints });
+}
 // 先查現成的：所有學生的練習單、老師清單裡，同一個字有西文意思就帶出來
 function vocFindEs(zh){
   for(const sid of Object.keys(students)){
@@ -2259,6 +2287,7 @@ function render(){
   });
   bindRecap(root);
   root.querySelectorAll('.nlSet, .nlBack').forEach(b => b.onclick = () => setNolog(b.dataset.nl, b.classList.contains('nlSet')));
+  root.querySelectorAll('.wcard').forEach(b => b.onclick = () => openCard(b.closest('tr').dataset.id, b));
   bindHw(root, using); bindSv(root, using); bindNud(root); bindReq(root); bindVoc(root); bindBb(root); bindGrp(root); bindGrpSet(root);
   root.querySelectorAll('tr[data-pid] .plDel').forEach(b => b.onclick = async () => {
     const id = b.closest('tr').dataset.pid;
@@ -2395,7 +2424,7 @@ function plcMarkSeen(){
   plcMark = seen.plc || seen.base;   // 這次打開期間，新的那幾列還是標「新」
   seenSave(Object.assign({}, seen, { plc: placements.reduce((t, r) => Math.max(t, r.ts || 0), Date.now()) }));
 }
-function stop(){ seen = null; plcMark = Infinity; seenBusy = false; nolog = {}; nologMsg = ''; unsubs.forEach(u => u()); unsubs = []; Object.keys(hwUnsubs).forEach(id => hwUnsubs[id]()); hwUnsubs = {}; hw = {}; Object.keys(svUnsubs).forEach(id => svUnsubs[id]()); svUnsubs = {}; sv = {}; surveys = {}; svRounds = {}; svResps = []; svTr = {}; svTrMsg = ''; svEdit = null; svPub = null; svView = null; svMsg = null; svAdj = null; svMerge = null; pool = {}; poolLoaded = false; admins = {}; reqs = {}; lists = {}; marks = {}; bbPosts = []; bbWall = []; bbDm = []; placements = []; goals = {}; notes = {}; noteDraft = {}; members = {}; membersLoaded = false; membersErr = false; dmSeen = {}; groupsCfg = null; groupsLoaded = false; grpDraft = { name: '', add: {}, rename: {} }; grpMsg = {}; grpSync = null; }
+function stop(){ cardClose(); seen = null; plcMark = Infinity; seenBusy = false; nolog = {}; nologMsg = ''; unsubs.forEach(u => u()); unsubs = []; Object.keys(hwUnsubs).forEach(id => hwUnsubs[id]()); hwUnsubs = {}; hw = {}; Object.keys(svUnsubs).forEach(id => svUnsubs[id]()); svUnsubs = {}; sv = {}; surveys = {}; svRounds = {}; svResps = []; svTr = {}; svTrMsg = ''; svEdit = null; svPub = null; svView = null; svMsg = null; svAdj = null; svMerge = null; pool = {}; poolLoaded = false; admins = {}; reqs = {}; lists = {}; marks = {}; bbPosts = []; bbWall = []; bbDm = []; placements = []; goals = {}; notes = {}; noteDraft = {}; members = {}; membersLoaded = false; membersErr = false; dmSeen = {}; groupsCfg = null; groupsLoaded = false; grpDraft = { name: '', add: {}, rename: {} }; grpMsg = {}; grpSync = null; }
 function start(){
   stop(); students = {}; roster = {}; studentsLoaded = rosterLoaded = false; loadErr = '';
   const onErr = err => { console.error(err); loadErr = err && err.code === 'permission-denied' ? '沒有權限讀取：Firestore 規則還沒加 portal 那段（見 README）。' : '讀取失敗，請重新整理。'; render(); };

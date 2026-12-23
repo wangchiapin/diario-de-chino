@@ -436,6 +436,51 @@ def lsum_tests(browser, base):
     check('沒有任何摘要：不顯示卡片', page.locator('.sumcard').count() == 0); ctx.close()
 
 
+def card_tests(browser, base):
+    print('\n單字卡')
+    teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True}}
+    V = lambda zh, es: {'zh': zh, 'es': es, 'en': 'x-' + es}
+    store = {'portal/%s/students/s1' % TID: {'v': 1, 'name': 'David', 'archived': False, 'pay': 'single', 'taught': 1, 'tz': '', 'lessons': []},
+             'portal/%s/roster/s1' % TID: {'email': 'd@example.com', 'name': 'David', 'wa': '+34 600 111 222', 'script': 'tc'},
+             'portal/%s/students/s2' % TID: {'v': 1, 'name': 'Liz', 'archived': False, 'pay': 'single', 'taught': 1, 'tz': '', 'lessons': []},
+             'portal/%s/students/s1/lessonSums/a' % TID: {'v': 1, 'date': '2026-12-17', 'createdAt': 1, 'updatedAt': 1,
+                 'points': [{'n': '因為', 'ex': [{'zh': '因為下雨了，所以我不能出去玩。', 'es': 'Como llovió, no salgo.', 'en': 'x'}]}],
+                 'vocab': [V('下雨', 'llover'), V('餐廳', 'restaurante'), V('舉手', 'levantar la mano'), V('學校', 'escuela')]}}
+    ctx, page, errs = new_page(browser, base_state(store, teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com'; window.__copied = []; window.__opened = [];"
+        "window.open = (u) => { window.__opened.push(u); return {}; };"
+        "Object.defineProperty(navigator, 'clipboard', { value: { write: async items => { const b = await items[0].getType('image/png'); window.__copied.push(b.size); } } });")
+    page.set_viewport_size({'width': 1280, 'height': 900})
+    page.goto(base + 'admin.html'); page.wait_for_timeout(900)
+    before = page.evaluate('JSON.stringify(window.__fb.store)')
+    page.click('tr[data-id=s1] .wcard'); page.wait_for_selector('#cardCv')
+    words = lambda: page.locator('.cardZh').all_inner_texts()
+    check('抽出 3 個不同的單字', len(set(words())) == 3, words())
+    check('拼音和西文翻譯已填好', all(page.locator('.cardPy').nth(i).input_value() and page.locator('.cardTr').nth(i).input_value() for i in range(3)))
+    old = words(); page.locator('.cardSwap').nth(0).click()
+    check('換一個：換成第 4 個字', words()[0] not in old and words()[1:] == old[1:], (old, words()))
+    h0 = page.evaluate("document.querySelector('#cardCv').height")
+    page.locator('.cardMode').nth(0).select_option('own')
+    page.fill('.cardOwnZh', '我喜歡我的學校。'); page.fill('.cardOwnTr', 'Me gusta mi escuela.')
+    check('自己打句子：自動加拼音', page.input_value('.cardOwnPy') != '')
+    check('加了例句，圖片變長', page.evaluate("document.querySelector('#cardCv').height") > h0)
+    page.select_option('#cardScript', 'sc'); page.select_option('#cardLang', 'en')
+    check('可以切簡體和英文', page.locator('.cardTr').nth(0).input_value().startswith('x-'))
+    page.click('#cardGo'); page.wait_for_timeout(500)
+    check('複製圖片並開這位學生的 WhatsApp', page.evaluate('window.__copied.length') == 1 and page.evaluate('window.__copied[0]') > 5000 and page.evaluate('window.__opened[0]').startswith('https://web.whatsapp.com/send?phone=34600111222'))
+    check('抽過的字記在瀏覽器', len(page.evaluate("JSON.parse(localStorage.getItem('dc.card.s1'))")) == 3)
+    with page.expect_download() as d: page.click('#cardDl')
+    check('可以下載 PNG', d.value.suggested_filename == 'repaso David.png')
+    check('單字卡不寫任何資料', page.evaluate('JSON.stringify(window.__fb.store)') == before)
+    if os.environ.get('SHOTS'): page.screenshot(path='/tmp/shots/card.png')
+    page.click('#cardX')
+    check('可以關閉', page.locator('#cardBox').count() == 0)
+    page.click('tr[data-id=s2] .wcard'); page.wait_for_selector('#cardBox')
+    check('沒有單字的學生：顯示說明', '還沒有單字' in page.inner_text('#cardBox'))
+    check('單字卡：沒有頁面錯誤', not errs, errs)
+    ctx.close()
+
+
 def notify_tests(browser, base):
     import json, time as _t
     print('\n通知：Email 與 WhatsApp 按鈕')
@@ -3710,7 +3755,7 @@ with sync_playwright() as p:
     preview_tests(browser, base)
     goal_tests(browser, base)
     lsum_tests(browser, base)
-    notify_tests(browser, base)
+    card_tests(browser, base); notify_tests(browser, base)
     hw_admin_tests(browser, base)
     hw_student_tests(browser, base)
     hw_grade_tests(browser, base)
