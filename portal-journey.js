@@ -55,19 +55,28 @@ function jyBadges(taught, since, today) {
   return out;
 }
 
-/* ───── 寶箱裡的台灣常用說法（拼音由 GoodTeacher 讀音規則現算） ───── */
-var JY_PHRASES = [
-  ['不好意思', 'Disculpa / perdón', 'Excuse me / sorry'], ['沒關係', 'No pasa nada', "It's okay"], ['加油', '¡Ánimo!', 'You can do it!'],
-  ['辛苦了', 'Gracias por tu esfuerzo', 'Thanks for your hard work'], ['歡迎光臨', 'Bienvenido (en tiendas)', 'Welcome (in shops)'],
-  ['內用還是外帶？', '¿Para aquí o para llevar?', 'For here or to go?'], ['要不要袋子？', '¿Quieres bolsa?', 'Do you want a bag?'],
-  ['半糖少冰', 'Media azúcar, poco hielo', 'Half sugar, less ice'], ['多少錢？', '¿Cuánto cuesta?', 'How much is it?'],
-  ['可以刷卡嗎？', '¿Puedo pagar con tarjeta?', 'Can I pay by card?'], ['吃飽了沒？', '¿Ya comiste? (saludo)', 'Have you eaten? (a greeting)'],
-  ['等一下', 'Espera un momento', 'Wait a moment'], ['真的假的？', '¿En serio?', 'Really?'], ['還好', 'Más o menos / no tanto', 'So-so / not really'],
-  ['不用了，謝謝', 'No, gracias', 'No, thank you'], ['我要這個', 'Quiero esto', "I'll take this one"],
-  ['這裡有人坐嗎？', '¿Está ocupado este asiento?', 'Is this seat taken?'], ['好好吃！', '¡Qué rico!', 'So delicious!'],
-  ['慢走', 'Que te vaya bien', 'Take care (to someone leaving)'], ['掰掰', 'Chao', 'Bye-bye']
+/* ───── 寶箱裡的激勵話（拼音由 GoodTeacher 讀音規則現算）。開一個寶箱＝學習力 +1 ───── */
+var JY_CHEERS = [
+  ['加油，你做得很好！', '¡Ánimo, lo estás haciendo muy bien!', "Keep it up, you're doing great!"],
+  ['今天也有進步喔！', '¡Hoy también has avanzado!', 'You made progress today too!'],
+  ['慢慢來，比較快。', 'Sin prisa se llega antes.', 'Slow and steady gets there faster.'],
+  ['你真的很棒！', '¡Eres genial!', "You're really great!"],
+  ['不要怕說錯，多說就會了。', 'No temas equivocarte: hablando se aprende.', "Don't fear mistakes; the more you speak, the better."],
+  ['每天一點點，很了不起。', 'Un poquito cada día es admirable.', 'A little every day is amazing.'],
+  ['你越來越厲害了！', '¡Cada vez lo haces mejor!', "You're getting better and better!"],
+  ['堅持下去，一定可以的！', '¡Sigue así, seguro que puedes!', 'Keep going, you can do it!'],
+  ['學中文不簡單，你很勇敢。', 'Aprender chino no es fácil: eres valiente.', "Learning Chinese isn't easy. You're brave."],
+  ['一步一步走，就到了。', 'Paso a paso se llega.', "Step by step, you'll get there."],
+  ['今天的你比昨天更好。', 'Hoy eres mejor que ayer.', 'You are better today than yesterday.'],
+  ['有練習，有差喔！', '¡Se nota que has practicado!', 'Your practice really shows!']
 ];
-function jyPhrase(station) { return JY_PHRASES[(Math.max(1, station) - 1) % JY_PHRASES.length]; }
+function jyCheer(station) { return JY_CHEERS[(Math.max(1, station) - 1) % JY_CHEERS.length]; }
+/* 走到了但還沒開的寶箱（從舊到新） */
+function jyUnopened(station, opened) {
+  var got = {}, out = [], k; (opened || []).forEach(function (n) { got[n] = 1; });
+  for (k = 1; k <= station; k++) if (!got[k]) out.push(k);
+  return out;
+}
 
 /* ───── Q 版人物 ───── */
 var JY_SKIN = ['#f9dcc0', '#efc39b', '#d9a577', '#b57a4f', '#8d5a3b'];
@@ -104,25 +113,23 @@ var JY_SCENES = [   // [招牌, 牆, 側面, 屋頂]
   ['傳統市場', '#e9d5c4', '#cbb09b', '#8b6fa8']
 ];
 var jyX = function (k) { return k % 2 ? 275 : 115; };
-function jyHouse(x, y, s, label) {
+function jyHouse(x, y, s) {
   return '<g transform="translate(' + x + ',' + y + ')"><ellipse cx="4" cy="3" rx="60" ry="10" fill="#0002"/><path d="M-42 0V-48H28V0Z" fill="' + s[1] + '"/><path d="M28 0V-48L48-60V-12Z" fill="' + s[2] + '"/>' +
     '<path d="M-50-46L-28-76H44L34-46Z" fill="' + s[3] + '"/><path d="M34-46L44-76L56-58Z" fill="' + s[2] + '"/><rect x="-16" y="-27" width="18" height="27" rx="3" fill="#7a4a36"/>' +
-    '<rect x="-38" y="-44" width="62" height="15" rx="4" fill="#fff8ea"/><text x="-7" y="-33" font-size="11" text-anchor="middle" fill="#5a3b28">' + label + '</text></g>';
+    '</g>';
 }
 /* 底部中心放在 (x, y)；在路右邊時左右翻面，讓店面朝著路 */
 function jyPic(src, x, y, w, h, flip) {
   return '<g transform="translate(' + x + ',' + y + ')' + (flip ? ' scale(-1,1)' : '') + '"><image href="' + src + '" x="' + (-w / 2) + '" y="' + (-h) + '" width="' + w + '" height="' + h + '"/></g>';
 }
-function jyTag(x, y, label) { return '<rect x="' + (x - 31) + '" y="' + y + '" width="62" height="16" rx="5" fill="#fff8ea"/><text x="' + x + '" y="' + (y + 12) + '" font-size="11" text-anchor="middle" fill="#5a3b28">' + label + '</text>'; }
 function jyTree(x, y) { return '<g transform="translate(' + x + ',' + y + ')"><ellipse rx="16" ry="5" fill="#0002"/><rect x="-4" y="-16" width="8" height="16" fill="#8a5a3a"/><circle cy="-29" r="18" fill="#6f9b63"/><circle cx="-6" cy="-35" r="8" fill="#83ae75"/></g>'; }
 function jyChest(x, y, open) {
   var lid = open ? '<path d="M-18-20Q-16-40 2-40L20-36Q4-36 0-18Z" fill="#c98b3c"/><ellipse cy="-19" rx="17" ry="5" fill="#ffd34d"/>' : '<path d="M-18-18Q-18-34 0-34Q18-34 18-18Z" fill="#c98b3c"/>';
   return '<ellipse cx="2" cy="2" transform="translate(' + x + ',' + y + ')" rx="24" ry="7" fill="#0002"/><g transform="translate(' + x + ',' + y + ')"><rect x="-18" y="-18" width="36" height="20" rx="3" fill="#a96a2c"/>' + lid + '<rect x="-4" y="-21" width="8" height="10" rx="2" fill="#ffd34d"/></g>';
 }
-/* o = { score, avatar, name, goal, conv(中文字轉換) }。回傳 SVG；人物外面包 id="jyMe"，寶箱帶 data-chest="站號"（只有到過的能按） */
+/* o = { score, avatar, name, goal, opened:[開過的站號] }。回傳 SVG；人物外面包 id="jyMe"，寶箱帶 data-chest="站號"（只有到過的能按）；沒開的會發亮，開過的是打開的樣子 */
 function jyMapSvg(o) {
   var sc = o.score, st = sc.station, lo = Math.max(0, st - 8), hi = st + 3, H = (hi - lo) * JY_GAP + 230;
-  var conv = o.conv || function (s) { return s; };
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var Y = function (k) { return H - 60 - (k - lo) * JY_GAP; };
   var s = '<svg class="jymap" viewBox="0 0 ' + JY_W + ' ' + H + '" width="100%" xmlns="http://www.w3.org/2000/svg"><rect width="' + JY_W + '" height="' + H + '" fill="#d9e4bd"/>';
@@ -133,12 +140,15 @@ function jyMapSvg(o) {
   });
   for (k = lo; k <= hi; k++) {   // 房子放在路的另一側
     var right = !(k % 2), sx = right ? 325 : 62, sy = Y(k) - 8, scn = JY_SCENES[k % JY_SCENES.length], pic = JY_IMG[scn[0]];
-    if (pic) s += jyPic(pic[0], sx, sy + 4, pic[1], pic[2], right) + jyTag(sx, sy - 8, esc(conv(scn[0]))) + jyPic(pic[3], right ? 48 : 342, sy + 14, pic[4], pic[5], false);
-    else s += jyHouse(sx, sy, scn, esc(conv(scn[0]))) + jyTree(right ? 40 : 352, Y(k) - 70);
+    if (pic) s += jyPic(pic[0], sx, sy + 4, pic[1], pic[2], right) + jyPic(pic[3], right ? 48 : 342, sy + 14, pic[4], pic[5], false);
+    else s += jyHouse(sx, sy, scn) + jyTree(right ? 40 : 352, Y(k) - 70);
   }
+  var got = {}; (o.opened || []).forEach(function (n) { got[n] = 1; });
   for (k = Math.max(1, lo); k <= hi; k++) {
-    var open = k <= st;
-    s += '<g ' + (open ? 'data-chest="' + k + '" role="button" tabindex="0" style="cursor:pointer"' : '') + '>' + jyChest(jyX(k), Y(k), open) + '</g>';
+    var reached = k <= st, ready = reached && !got[k];
+    s += '<g ' + (reached ? 'data-chest="' + k + '" data-state="' + (ready ? 'ready' : 'open') + '" role="button" tabindex="0" style="cursor:pointer"' : '') + '>' +
+      (ready ? '<circle cx="' + jyX(k) + '" cy="' + (Y(k) - 14) + '" r="31" fill="#ffd34d" opacity=".45"><animate attributeName="opacity" values=".15;.65;.15" dur="1.6s" repeatCount="indefinite"/></circle>' : '') +
+      jyChest(jyX(k), Y(k), reached && !ready) + '</g>';
   }
   // 人物在本站和下一站中間，依分數比例；剛到站時站在寶箱旁邊一點
   var f = 0.12 + 0.76 * (sc.into / JY_STEP), x = jyX(st) + (jyX(st + 1) - jyX(st)) * f, yy = Y(st) - JY_GAP * f;
@@ -150,16 +160,16 @@ function jyMapSvg(o) {
 
 /* ───── 介面文字 ───── */
 var JY_I18N = {
-  es: { title: 'Mi camino', open: 'Ver', back: '‹ Volver', station: 'Parada {n}', left: 'Te faltan {n} puntos para la parada {k}', pts: '{n} puntos', goal: 'Meta', me: 'Mi personaje', done: 'Listo', save: 'Guardando…', saveErr: 'No se pudo guardar',
+  es: { power: 'Poder de estudio', chestsLeft: 'Cofres sin abrir: {n}', plus: 'Poder de estudio +1', title: 'Mi camino', open: 'Ver', back: '‹ Volver', station: 'Parada {n}', left: 'Te faltan {n} puntos para la parada {k}', pts: '{n} puntos', goal: 'Meta', me: 'Mi personaje', done: 'Listo', save: 'Guardando…', saveErr: 'No se pudo guardar',
     skin: 'Piel', hair: 'Peinado', hairc: 'Color de pelo', shirt: 'Ropa', glasses: 'Gafas', how: '¿Cómo ganar puntos?', close: 'Cerrar', badges: 'Logros', lessons: '{n} clases', half: 'Medio año aprendiendo', years: '{n} año(s) aprendiendo',
     lesson: 'Una clase', hw: 'Entregar una tarea', review: 'Repasar {m} tarjetas (1 vez al día)', test: 'Hacer la prueba de nivel (1 vez al mes)', sv: 'Responder una encuesta', wall: 'Escribir en el muro (1 vez a la semana)' },
-  en: { title: 'My journey', open: 'Open', back: '‹ Back', station: 'Stop {n}', left: '{n} points to stop {k}', pts: '{n} points', goal: 'Goal', me: 'My character', done: 'Done', save: 'Saving…', saveErr: 'Could not save',
+  en: { power: 'Study power', chestsLeft: 'Chests to open: {n}', plus: 'Study power +1', title: 'My journey', open: 'Open', back: '‹ Back', station: 'Stop {n}', left: '{n} points to stop {k}', pts: '{n} points', goal: 'Goal', me: 'My character', done: 'Done', save: 'Saving…', saveErr: 'Could not save',
     skin: 'Skin', hair: 'Hairstyle', hairc: 'Hair colour', shirt: 'Clothes', glasses: 'Glasses', how: 'How to earn points', close: 'Close', badges: 'Milestones', lessons: '{n} classes', half: 'Half a year of Chinese', years: '{n} year(s) of Chinese',
     lesson: 'Take a class', hw: 'Hand in homework', review: 'Review {m} cards (once a day)', test: 'Take the level test (once a month)', sv: 'Answer a survey', wall: 'Post on the wall (once a week)' },
-  tc: { title: '我的旅程', open: '打開', back: '‹ 返回', station: '第 {n} 站', left: '再 {n} 分就到第 {k} 站', pts: '{n} 分', goal: '目標', me: '我的人物', done: '完成', save: '儲存中…', saveErr: '沒有存成功',
+  tc: { power: '學習力', chestsLeft: '還有 {n} 個寶箱沒開', plus: '學習力 +1', title: '我的旅程', open: '打開', back: '‹ 返回', station: '第 {n} 站', left: '再 {n} 分就到第 {k} 站', pts: '{n} 分', goal: '目標', me: '我的人物', done: '完成', save: '儲存中…', saveErr: '沒有存成功',
     skin: '膚色', hair: '髮型', hairc: '髮色', shirt: '衣服', glasses: '眼鏡', how: '怎麼拿分？', close: '關閉', badges: '里程碑', lessons: '上課 {n} 堂', half: '學中文半年', years: '學中文 {n} 年',
     lesson: '上一堂課', hw: '交一份作業', review: '複習 {m} 張單字卡（一天一次）', test: '做能力測驗（一個月一次）', sv: '填一份問卷', wall: '在留言板留言（一週一次）' },
-  sc: { title: '我的旅程', open: '打开', back: '‹ 返回', station: '第 {n} 站', left: '再 {n} 分就到第 {k} 站', pts: '{n} 分', goal: '目标', me: '我的人物', done: '完成', save: '储存中…', saveErr: '没有存成功',
+  sc: { power: '学习力', chestsLeft: '还有 {n} 个宝箱没开', plus: '学习力 +1', title: '我的旅程', open: '打开', back: '‹ 返回', station: '第 {n} 站', left: '再 {n} 分就到第 {k} 站', pts: '{n} 分', goal: '目标', me: '我的人物', done: '完成', save: '储存中…', saveErr: '没有存成功',
     skin: '肤色', hair: '发型', hairc: '发色', shirt: '衣服', glasses: '眼镜', how: '怎么拿分？', close: '关闭', badges: '里程碑', lessons: '上课 {n} 堂', half: '学中文半年', years: '学中文 {n} 年',
     lesson: '上一堂课', hw: '交一份作业', review: '复习 {m} 张单字卡（一天一次）', test: '做能力测验（一个月一次）', sv: '填一份问卷', wall: '在留言板留言（一周一次）' }
 };
