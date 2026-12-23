@@ -196,6 +196,36 @@ td.em.closed{min-width:0}
 .hline h2{margin:0}
 .hline details.help{margin:0}
 .hline details.help>.hb{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:5;margin:0;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;box-shadow:0 4px 14px rgba(0,0,0,.08)}
+/* 手機版學生分頁：卡片壓矮（姓名＋剩幾堂一行、已上＋上多久＋繁簡一行、按鈕一排），學生網址只留複製鈕 */
+@media (max-width:640px){
+  .stuhead{position:relative;display:grid;grid-template-columns:auto auto 1fr;gap:6px 8px;align-items:center;margin-bottom:8px}
+  .stuhead>div:first-child,.stuhead .hline,.stuhead .urlbox,.stuhead .urlbox .row{display:contents}
+  .stuhead>div:first-child details.help,.stuhead .urlbox h2,.stuhead .urlbox input{display:none}
+  .stuhead>div:first-child h2{grid-column:1;grid-row:1;margin:0}
+  .stuhead .urlbox details.help{grid-column:2;grid-row:1;margin:0}
+  .stuhead .urlbox button{grid-column:3;grid-row:1;justify-self:end;padding:6px 10px;white-space:nowrap}
+  .stuhead>div:first-child>div{grid-column:1/-1;margin:0!important}
+  .stuT tr{display:flex;flex-wrap:wrap;align-items:center;padding:8px 10px;margin-bottom:8px}
+  .stuT tr::after{content:"";width:100%;order:1}   /* 第一行只放姓名和剩幾堂，其他從下一行開始 */
+  .stuT td{padding:1px 0;order:2}
+  .stuT td.nm{order:0;flex:1 1 0;min-width:0}
+  .stuT td.py{order:0;padding-left:8px}
+  .stuT td.tg{font-size:13px;color:var(--sub);white-space:nowrap}
+  .stuT td.tg::before{content:"已上 "}
+  .stuT td.sp{flex:1 1 0;min-width:0;font-size:13px;color:var(--sub);white-space:normal!important}
+  .stuT td.sp div{display:inline}
+  .stuT td.sp div:first-child::before{content:"・"}
+  .stuT td.sp div+div{display:inline-block}
+  .stuT td.sp div+div::before{content:"（"}
+  .stuT td.sp div+div::after{content:" 起）"}
+  .stuT td.zh{margin-left:auto;padding-left:8px}
+  .stuT td.em,.stuT td.acts{width:100%}
+  .stuT td.em{font-size:13px;overflow-wrap:anywhere}
+  .stuT td.em>.err:empty,.stuT td.em>.ok:empty{display:none}
+  .stuT td.acts{display:flex;gap:6px;padding-top:6px}
+  .stuT td.acts .rowbtn{flex:1 1 auto;text-align:center;margin:0;padding:4px 6px}
+  .stuT td.nosub{display:none}
+}
 </style>
 </head>
 <body>
@@ -2242,8 +2272,8 @@ function render(){
       <li>在下面的表格，幫每位學生填上他登入用的電子郵件，按「儲存」。</li>
       <li>填了電子郵件的學生，才看得到自己的課表和付費狀況；看不到別人的。</li>
       <li>學生資料來自日誌；日誌開著時，有變動約 1 分鐘內會自動更新。</li>
-    </ol>`)}</div>
-    <div class="row"><input id="link" readonly value="${esc(studentUrl())}" style="flex:1;min-width:200px"><button id="copy">複製</button></div></div>`;
+    </ol>${missingTz.length ? '<div class="mlb">還沒設定所在地的學生：學生頁會先用他們裝置的時區；到日誌「課表及學生設定」選好所在地就會自動帶入。</div>' : ''}`)}</div>
+    <div class="row"><input id="link" readonly value="${esc(studentUrl())}" style="flex:1;min-width:200px"><button id="copy">複製<span class="mlb">學生網址</span></button></div></div>`;
   let html = '';
 
 
@@ -2253,13 +2283,13 @@ function render(){
     html += recapAdminHtml(soloUse);   // 年度回顧放最上面
     html += `<div class="card"><div class="stuhead"><div><div class="hline"><h2>對照表(${solo.length}位在學)</h2>${missingTz.length ? helpBox('tz', '學生頁會先用他們裝置的時區；到日誌「課表及學生設定」選好所在地就會自動帶入。') : ''}</div>${nologMsg ? `<div class="small err">${esc(nologMsg)}</div>` : ''}
       <div class="muted small syncAt" style="margin-bottom:6px">日誌最後更新：${esc(fmtTime(lastSync))}${missingTz.length ? `；<span class="noTz">還沒設定所在地：${esc(missingTz.join('、'))}</span>` : ''}</div></div>${urlBox}</div>
-      <table><thead><tr><th>學生</th><th>付費</th><th>已上</th><th>上了多久</th><th>中文字</th><th>登入用電子郵件</th><th></th></tr></thead><tbody>`;
+      <table class="stuT"><thead><tr><th>學生</th><th>付費</th><th>已上</th><th>上了多久</th><th>中文字</th><th>登入用電子郵件</th><th></th></tr></thead><tbody>`;
     soloUse.forEach(id => {
       const s = students[id], r = roster[id], m = rowMsg[id];
       html += `<tr data-id="${esc(id)}">
-        <td><b>${esc(s.name)}</b>${goals[id] && goals[id].text ? `<div class="small muted">🎯 ${esc(goals[id].text)}</div>` : ''}</td><td${s.pay === 'package' && s.remaining < 0 ? ' class="err"' : ''}>${esc(payText(s))}</td><td>${s.taught || 0} 堂</td>
-        <td class="small" style="white-space:nowrap">${spanCell(s)}</td>
-        <td>${r ? `<select class="zhSel" title="學生頁一打開時的中文字；學生自己改過就以他的為準"><option value="sc"${r.script !== 'tc' ? ' selected' : ''}>簡體</option><option value="tc"${r.script === 'tc' ? ' selected' : ''}>繁體</option></select>` : '<span class="muted small">—</span>'}</td>
+        <td class="nm"><b>${esc(s.name)}</b>${goals[id] && goals[id].text ? `<div class="small muted">🎯 ${esc(goals[id].text)}</div>` : ''}</td><td class="py${s.pay === 'package' && s.remaining < 0 ? ' err' : ''}">${esc(payText(s))}</td><td class="tg">${s.taught || 0} 堂</td>
+        <td class="small sp${/^\d{4}-\d{2}-\d{2}$/.test(String(s.since || '')) ? '' : ' nosub'}" style="white-space:nowrap">${spanCell(s)}</td>
+        <td class="zh${r ? '' : ' nosub'}">${r ? `<select class="zhSel" title="學生頁一打開時的中文字；學生自己改過就以他的為準"><option value="sc"${r.script !== 'tc' ? ' selected' : ''}>簡體</option><option value="tc"${r.script === 'tc' ? ' selected' : ''}>繁體</option></select>` : '<span class="muted small">—</span>'}</td>
         ${emCell(id, r, m)}
         <td class="acts">${emBtns(id)}<button class="rowbtn nlSet" data-nl="${esc(id)}" title="還在上課但不會用學生日誌：收起來，不派作業、不寄信、不跳視窗">不用日誌</button></td></tr>`;
     });
@@ -2300,7 +2330,7 @@ function render(){
 
   const pc = $('plCopy'); if(pc) pc.onclick = async () => { try{ await navigator.clipboard.writeText(placementUrl()); pc.textContent = '已複製'; }catch(e){ $('plLink').select(); } };
   const pe = $('plCopyEn'); if(pe) pe.onclick = async () => { try{ await navigator.clipboard.writeText(placementUrl() + '&lang=en'); pe.textContent = '已複製'; }catch(e){ $('plLinkEn').select(); } };
-  const c = $('copy'); if(c) c.onclick = async () => { try{ await navigator.clipboard.writeText(studentUrl()); c.textContent = '已複製'; }catch(e){ $('link').select(); } };
+  const c = $('copy'); if(c) c.onclick = async () => { try{ await navigator.clipboard.writeText(studentUrl()); c.textContent = '已複製'; }catch(e){ $('link').style.display = 'block'; $('link').select(); } };
   root.querySelectorAll('tr[data-id]').forEach(tr => {
     const id = tr.dataset.id;
     // 還沒按「儲存」的字先記著，日誌更新、畫面重畫時才不會被洗掉
