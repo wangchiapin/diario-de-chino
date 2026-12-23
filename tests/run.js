@@ -1085,6 +1085,27 @@ test('訂閱比對：舊的過期、新的有效 → 不停用；別組還有效
   assert.strictEqual(p.add.length, 0);
 });
 
+test('訂閱比對：一對一學生掛上訂閱；連好的只更新、絕不停用（含用不同信箱）', () => {
+  const m = (e, x) => ({ email: e, expiresAt: x, groupId: 'v', name: e });
+  const p = C('grpSubPlan')({ today: '2026-12-11', gid: 'g', subIds: ['v'],
+    subMembers: [m('same@x.com', '2027-01-01'), m('pay@x.com', '2027-01-01'), m('gone@x.com', '2026-12-01')],
+    students: { s1: { name: 'Same' }, s2: { name: 'Dos' }, s3: { name: 'Gone' } },
+    roster: { s1: { email: 'same@x.com' }, s2: { email: 'dos@x.com', subGroup: 'g', subEmail: 'pay@x.com' }, s3: { email: 'gone@x.com', subGroup: 'g' } } });
+  assert.strictEqual(J(p.attach.map(x => x.sid)), '["s1"]');
+  assert.strictEqual(J(p.update.map(x => [x.sid, x.expires])), '[["s2","2027-01-01"],["s3","2026-12-01"]]');
+  assert.strictEqual(p.add.length + p.stop.length + p.taken.length, 0);
+});
+test('連一對一：登入用一對一的信箱、訂閱用群組的；一對一沒信箱就沿用群組的；都沒有就不能連', () => {
+  const f = C('grpLinkFields');
+  let r = f({ email: 'Pay@x.com', subExpires: '2027-01-01' }, { email: 'a@x.com', script: 'tc' }, 'g');
+  assert.strictEqual(J([r.email, r.subEmail, r.subGroup, r.subExpires, r.script]), '["a@x.com","pay@x.com","g","2027-01-01","tc"]');
+  r = f({ email: 'b@x.com' }, undefined, 'g');
+  assert.strictEqual(J([r.email, r.subEmail]), '["b@x.com","b@x.com"]');
+  assert.strictEqual(f({}, {}, 'g'), null);
+  assert.strictEqual(C('grpSubActive')({ subExpires: '2026-12-11' }, '2026-12-11'), false);
+  assert.strictEqual(C('grpSubActive')({}, '2026-12-11'), true);
+});
+
 console.log('\n課後摘要');
 test('lsumBuild：文法點、例句（照名稱對上）、單字；沒有 undefined', () => {
   const hd = { grammar: '把字句＋被字句', vocab: [{ zh: '書', es: 'libro', en: 'book' }, { zh: '桌子', es: 'mesa' }] };

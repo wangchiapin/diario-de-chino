@@ -2724,7 +2724,7 @@ def sync_tests(browser, base):
     check('按同步：跳 Google 登入、列出訂閱群組', ['popup'] in get('window.__fb.sent') and 'VIP' in page.inner_text(card) and '基礎' in page.inner_text(card))
     page.check(card + ' .gSub[value=v]'); page.click(card + ' .gDiff'); page.wait_for_timeout(200)
     box = page.inner_text(card + ' .gSyncBox')
-    check('差異清單：新增、恢復、停用、沒 Email、已給別人、不動', all(t in box for t in ('要新增（1）', '要恢復（續訂了）（1）', '要停用（1）', 'SinCorreo', 'Email 已經給了別的學生', 'Manual')) and 'OtroGrupo' not in box, box)
+    check('差異清單：新增、恢復、停用、沒 Email、已給別人、不動', all(t in box for t in ('要新增（1）', '要恢復（續訂了）（1）', '要停用（1）', 'SinCorreo', '一對一學生，掛上訂閱', 'Manual')) and 'OtroGrupo' not in box, box)
     check('看清單時什麼都還沒改', not get("window.__fb.store['%sstudents/grp_ven'].archived" % P))
     page.screenshot(path='/tmp/shot_sync_m.png', full_page=True)
     page.click(card + ' .gApply'); page.wait_for_timeout(600)
@@ -3286,6 +3286,114 @@ def goal_tests(browser, base):
     check('後台：平常日自動 → 顯示沒有節慶、原本的樣子', '沒有節慶' in page.inner_text('[data-p=set]'))
     check('沒有錯誤訊息', not errs, errs); ctx.close()
 
+def link_tests(browser, base):
+    print('\n群組成員連一對一')
+    teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True},
+               'ana@example.com': {'password': 'x', 'uid': 'u_ana', 'emailVerified': True}}
+    P = 'portal/%s/' % TID
+    store = {P + 'config/groups': {'v': 1, 'list': {'g_1': {'name': '中文健身房', 'on': {}, 'createdAt': 1}}},
+             P + 'students/grp_a': {'v': 1, 'group': 'g_1', 'name': 'Ana G', 'archived': False, 'lessons': []},
+             P + 'roster/grp_a': {'email': 'pay@example.com', 'name': 'Ana G', 'group': 'g_1', 'subExpires': day(20), 'subPlan': 'monthly', 'subLevel': 'vip'},
+             P + 'students/grp_a/hw/wOld': {'name': '舊作業', 'status': 'todo', 'items': [], 'ts': 1},
+             P + 'students/s9': {'v': 1, 'name': 'Ana Uno', 'archived': False, 'lessons': [], 'pay': 'single'},
+             P + 'roster/s9': {'email': 'ana@example.com', 'name': 'Ana Uno'},
+             'subscription:sub_groups/v': {'name': 'VIP'},
+             'subscription:sub_members/m1': {'groupId': 'v', 'name': 'Ana G', 'email': 'pay@example.com', 'expiresAt': day(50), 'plan': 'monthly', 'archived': False},
+             'subscription:sub_members/m2': {'groupId': 'v', 'name': 'Pedro S', 'email': 'pedro@example.com', 'expiresAt': day(10), 'archived': False},
+             P + 'students/grp_a/sv/r1': {'rid': 'r1', 'title': '舊問卷', 'qs': [], 'status': 'todo', 'answers': {}},
+             P + 'svRounds/r1': {'title': '舊問卷', 'qs': [], 'sids': ['grp_a'], 'createdAt': 1},
+             P + 'dm/d1': {'sid': 'grp_a', 'from': 's', 'text': 'hola', 'ts': 5},
+             P + 'goals/grp_a': {'v': 1, 'text': '群組目標', 'updatedAt': 1},
+             P + 'lists/grp_a': {'v': 1, 'words': [{'zh': '貓'}], 'hideW': [], 'points': [], 'hideP': []},
+             P + 'lists/s9': {'v': 1, 'words': [{'zh': '狗'}], 'hideW': [], 'points': [], 'hideP': []}}
+    ctx, page, errs = new_page(browser, base_state(store, teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com'; try{ localStorage.setItem('dc.adminTab', 'grp'); }catch(e){}")
+    page.on('dialog', lambda d: d.accept())
+    page.goto(base + 'admin.html'); page.wait_for_timeout(700)
+    get = lambda k: page.evaluate('k => window.__fb.store[k] || null', P + k)
+    card = '.card[data-gid=g_1]'
+    page.click(card + ' tr[data-id=grp_a] .mLink')
+    page.screenshot(path='/tmp/shot_link_pick.png', full_page=True)
+    page.select_option(card + ' .lkSel', 's9'); page.click(card + ' .lkOk'); page.wait_for_timeout(800)
+    r = get('roster/s9')
+    check('連結：一對一那筆記著群組、訂閱信箱和到期日，登入信箱不變', r['email'] == 'ana@example.com' and r['subEmail'] == 'pay@example.com' and r['subGroup'] == 'g_1' and r['subExpires'] == day(20), r)
+    check('舊作業複製過去', get('students/s9/hw/wOld')['name'] == '舊作業')
+    check('舊的群組那筆停用保留，信箱放掉', get('students/grp_a')['archived'] is True and get('roster/grp_a') is None and get('students/grp_a/hw/wOld') is not None)
+    check('單字清單兩邊合併', sorted(w['zh'] for w in get('lists/s9')['words']) == ['狗', '貓'], get('lists/s9'))
+    check('目標、問卷、私訊帶過去', get('goals/s9')['text'] == '群組目標' and get('students/s9/sv/r1')['title'] == '舊問卷' and get('svRounds/r1')['sids'] == ['s9']
+          and get('dm/mv_d1')['sid'] == 's9' and get('dm/d1') is None)
+    t = page.inner_text(card)
+    check('群組分頁列出他：一對一、訂閱資訊、訂閱簿信箱', all(x in t for x in ('Ana Uno', '一對一', 'VIP 群組', 'pay@example.com', '（1 人）')), t)
+    stu = page.text_content('[data-p=stu]')
+    check('學生分頁有他，但沒有訂閱資訊', 'Ana Uno' in stu and 'VIP 群組' not in stu and 'pay@example.com' not in stu)
+    page.screenshot(path='/tmp/shot_link_done.png', full_page=True)
+    page.click(card + ' .gSync'); page.wait_for_timeout(300); page.check(card + ' .gSub[value=v]'); page.click(card + ' .gDiff'); page.wait_for_timeout(200)
+    box = page.inner_text(card + ' .gSyncBox')
+    check('同步：不重複新增；同信箱的一對一學生列在「掛上訂閱」', '掛上訂閱' in box and 'Pedro' in box and '要新增' not in box and '要停用' not in box, box)
+    page.click(card + ' .gApply'); page.wait_for_timeout(600)
+    check('用不同信箱的人照訂閱簿更新到期日', get('roster/s9')['subExpires'] == day(50))
+    check('同信箱的一對一學生掛上訂閱', get('roster/s1')['subGroup'] == 'g_1' and get('roster/s1')['subExpires'] == day(10) and get('roster/s1')['nudge'] == {'on': False})
+    st = page.evaluate("(() => Object.keys(window.__fb.store))()")
+    check('沒有多建任何群組成員', len([k for k in st if k.startswith(P + 'students/grp_') and k.count('/') == 3]) == 1)
+    tab(page, 'sv')
+    if page.locator('[data-a=newTpl]').count():
+        page.click('[data-p=sv] [data-a=newTpl] >> nth=0'); page.wait_for_timeout(400)
+        if page.locator('#svCancel').count(): page.click('#svCancel')
+    tab(page, 'grp')
+    email = page.locator(card + ' tr[data-id=s9]')
+    check('連好的那列只有預覽和取消連結', email.locator('.mUnlink').count() == 1 and email.locator('.mDel').count() == 0 and email.locator('.emToggle').count() == 0)
+    page.click(card + ' tr[data-id=s9] .mUnlink'); page.wait_for_timeout(700)
+    r = get('roster/s9')
+    check('取消連結：一對一那筆拿掉訂閱欄位', r['email'] == 'ana@example.com' and not any(k.startswith('sub') for k in r) and 'linkedFrom' not in r, r)
+    check('取消連結：原本的群組成員恢復，拿回訂閱信箱', get('students/grp_a')['archived'] is False and get('roster/grp_a')['email'] == 'pay@example.com')
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+
+    print('\n連好的學生：學生頁')
+    store = {P + 'config/groups': {'v': 1, 'list': {'g_1': {'name': '中文健身房', 'on': {}, 'createdAt': 1}}},
+             P + 'students/s9': {'v': 1, 'name': 'Ana Uno', 'archived': False, 'lessons': [], 'pay': 'single'},
+             P + 'roster/s9': {'email': 'ana@example.com', 'name': 'Ana Uno', 'subGroup': 'g_1', 'subExpires': day(20), 'subPlan': 'monthly', 'subLevel': 'vip'}}
+    ctx, page, errs = new_page(browser, base_state(store, teacher))
+    page.add_init_script("window.__fb.autoLogin = 'ana@example.com';")
+    page.goto(base + 'index.html?t=' + TID); page.wait_for_timeout(900)
+    if page.locator('#nudX').count(): page.click('#nudX')
+    t = page.inner_text('.subcard') if page.locator('.subcard').count() else ''
+    check('一對一學生看得到訂閱卡片和群組名稱', 'Grupo VIP' in t and '中文健身房' in t, t)
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+
+    print('\n一對一停課、群組還在／也停了')
+    for left in (20, -1):
+        tag = '群組還在：' if left > 0 else '兩邊都停：'
+        store = {P + 'config/groups': {'v': 1, 'list': {'g_1': {'name': '中文健身房', 'on': {}, 'createdAt': 1}}},
+                 P + 'students/s9': {'v': 1, 'name': 'Ana Uno', 'archived': True, 'pay': '', 'remaining': None, 'taught': 3, 'since': '2026-01-01', 'tz': '', 'lessons': [], 'next': None,
+                                     'log': [{'d': '2026-03-01', 'p': '把字句'}]},
+                 P + 'roster/s9': {'email': 'ana@example.com', 'name': 'Ana Uno', 'subGroup': 'g_1', 'subExpires': day(left), 'subPlan': 'monthly'},
+                 P + 'students/s9/hw/wOld': {'title': 'Tarea vieja', 'status': 'todo', 'items': [], 'ts': 1}}
+        ctx, page, errs = new_page(browser, base_state(store, teacher))
+        page.add_init_script("window.__fb.autoLogin = 'ana@example.com';")
+        page.goto(base + 'index.html?t=' + TID); page.wait_for_timeout(1000)
+        if page.locator('#nudX').count(): page.click('#nudX')
+        t = page.inner_text('#app')
+        check(tag + '不是空白的停課頁，舊作業還在、沒有課表', page.locator('#learnGo').count() == 1 and page.locator('#hwRemindGo, .hello').count() >= 1 and page.locator('#calPrev').count() == 0, t)
+        check(tag + '留言區只在訂閱有效時出現', ('Tablón' in t) == (left > 0), t)
+        page.click('#learnGo'); page.wait_for_timeout(500)
+        t = page.inner_text('#app')
+        check(tag + '舊上課紀錄看得到', '把字句' in t, t)
+        page.click('[data-lt=hw]'); page.wait_for_timeout(400)
+        t = page.inner_text('#app')
+        check(tag + '舊作業看得到', 'Tarea vieja' in t, t)
+        check(tag + '沒有錯誤訊息', not errs, errs); ctx.close()
+
+        ctx, page, errs = new_page(browser, base_state(store, teacher))
+        page.add_init_script("window.__fb.autoLogin = 'teacher@example.com'; try{ localStorage.setItem('dc.adminTab', 'grp'); }catch(e){}")
+        page.goto(base + 'admin.html'); page.wait_for_timeout(900)
+        g = page.inner_text('.card[data-gid=g_1]')
+        check(tag + '群組分頁名單', 'Ana Uno' in g and ('舊資料他還看得到' if left > 0 else '兩邊都停了') in g, g)
+        picks = page.evaluate("[...document.querySelectorAll('[data-p=hw] input[type=checkbox][data-sid]')].map(x => x.dataset.sid)")
+        solo = page.text_content('[data-p=stu]')
+        check(tag + '學生分頁列在已停課', '已停課的學生（1 位）' in solo, solo[-200:])
+        check(tag + '沒有錯誤訊息', not errs, errs); ctx.close()
+
+
 def sync_tests(browser, base):
     print('\n訂閱簿同步')
     teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True}}
@@ -3313,7 +3421,7 @@ def sync_tests(browser, base):
     check('按同步：跳 Google 登入、列出訂閱群組', ['popup'] in get('window.__fb.sent') and 'VIP' in page.inner_text(card) and '基礎' in page.inner_text(card))
     page.check(card + ' .gSub[value=v]'); page.click(card + ' .gDiff'); page.wait_for_timeout(200)
     box = page.inner_text(card + ' .gSyncBox')
-    check('差異清單：新增、恢復、停用、沒 Email、已給別人、不動', all(t in box for t in ('要新增（1）', '要恢復（續訂了）（1）', '要停用（1）', 'SinCorreo', 'Email 已經給了別的學生', 'Manual')) and 'OtroGrupo' not in box, box)
+    check('差異清單：新增、恢復、停用、沒 Email、已給別人、不動', all(t in box for t in ('要新增（1）', '要恢復（續訂了）（1）', '要停用（1）', 'SinCorreo', '一對一學生，掛上訂閱', 'Manual')) and 'OtroGrupo' not in box, box)
     check('看清單時什麼都還沒改', not get("window.__fb.store['%sstudents/grp_ven'].archived" % P))
     page.screenshot(path='/tmp/shot_sync_m.png', full_page=True)
     page.click(card + ' .gApply'); page.wait_for_timeout(600)
@@ -3776,6 +3884,7 @@ with sync_playwright() as p:
     student_tests(browser, base)
     admin_tests(browser, base)
     group_tests(browser, base)
+    link_tests(browser, base)
     sync_tests(browser, base)
     subcard_tests(browser, base)
     preview_tests(browser, base)

@@ -387,7 +387,9 @@ let zhsPick = (() => { try{ if(/[?&]preview=/.test(location.search)) return null
 let rosterData = null;
 let groupsCfg = null;            // 老師的群組設定（config/groups）；群組成員靠它決定哪些功能要顯示
 const gid = () => String((studentDoc && studentDoc.group) || '');
-const feat = k => grpOn(groupsCfg, gid(), k);   // 沒有群組（一對一學生）一律 true
+// 一對一停課、但有連著群組訂閱：舊資料照看，不顯示課表堂數
+const alum = () => !!(studentDoc && studentDoc.archived && !studentDoc.group && rosterData && rosterData.subGroup);
+const feat = k => alum() ? grpAlumFeat(groupsCfg, rosterData, grpToday(), k) : grpOn(groupsCfg, gid(), k);   // 沒有群組（一對一學生）一律 true
 const learnTabsOn = () => ['log', 'hw', 'review', 'ability', 'files'].filter(k => feat(k === 'log' || k === 'files' ? 'log' : k === 'hw' ? 'hw' : 'learn'));
 const boardTabsOn = () => ['board', 'wall', 'dm'].filter(k => feat(k));
 function zhs(){ return zhsPick || (rosterData && (rosterData.script === 'tc' || rosterData.script === 'sc') ? rosterData.script : 'sc'); }
@@ -619,12 +621,13 @@ async function recapOpen(){
 
 /* 群組成員的訂閱卡片：資料是老師在後台「從訂閱簿同步」帶來的 */
 function subCardHtml(){
-  const v = studentDoc && studentDoc.group ? grpSubView(rosterData, grpToday()) : null;
+  const sg = studentDoc ? gid() || String((rosterData && rosterData.subGroup) || '') : '';   // 群組成員，或有訂閱群組的一對一學生
+  const v = sg ? grpSubView(rosterData, grpToday()) : null;
   if(!v) return '';
   const t = GRP_SUB_TEXT[lang] || GRP_SUB_TEXT.es;
   const info = [v.level && t[v.level], v.plan && t[v.plan]].filter(Boolean).join(' · ');
   const left = v.days > 1 ? t.left.replace('{n}', v.days) : v.days === 1 ? t.today : t.over;
-  const gname = String(((groupsCfg && groupsCfg.list && groupsCfg.list[gid()]) || {}).name || '');   // 老師打的群組名稱，原樣顯示
+  const gname = String(((groupsCfg && groupsCfg.list && groupsCfg.list[sg]) || {}).name || '');   // 老師打的群組名稱，原樣顯示
   const url = GRP_RENEW_URL + (lang === 'tc' || lang === 'sc' ? '?lang=zh' : '');
   return `<div class="card subcard"><h2>${esc(uiS(t.title))}</h2>
     ${gname ? `<div class="subgname">${esc(uiS(gname))}</div>` : ''}
@@ -762,7 +765,7 @@ function renderHome(root){
   if(!docLoaded){ root.innerHTML = loadingHtml(); return; }
   if(docError){ return renderError(root); }
   if(!studentDoc){ root.innerHTML = `<div class="card center">${esc(T('noNoData'))}</div>${logoutBlock()}`; bindLogout(); return; }
-  if(studentDoc.archived){ root.innerHTML = `<div class="card center">${esc(T('archived'))}</div>${logoutBlock()}`; bindLogout(); return; }
+  if(studentDoc.archived && !alum()){ root.innerHTML = `<div class="card center">${esc(T('archived'))}</div>${logoutBlock()}`; bindLogout(); return; }
   loadGoal();
 
   if(hwOpen && hwDocs[hwOpen]) return renderHw(root);
@@ -1180,7 +1183,7 @@ async function sendBoard(kind){
 }
 
 let rosterReady = false, nudSkip = false, nudCfg = null, nudCfgTried = false, nudEntered = false, nudTimer = null, nudBox = null;
-const nudOn = () => !!(studentDoc && !studentDoc.archived && feat('nud') && !(rosterData && rosterData.nudge && rosterData.nudge.on === false));
+const nudOn = () => !!(studentDoc && (!studentDoc.archived || alum()) && feat('nud') && !(rosterData && rosterData.nudge && rosterData.nudge.on === false));
 const nudSeen = () => { try{ return JSON.parse(LS.get('dc.seen.' + studentId) || '{}') || {}; }catch(e){ return {}; } };
 const nudMarkSeen = id => { if(PREVIEW) return; const s = nudSeen(); s[id] = 1; LS.set('dc.seen.' + studentId, JSON.stringify(s)); };
 async function nudLoadCfg(){

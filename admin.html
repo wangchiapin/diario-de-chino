@@ -247,6 +247,7 @@ details.mFold>summary::-webkit-details-marker{display:none}
   .grT td.acts{display:flex;gap:6px;padding-top:6px}
   .grT td.acts .rowbtn{flex:1 1 auto;text-align:center;margin:0;padding:4px 6px}
   .grT td.nosub{display:none}
+  .grT tr.linkRow td{width:100%}
 }
 /* 手機版作業分頁：每份兩行（名稱＋分數日期＋試寫／發給、學生狀態＋刪除），展開的名單和確認框放最下面整行 */
 @media (max-width:640px){
@@ -339,6 +340,7 @@ let assignOpen = null, assignSel = {}, hwNote = {}, adminDraft = { code: '', lab
 const poolCache = {};
 let gradeOpen = null, gdraft = null, gmsg = null;   // 批改中：{sid,wid}、批改草稿
 let rowMsg = {};          // 學生代號 → {text, ok}
+let linkOpen = null;   // 群組分頁：正在選「連一對一」的成員
 let groupsCfg = null, groupsLoaded = false, grpDraft = { name: '', add: {}, rename: {} }, grpMsg = {}, grpBusy = false, memAgain = false;   // 群組（config/groups）
 let drafts = {};          // 學生代號 → 還沒儲存的電子郵件
 const emOpen = new Set(); // 學生、群組分頁：展開「編輯」中的人
@@ -512,7 +514,7 @@ async function confirmReq(k, sid){
   const r = reqs[k]; if(!r) return;
   if(!sid){ reqMsg[k] = { text: '請先選一位學生', ok: false }; return render(); }
   const email = String(r.email || '').toLowerCase();
-  const dup = Object.keys(roster).find(x => x !== sid && roster[x].email === email);
+  const dup = grpEmailOwner(roster, email, sid);
   if(dup){ reqMsg[k] = { text: `這個電子郵件已經給了 ${students[dup] ? students[dup].name : '另一位學生'}`, ok: false }; return render(); }
   try{
     const data = Object.assign({}, roster[sid] || {}, { email, name: students[sid] ? students[sid].name : '', updatedAt: Date.now() }, students[sid] && students[sid].group ? { group: students[sid].group } : {});
@@ -529,20 +531,114 @@ async function confirmReq(k, sid){
 
 /* ───────── 群組（例如中文健身房）：成員直接在這裡建立，不經過日誌 ───────── */
 const gidOf = sid => (students[sid] && students[sid].group) || '';
+const goneSid = sid => grpGone(students[sid], roster[sid], grpToday());   // 停掉一對一、但群組訂閱還在的人不算停用
 /* 勾選清單分區：一對一學生一區、每個群組一區（群組被刪掉的成員併到一對一那區，才不會消失） */
 function pickSections(active){
   const gs = grpList(groupsCfg), known = {}; gs.forEach(g => known[g.id] = 1);
-  const out = [{ id: '', name: '一對一學生', sids: active.filter(sid => !known[gidOf(sid)]) }];
-  gs.forEach(g => out.push({ id: g.id, name: g.name, sids: active.filter(sid => gidOf(sid) === g.id) }));
+  const out = [{ id: '', name: '一對一學生', sids: active.filter(sid => !known[gidOf(sid)] && !(students[sid] && students[sid].archived)) }];
+  // 有訂閱這個群組、還沒到期的一對一學生也算群組的一份子（他同時在兩區，勾哪邊都是同一個人）
+  gs.forEach(g => out.push({ id: g.id, name: g.name, sids: active.filter(sid => gidOf(sid) === g.id || (!gidOf(sid) && roster[sid] && roster[sid].subGroup === g.id && grpSubActive(roster[sid], grpToday()))) }));
   return out.filter(x => x.sids.length);
 }
 function picksHtml(active, label){
   const secs = pickSections(active), many = secs.length > 1 || (secs[0] && secs[0].id);
   return secs.map(x => `${many ? `<div class="row small" style="margin-top:8px"><b>${esc(x.name)}</b><button class="tiny quiet" data-a="all" data-g2="${esc(x.id)}">全選這一區</button></div>` : ''}<div class="picks" style="margin-top:${many ? 2 : 8}px">${x.sids.map(label).join('')}</div>`).join('');
 }
+/* 同一個人出現在兩區時，兩個勾選框一起變 */
+const mirrorPick = (root, i, attr) => root.querySelectorAll(`input[${attr}="${i.getAttribute(attr)}"]`).forEach(o => { if(!o.disabled) o.checked = i.checked; });
 const hasSections = active => { const s = pickSections(active); return s.length > 1 || !!(s[0] && s[0].id); };
 const secSids = (active, gid) => { const x = pickSections(active).find(y => y.id === gid); return x ? x.sids : []; };
 
+/* 群組成員 ↔ 一對一學生：之後他只有一對一那一筆資料 */
+const linkCands = () => Object.keys(students).filter(sid => !students[sid].group && !(roster[sid] && roster[sid].subGroup))
+  .sort((a, b) => String(students[a].name).localeCompare(String(students[b].name), 'zh-Hant'));
+async function grpLink(from, to){
+  const s = students[from], t = students[to];
+  if(grpBusy || !s || !s.group || !t || t.group) return;
+  const gid = s.group, rFrom = roster[from], r = grpLinkFields(rFrom, roster[to], gid);
+  const fail = text => { grpMsg[gid] = { text, ok: false }; render(); };
+  if(!r) return fail('兩邊都沒有信箱：先到「學生」分頁幫他填登入用的電子郵件');
+  const clash = grpEmailOwner({ ...roster, [from]: {}, [to]: {} }, r.email);
+  if(clash) return fail(`這個電子郵件已經給了 ${students[clash] ? students[clash].name : '另一位學生'}`);
+  if(!confirm(`把群組裡的「${s.name}」連到一對一的「${t.name}」？\n\n他以後用 ${r.email} 登入，群組和一對一的作業都在同一頁。\n群組那一筆的作業、摘要、單字、問卷、私訊都會帶過去，原本那一筆停用保留。`)) return;
+  grpBusy = true;
+  try{
+    // 先複製舊資料，成功了才動信箱和停用
+    for(const c of ['hw', 'lessonSums']){
+      const have = (await getDocs(collection(db, 'portal', uid, 'students', to, c))).docs.map(d => d.id);
+      for(const d of (await getDocs(collection(db, 'portal', uid, 'students', from, c))).docs){
+        if(have.indexOf(d.id) >= 0) continue;   // 兩邊都有的，留一對一那一份
+        if(c === 'hw'){ const f = await getDoc(doc(db, 'portal', uid, 'students', from, 'hwFiles', d.id)); if(f.exists()) await setDoc(doc(db, 'portal', uid, 'students', to, 'hwFiles', d.id), f.data()); }
+        await setDoc(doc(db, 'portal', uid, 'students', to, c, d.id), d.data());
+      }
+    }
+    await grpMoveRest(from, to);
+    const data = Object.assign(r, { name: t.name, linkedFrom: from, updatedAt: Date.now() });
+    await setDoc(doc(db, 'portal', uid, 'roster', to), data); roster[to] = data;
+    if(rFrom){ await deleteDoc(doc(db, 'portal', uid, 'roster', from)); delete roster[from]; }
+    await updateDoc(doc(db, 'portal', uid, 'students', from), { archived: true, linkedTo: to });
+    linkOpen = null; grpMsg[gid] = { text: `✓ 已連到 ${t.name}`, ok: true };
+  }catch(err){ console.error(err); grpMsg[gid] = { text: grpErr(err) + '（可能只做了一部分，再連一次就會補上）', ok: false }; }
+  grpBusy = false; render();
+}
+/* 作業、摘要以外的資料：單字清單、不熟的字、備註、學習目標、教材連結、問卷、私訊 */
+async function grpMoveRest(from, to){
+  const ref = (c, sid) => doc(db, 'portal', uid, c, sid);
+  const read = async (c, sid) => { const d = await getDoc(ref(c, sid)); return d.exists() ? d.data() : null; };
+  for(const c of ['lists', 'marks', 'notes', 'goals', 'materials']){
+    const a = await read(c, from); if(!a) continue;
+    const b = await read(c, to);
+    let v = b ? null : a;   // 一對一原本沒有 → 整份帶過去
+    if(b && c === 'lists') v = grpMergeLists(a, b);
+    if(b && c === 'marks') v = Object.assign({}, b, { nf: Array.from(new Set([...(b.nf || []), ...(a.nf || [])])).slice(0, 500), updatedAt: Date.now() });
+    if(b && c === 'notes' && a.text && b.text !== a.text && String(b.text || '').indexOf(a.text) < 0) v = { text: (b.text ? b.text + '\n' : '') + a.text, updatedAt: Date.now() };
+    if(v) await setDoc(ref(c, to), v);
+  }
+  const have = (await getDocs(collection(db, 'portal', uid, 'students', to, 'sv'))).docs.map(d => d.id);
+  for(const d of (await getDocs(collection(db, 'portal', uid, 'students', from, 'sv'))).docs){
+    if(have.indexOf(d.id) >= 0) continue;
+    await setDoc(doc(db, 'portal', uid, 'students', to, 'sv', d.id), d.data());
+    const round = await read('svRounds', d.id);
+    if(round && (round.sids || []).indexOf(from) >= 0) await updateDoc(ref('svRounds', d.id), { sids: Array.from(new Set(round.sids.map(x => x === from ? to : x))) });
+  }
+  // 私訊：搬過去（留兩份的話，後台會出現兩串一樣的對話）。先寫新的，再刪舊的
+  const dms = (await getDocs(collection(db, 'portal', uid, 'dm'))).docs.filter(d => d.data().sid === from);
+  for(const d of dms){
+    const m = d.data();
+    await setDoc(doc(db, 'portal', uid, 'dm', 'mv_' + d.id), { sid: to, from: m.from, text: m.text, ts: m.ts });
+    await deleteDoc(doc(db, 'portal', uid, 'dm', d.id));
+  }
+  if(dms.length) dmSeen[to] = Math.max(dmSeen[to] || 0, dmSeen[from] || 0);
+  if(dms.length) await setDoc(doc(db, 'portal', uid, 'config', 'dmSeen'), Object.assign({}, dmSeen));
+}
+/* 取消連結：拿掉訂閱資訊；原本有群組那一筆的，恢復成一般成員 */
+async function grpUnlink(sid){
+  const r = roster[sid], t = students[sid]; if(grpBusy || !r || !r.subGroup || !t) return;
+  const gid = r.subGroup, from = r.linkedFrom, old = from && students[from];
+  if(!confirm(`取消「${t.name}」的群組訂閱連結？\n他的一對一資料和作業都不會動，只是看不到訂閱卡片，也不再算在群組裡。${t.archived ? '\\n注意：他的一對一已停課，取消後用這個帳號就看不到任何東西了。' : ''}${old ? '\n原本的群組成員資料會恢復。' : ''}`)) return;
+  grpBusy = true;
+  try{
+    const data = Object.assign({}, r, { updatedAt: Date.now() });
+    ['subGroup', 'subEmail', 'linkedFrom', 'subExpires', 'subPlan', 'subLevel', 'subWa'].forEach(k => delete data[k]);
+    await setDoc(doc(db, 'portal', uid, 'roster', sid), data); roster[sid] = data;
+    if(old){
+      // 訂閱簿信箱跟他的登入信箱不同，才能還給舊的那一筆（同一個信箱不能兩筆用）
+      const em = r.subEmail && r.subEmail !== data.email && !grpEmailOwner(roster, r.subEmail) ? r.subEmail : '';
+      if(em){
+        const back = { email: em, name: old.name, group: old.group, updatedAt: Date.now() };
+        ['subExpires', 'subPlan', 'subLevel', 'subWa'].forEach(k => { if(r[k]) back[k] = r[k]; });
+        await setDoc(doc(db, 'portal', uid, 'roster', from), back); roster[from] = back;
+      }
+      await updateDoc(doc(db, 'portal', uid, 'students', from), { archived: false, linkedTo: deleteField() });
+    }
+    grpMsg[gid] = { text: '✓ 已取消連結', ok: true };
+  }catch(err){ console.error(err); grpMsg[gid] = { text: grpErr(err), ok: false }; }
+  grpBusy = false; render();
+}
+function linkBoxHtml(id){
+  const c = linkCands();
+  return `<tr class="linkRow" data-from="${esc(id)}"><td colspan="6">${c.length ? `<div class="row small"><span>「${esc(students[id].name)}」就是一對一的</span><select class="lkSel" style="width:auto"><option value="">（選一位）</option>${c.map(x => `<option value="${esc(x)}">${esc(students[x].name)}${students[x].archived ? '（已停課）' : ''}${roster[x] ? '　' + esc(roster[x].email) : '（還沒填信箱）'}</option>`).join('')}</select><button class="tiny lkOk">確定</button><button class="tiny quiet lkNo">取消</button></div>` : '<div class="row small muted">沒有可以選的一對一學生<button class="tiny quiet lkNo">關閉</button></div>'}</td></tr>`;
+}
 /* 群組成員表：欄位和按鈕跟學生分頁一樣，平常一人一行，按「編輯」才展開。訂閱資訊是同步來的；WhatsApp 點了直接開對話 */
 const GRP_HEAD = '<thead><tr><th>學生</th><th>方案</th><th>最後有效日</th><th>中文字</th><th>登入用電子郵件</th><th></th></tr></thead>';
 function grpMemberRows(sids){
@@ -551,12 +647,12 @@ function grpMemberRows(sids){
     const v = grpSubView(r, grpToday()), t = GRP_SUB_TEXT.tc, wa = v ? String(v.wa).replace(/\D/g, '') : '';
     const info = v ? [v.level && t[v.level], v.plan && t[v.plan]].filter(Boolean).join('・') : '';
     return `<tr data-id="${esc(id)}">
-      <td class="nm"><b>${esc(s.name)}</b>${wa ? `<div class="small"><a class="gWa" href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp<span class="waNum"> ${esc(v.wa)}</span></a></div>` : ''}</td>
+      <td class="nm"><b>${esc(s.name)}</b>${s.group ? '' : ' <span class="small muted tag11">一對一</span>'}${!s.group && s.archived ? `<div class="small muted">${grpSubActive(r, grpToday()) ? '一對一已停課（舊資料他還看得到）' : '兩邊都停了（他只看得到舊資料）'}</div>` : ''}${wa ? `<div class="small"><a class="gWa" href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp<span class="waNum"> ${esc(v.wa)}</span></a></div>` : ''}</td>
       <td class="small py${info ? '' : ' nosub'}" style="white-space:nowrap">${esc(info || '—')}</td>
       <td class="small dt${v ? '' : ' nosub'}" style="white-space:nowrap">${v ? `<span class="mlb">最後有效日 </span>${esc(v.last)}<div class="muted${v.days > 0 ? '' : ' err'}">${v.days > 0 ? '剩 ' + v.days + ' 天' : '已到期'}</div>` : '—'}</td>
       <td class="zh${r ? '' : ' nosub'}">${r ? `<select class="zhSel" title="學生頁一打開時的中文字；學生自己改過就以他的為準"><option value="sc"${r.script !== 'tc' ? ' selected' : ''}>簡體</option><option value="tc"${r.script === 'tc' ? ' selected' : ''}>繁體</option></select>` : '<span class="muted small">—</span>'}</td>
-      ${emCell(id, r, m)}
-      <td class="acts">${emBtns(id)}<button class="rowbtn mDel">刪除</button></td></tr>`;
+      ${s.group ? emCell(id, r, m) : `<td class="em closed"><span class="emShow">${esc(r.email)}</span>${r.subEmail && r.subEmail !== r.email ? `<div class="small muted">訂閱簿：${esc(r.subEmail)}</div>` : ''}<div class="small ${m && !m.ok ? 'err' : 'ok'}">${esc(m ? m.text : '')}</div></td>`}
+      <td class="acts">${s.group ? `${emBtns(id)}<button class="rowbtn mLink">連一對一</button><button class="rowbtn mDel">刪除</button>` : `<a class="rowbtn pv" href="index.html?preview=${encodeURIComponent(id)}" target="_blank" rel="noopener">預覽</a><button class="rowbtn mUnlink">取消連結</button>`}</td></tr>${s.group && linkOpen === id ? linkBoxHtml(id) : ''}`;
   }).join('');
 }
 /* 學生、群組兩個分頁共用的電子郵件欄和「編輯／預覽」按鈕 */
@@ -572,17 +668,17 @@ function grpHtml(active){
   const gs = grpList(groupsCfg);
   const msg = k => `<span class="small ${grpMsg[k] && !grpMsg[k].ok ? 'err' : 'ok'}">${esc(grpMsg[k] ? grpMsg[k].text : '')}</span>`;
   const stopped = gid => Object.keys(students).filter(sid => students[sid].archived && gidOf(sid) === gid);
-  let h = `<div class="card"><div class="hline"><h2>群組</h2>${helpBox('grp', '群組成員直接在這裡建立，不用經過華語教學日誌，所以不會算進收入和在學人數。成員用上面的「學生網址」註冊（要用你填的那個電子郵件）。每個群組能用哪些功能，到「設定」分頁開關。')}</div>
+  let h = `<div class="card"><div class="hline"><h2>群組</h2>${helpBox('grp', '群組成員直接在這裡建立，不用經過華語教學日誌，所以不會算進收入和在學人數。成員用上面的「學生網址」註冊（要用你填的那個電子郵件）。每個群組能用哪些功能，到「設定」分頁開關。成員如果也是你的一對一學生，按他那一列的「連一對一」，之後他只要用一對一的帳號登入。')}</div>
     <div class="row"><input id="grpName" placeholder="新群組名稱（例如：中文健身房）" value="${esc(grpDraft.name)}" maxlength="40" style="flex:1;min-width:180px"><button id="grpAdd">建立群組</button></div>${msg('')}</div>`;
   gs.forEach(g => {
-    const sids = active.filter(sid => gidOf(sid) === g.id), a = grpDraft.add[g.id] || {};
+    const sids = active.filter(sid => gidOf(sid) === g.id).concat(grpLinkedSids(g.id, students, roster)), a = grpDraft.add[g.id] || {};
     h += `<div class="card" data-gid="${esc(g.id)}"><div class="row"><h2 style="margin:0">${esc(g.name)}（${sids.length} 人）</h2><button class="tiny quiet gRen">改名</button>${sids.length || stopped(g.id).length ? '' : '<button class="tiny quiet gDel">刪除群組</button>'}</div>
       <div class="row" style="margin-top:8px"><button class="quiet gSync">從訂閱簿同步</button><span class="muted small">${g.sub && g.sub.at ? `上次同步：${esc(fmtTime(g.sub.at))}` : '還沒同步過'}</span></div>
       ${grpSync && grpSync.gid === g.id ? grpSyncHtml() : ''}
       ${grpDraft.rename[g.id] != null ? `<div class="row" style="margin-top:8px"><input class="gNew" value="${esc(grpDraft.rename[g.id])}" maxlength="40" style="flex:1"><button class="tiny gRenOk">存名稱</button><button class="tiny quiet gRenNo">取消</button></div>` : ''}
       <details class="mFold" data-add="${esc(g.id)}" ${!matchMedia('(max-width:640px)').matches || helpOpen.has('add' + g.id) ? 'open' : ''}><summary>＋ 新增成員</summary><div class="row" style="margin-top:8px"><input class="mName" placeholder="姓名" value="${esc(a.name || '')}" maxlength="60" style="flex:1;min-width:120px"><input type="email" class="mEmail" placeholder="電子郵件（可以之後再填）" value="${esc(a.email || '')}" autocapitalize="off" style="flex:1.4;min-width:180px"><button class="mAdd">新增成員</button></div></details>${msg(g.id)}
       ${sids.length ? `<table class="grT" style="margin-top:6px">${GRP_HEAD}<tbody>${grpMemberRows(sids)}</tbody></table>` : ''}
-      ${stopped(g.id).length ? `<details class="gStopped" style="margin-top:8px" ${helpOpen.has('stop' + g.id) ? 'open' : ''}><summary class="muted small">已停用（${stopped(g.id).length} 人，資料還在，登入看不到內容）</summary>${stopped(g.id).map(sid => `<div class="row small" data-sid="${esc(sid)}" style="margin-top:6px"><b style="flex:1">${esc(students[sid].name)}</b><button class="tiny gBack">恢復</button><button class="tiny quiet gKill">刪除</button></div>`).join('')}</details>` : ''}</div>`;
+      ${stopped(g.id).length ? `<details class="gStopped" style="margin-top:8px" ${helpOpen.has('stop' + g.id) ? 'open' : ''}><summary class="muted small">已停用（${stopped(g.id).length} 人，資料還在，登入看不到內容）</summary>${stopped(g.id).map(sid => `<div class="row small" data-sid="${esc(sid)}" style="margin-top:6px"><b style="flex:1">${esc(students[sid].name)}${students[sid].linkedTo && students[students[sid].linkedTo] ? `<span class="muted" style="font-weight:400">　已連到一對一的「${esc(students[students[sid].linkedTo].name)}」</span>` : ''}</b>${students[sid].linkedTo ? '' : '<button class="tiny gBack">恢復</button>'}<button class="tiny quiet gKill">刪除</button></div>`).join('')}</details>` : ''}</div>`;
   });
   return h;
 }
@@ -596,8 +692,9 @@ function grpSyncHtml(){
       <div class="row" style="margin-top:8px"><button class="tiny gDiff">查看差異</button><button class="tiny quiet gClose">關閉</button></div>`;
   }
   if(p){
-    const todo = p.add.length + p.restore.length + p.stop.length + p.update.filter(u => grpSubChanged(roster[u.sid], u)).length;
-    h += sec('要新增', p.add, a => line('add', a.email, `${esc(a.name)}　<span class="muted">${esc(a.email)}・到期日 ${esc(a.expires)}</span>`, true))
+    const todo = p.attach.length + p.add.length + p.restore.length + p.stop.length + p.update.filter(u => grpSubChanged(roster[u.sid], u)).length;
+    h += sec('一對一學生，掛上訂閱（不另外建資料）', p.attach, a => line('attach', a.sid, `${esc(a.name)}　<span class="muted">${esc(a.email)}・到期日 ${esc(a.expires)}</span>`, true))
+      + sec('要新增', p.add, a => line('add', a.email, `${esc(a.name)}　<span class="muted">${esc(a.email)}・到期日 ${esc(a.expires)}</span>`, true))
       + sec('要恢復（續訂了）', p.restore, a => line('restore', a.sid, `${esc(a.name)}　<span class="muted">到期日 ${esc(a.expires)}</span>`, true))
       + sec('要停用', p.stop, a => line('stop', a.sid, `${esc(a.name)}　<span class="muted">${esc(a.why)}・到期日 ${esc(a.expires)}</span>`, a.check))
       + sec('沒填 Email，要自己處理', p.noEmail, n => `<div class="small muted" style="margin-top:4px">${esc(n)}</div>`)
@@ -639,16 +736,18 @@ async function grpSyncApply(){
   const x = grpSync; if(!x || !x.plan || x.busy) return;
   const p = x.plan, gid = x.gid, pick = (k, key, on) => x.off[k + key] == null ? on : !x.off[k + key];
   const add = p.add.filter(a => pick('add', a.email, true)), back = p.restore.filter(a => pick('restore', a.sid, true)), stopList = p.stop.filter(a => pick('stop', a.sid, a.check));
+  const attach = p.attach.filter(a => pick('attach', a.sid, true));
   x.busy = true; render();
   const expire = async (sid, a) => { if(!grpSubChanged(roster[sid], a)) return; const r = Object.assign({}, roster[sid], grpSubFields(a), { updatedAt: Date.now() }); await setDoc(doc(db, 'portal', uid, 'roster', sid), r); roster[sid] = r; };
   try{
     for(const a of add) await grpWriteMember(gid, a.name.slice(0, 60), a.email, grpSubFields(a));
     for(const a of back){ await updateDoc(doc(db, 'portal', uid, 'students', a.sid), { archived: false }); await expire(a.sid, a); }
     for(const a of p.update) await expire(a.sid, a);
+    for(const a of attach){ const r = Object.assign({}, roster[a.sid], grpSubFields(a), { subGroup: gid, subEmail: a.email, updatedAt: Date.now() }); await setDoc(doc(db, 'portal', uid, 'roster', a.sid), r); roster[a.sid] = r; }
     for(const a of stopList) await updateDoc(doc(db, 'portal', uid, 'students', a.sid), { archived: true });
     const list = Object.assign({}, groupsCfg.list); list[gid] = Object.assign({}, list[gid], { sub: { ids: x.ids, at: Date.now() } });
     await grpSaveList(list);
-    grpSync = null; grpMsg[gid] = { text: `✓ 同步完成：新增 ${add.length}、恢復 ${back.length}、停用 ${stopList.length}`, ok: true };
+    grpSync = null; grpMsg[gid] = { text: `✓ 同步完成：${attach.length ? `一對一掛上訂閱 ${attach.length}、` : ''}新增 ${add.length}、恢復 ${back.length}、停用 ${stopList.length}`, ok: true };
   }catch(err){ console.error(err); x.busy = false; x.plan = null; x.msg = grpErr(err) + '（可能只做了一部分，再同步一次就會補上）'; }
   render();
 }
@@ -680,7 +779,7 @@ async function grpAddMember(gid){
   const fail = text => { grpMsg[gid] = { text, ok: false }; render(); };
   if(!name) return fail('請先寫姓名');
   if(email && !EMAIL_RE.test(email)) return fail('電子郵件格式不正確');
-  const dup = email && Object.keys(roster).find(k => roster[k].email === email);
+  const dup = email && grpEmailOwner(roster, email);
   if(dup) return fail(`這個電子郵件已經給了 ${students[dup] ? students[dup].name : '另一位學生'}`);
   grpBusy = true;
   try{
@@ -736,6 +835,10 @@ function bindGrp(root){
         render();
       };
     }
+    el.querySelectorAll('.mLink').forEach(b => b.onclick = () => { const id = b.closest('tr').dataset.id; linkOpen = linkOpen === id ? null : id; render(); });
+    el.querySelectorAll('.lkNo').forEach(b => b.onclick = () => { linkOpen = null; render(); });
+    el.querySelectorAll('.lkOk').forEach(b => b.onclick = () => { const tr = b.closest('tr'), to = tr.querySelector('.lkSel').value; if(to) grpLink(tr.dataset.from, to); });
+    el.querySelectorAll('.mUnlink').forEach(b => b.onclick = () => grpUnlink(b.closest('tr').dataset.id));
     el.querySelectorAll('.mDel').forEach(b => b.onclick = () => grpDelMember(b.closest('tr').dataset.id));
     el.querySelector('.gSync').onclick = () => grpSyncOpen(gid);
     el.querySelectorAll('.gClose').forEach(b => b.onclick = () => { grpSync = null; render(); });
@@ -1334,7 +1437,7 @@ async function syncMembers(){
   if(membersErr || !rosterLoaded || !studentsLoaded || !membersLoaded || !groupsLoaded) return;
   if(memSyncing){ memAgain = true; return; }   // 同步中又有變動：做完再跑一次
   const want = {};
-  Object.keys(roster).forEach(sid => { const e = String(roster[sid].email || '').toLowerCase(); if(e && students[sid] && !(students[sid].group && students[sid].archived)) want[e] = Object.assign({ sid, name: String(students[sid].name || roster[sid].name || '') }, grpOn(groupsCfg, students[sid].group, 'wall') ? {} : { wall: false }); });
+  Object.keys(roster).forEach(sid => { const e = String(roster[sid].email || '').toLowerCase(); if(e && students[sid] && !(students[sid].group && students[sid].archived)) want[e] = Object.assign({ sid, name: String(students[sid].name || roster[sid].name || '') }, (students[sid].archived && roster[sid].subGroup ? grpAlumFeat(groupsCfg, roster[sid], grpToday(), 'wall') : grpOn(groupsCfg, students[sid].group, 'wall')) ? {} : { wall: false }); });
   const todo = [];
   Object.keys(want).forEach(e => { const m = members[e]; if(!m || m.sid !== want[e].sid || m.name !== want[e].name || (m.wall === false) !== (want[e].wall === false)) todo.push(['set', e, want[e]]); });
   Object.keys(members).forEach(e => { if(!want[e]) todo.push(['del', e]); });
@@ -1495,7 +1598,7 @@ function bindHw(root, active){
     });
     row.querySelectorAll('input[data-backok]').forEach(i => i.onchange = () => { if(back) back.ok = i.checked; render(); });
     row.querySelectorAll('input[data-delok]').forEach(i => i.onchange = () => { delOk[wid] = i.checked; render(); });
-    row.querySelectorAll('input[data-sid]').forEach(i => i.onchange = () => { (assignSel[wid] = assignSel[wid] || {})[i.dataset.sid] = i.checked; });
+    row.querySelectorAll('input[data-sid]').forEach(i => i.onchange = () => { (assignSel[wid] = assignSel[wid] || {})[i.dataset.sid] = i.checked; mirrorPick(row, i, 'data-sid'); });
     row.querySelectorAll('input[data-sumon]').forEach(i => i.onchange = () => { sumSetOf(wid).on = i.checked; });
     row.querySelectorAll('input[data-sumdate]').forEach(i => i.onchange = () => { sumSetOf(wid).date = i.value; });
   });
@@ -1512,7 +1615,7 @@ async function addAdmin(){
 }
 async function sendAssign(wid){
   const st = poolState(wid), sel = assignSel[wid] || {};
-  const pick = Object.keys(sel).filter(sid => sel[sid] && students[sid] && !students[sid].archived && !isNolog(sid) && !(hw[sid] || {})[wid]);
+  const pick = Object.keys(sel).filter(sid => sel[sid] && !goneSid(sid) && !isNolog(sid) && !(hw[sid] || {})[wid]);
   if(!pick.length){ hwNote[wid] = { text: '請先勾選要發給哪些學生', ok: false }; return render(); }
   if(!st || !st.sections){ hwNote[wid] = { text: '這份作業的內容讀不出來，請回產生器重新發布', ok: false }; return render(); }
   let okN = 0, failN = 0, sumN = 0, sumFail = 0; const okSids = [], docs = {};
@@ -1823,7 +1926,7 @@ function svStuName(sid){ return (students[sid] || {}).name || sid; }
 function svSetMsg(text, ok){ svMsg = { text, ok }; }
 function svRoundAll(rid){ return svCollect(rid, svRounds[rid] || {}, sv, svResps, svStuName); }   // 全部（刪除發布、對應學生用）
 function svRoundEntries(rid){ return svRoundAll(rid).filter(x => !x.hidden && !(x.kind === 'student' && x.status === 'todo' && svStale(x.sid))); }   // 畫面、統計、匯出用：已對應到學生的公開回覆不重複算；發布後才改成不用日誌／封存、而且沒填的學生不列出來（已經填了的還是留著）
-const svStale = sid => !students[sid] || students[sid].archived || isNolog(sid);   // 發布之後才改成不用日誌／封存的學生
+const svStale = sid => goneSid(sid) || isNolog(sid);   // 發布之後才改成不用日誌／封存的學生
 const svStaleTag = sid => !students[sid] ? '已刪除' : students[sid].archived ? '已封存' : '不用日誌';
 function svIntroClean(it){ it = it || {}; return { zh: String(it.zh || '').trim(), es: String(it.es || '').trim(), en: String(it.en || '').trim() }; }
 function svDraftClean(){
@@ -1859,7 +1962,7 @@ async function svDelete(id){
 async function svSend(){
   const s = surveys[svPub.id];
   if(!s){ svPub = null; return render(); }
-  const pick = Object.keys(svPub.sel).filter(sid => svPub.sel[sid] && students[sid] && !students[sid].archived && !isNolog(sid));
+  const pick = Object.keys(svPub.sel).filter(sid => svPub.sel[sid] && !goneSid(sid) && !isNolog(sid));
   if(!pick.length){ svSetMsg('請先勾選要發給哪些學生', false); return render(); }
   const err = svValidate(s); if(err){ svSetMsg(err, false); return render(); }
   const rid = svNewId('r'), qs = svPublishQs(s), now = Date.now(), intro = svPublishIntro(s), withLink = !!svPub.link;
@@ -1964,7 +2067,7 @@ async function svAdjApply(){
   const rid = svAdj.rid, r = svRounds[rid];
   if(!r){ svAdj = null; return render(); }
   const cur = r.sids || [], sel = svAdj.sel;
-  const add = Object.keys(sel).filter(sid => sel[sid] && cur.indexOf(sid) < 0 && students[sid] && !students[sid].archived && !isNolog(sid));
+  const add = Object.keys(sel).filter(sid => sel[sid] && cur.indexOf(sid) < 0 && !goneSid(sid) && !isNolog(sid));
   const rem = cur.filter(sid => sid in sel && !sel[sid]);
   if(!add.length && !rem.length){ svAdj = null; svSetMsg('沒有變動', true); return render(); }
   const subN = rem.filter(sid => ((sv[sid] || {})[rid] || {}).status === 'submitted').length;
@@ -2236,7 +2339,7 @@ function bindSv(root, active){
     });
     row.querySelectorAll('input[name="svzh"]').forEach(i => i.onchange = () => { svPub.zh = i.value; });
     row.querySelectorAll('input[name="svfl"]').forEach(i => i.onchange = () => { svPub.fl = i.value; });
-    row.querySelectorAll('input[data-sid]').forEach(i => i.onchange = () => { svPub.sel[i.dataset.sid] = i.checked; });
+    row.querySelectorAll('input[data-sid]').forEach(i => i.onchange = () => { svPub.sel[i.dataset.sid] = i.checked; mirrorPick(row, i, 'data-sid'); });
     row.querySelectorAll('input[data-a2="link"]').forEach(i => i.onchange = () => { svPub.link = i.checked; });
   });
   pane.querySelectorAll('.hwrow[data-rid]').forEach(row => {
@@ -2261,7 +2364,7 @@ function bindSv(root, active){
       else if(a === 'mergeOk') svMergeRun(rid, svMerge.to);
       else if(a === 'mergeNo'){ svMerge = null; render(); }
     });
-    row.querySelectorAll('input[data-adjsid]').forEach(i => i.onchange = () => { svAdj.sel[i.dataset.adjsid] = i.checked; });
+    row.querySelectorAll('input[data-adjsid]').forEach(i => i.onchange = () => { svAdj.sel[i.dataset.adjsid] = i.checked; mirrorPick(row, i, 'data-adjsid'); });
     row.querySelectorAll('select[data-mergeto]').forEach(sel => sel.onchange = () => { svMerge.to = sel.value; });
   });
   pane.querySelectorAll('#svRes [data-a="resClose"]').forEach(b => b.onclick = () => { svView = null; render(); });
@@ -2300,9 +2403,9 @@ function render(){
   if(!studentsLoaded || !rosterLoaded){ root.innerHTML = '<div class="card muted">載入中…</div>'; return; }
 
   const ids = Object.keys(students);
-  const active = ids.filter(id => !students[id].archived).sort((a, b) => String(students[a].name).localeCompare(String(students[b].name), 'zh-Hant'));
+  const active = ids.filter(id => !goneSid(id)).sort((a, b) => String(students[a].name).localeCompare(String(students[b].name), 'zh-Hant'));
   const archived = ids.filter(id => students[id].archived && !students[id].group);   // 停用的群組成員列在群組分頁
-  const solo = active.filter(id => !students[id].group);   // 一對一（日誌來的）；群組成員另外列在群組卡片
+  const solo = active.filter(id => !students[id].group && !students[id].archived);   // 一對一（日誌來的）；群組成員另外列在群組卡片
   const missingTz = solo.filter(id => !students[id].tz).map(id => students[id].name);
   const lastSync = Math.max(0, ...solo.map(id => students[id].updatedAt || 0));   // 日誌最近一次把資料傳過來的時間
   const using = active.filter(id => !isNolog(id)), soloUse = solo.filter(id => !isNolog(id)), soloNo = solo.filter(isNolog);
@@ -2335,7 +2438,7 @@ function render(){
     });
     html += `</tbody></table></div>`;
     if(soloNo.length) html += `<div class="card" id="nlBox"><details><summary>不用日誌（${soloNo.length} 位）</summary><div class="small muted" style="margin:6px 0">還在上課，課表和堂數照常記。不會出現在派作業、問卷、年度回顧的名單，也不寄信、不跳視窗。</div>${soloNo.map(id => `<div class="row" style="padding:5px 0"><b>${esc(students[id].name)}</b><button class="tiny quiet nlBack" data-nl="${esc(id)}">改回有用日誌</button></div>`).join('')}</details></div>`;
-    if(archived.length) html += `<div class="card"><details><summary class="muted">已停課的學生（${archived.length} 位）</summary><div class="small muted" style="margin-top:6px">${archived.map(id => esc(students[id].name)).join('、')}　（他們看不到任何資料）</div></details></div>`;
+    if(archived.length) html += `<div class="card"><details><summary class="muted">已停課的學生（${archived.length} 位）</summary><div class="small muted" style="margin-top:6px">${archived.map(id => esc(students[id].name)).join('、')}　（他們看不到任何資料；有連著群組訂閱的人除外，舊資料他還看得到）</div></details></div>`;
   }
   const plLinkHtml = `<div class="card"><h2>能力分級測驗連結</h2><div class="muted small" style="margin-bottom:6px">給新學生（還沒有帳號也能做）。測完學生會複製結果貼給你。</div>
     <div class="row" style="gap:8px"><input id="plLink" readonly value="${esc(placementUrl())}" style="flex:1"><button id="plCopy">複製連結</button></div>
@@ -2437,11 +2540,14 @@ async function saveEmail(id, raw){
   const email = String(raw || '').trim().toLowerCase();
   const ref = doc(db, 'portal', uid, 'roster', id);
   try{
+    if(!email && roster[id] && roster[id].subGroup){
+      rowMsg[id] = { text: '他有連到群組訂閱，要先到「群組」分頁取消連結，才能清掉信箱', ok: false }; return render();
+    }
     if(!email){
       await deleteDoc(ref); delete roster[id]; rowMsg[id] = { text: '已清除', ok: true };
     }else{
       if(!EMAIL_RE.test(email)){ rowMsg[id] = { text: '電子郵件格式不正確', ok: false }; return render(); }
-      const dup = Object.keys(roster).find(k => k !== id && roster[k].email === email);
+      const dup = grpEmailOwner(roster, email, id);
       if(dup){ rowMsg[id] = { text: `這個電子郵件已經給了 ${students[dup] ? students[dup].name : '另一位學生'}`, ok: false }; return render(); }
       const data = Object.assign({}, roster[id] || {}, { email, name: students[id] ? students[id].name : '', updatedAt: Date.now() }, students[id] && students[id].group ? { group: students[id].group } : {});   // 保留彈跳視窗設定和開始上課日
       await setDoc(ref, data); roster[id] = data; rowMsg[id] = { text: '✓ 已儲存', ok: true };
@@ -2456,7 +2562,7 @@ async function saveEmail(id, raw){
 
 // 每位在學的學生各聽一份自己的作業進度
 function syncHw(){
-  const want = Object.keys(students).filter(id => !students[id].archived);
+  const want = Object.keys(students).filter(id => !students[id].archived || (!students[id].group && roster[id] && roster[id].subGroup));
   Object.keys(hwUnsubs).forEach(id => { if(want.indexOf(id) < 0){ hwUnsubs[id](); delete hwUnsubs[id]; delete hw[id]; } });
   Object.keys(svUnsubs).forEach(id => { if(want.indexOf(id) < 0){ svUnsubs[id](); delete svUnsubs[id]; delete sv[id]; } });
   want.forEach(id => {
@@ -2471,7 +2577,7 @@ function syncHw(){
 }
 /* 「不用日誌」的一對一學生：還在上課，但不出現在派作業、問卷、回顧等名單，也不寄信給他。存在 config/nolog 的 ids */
 let nolog = {}, nologMsg = '';
-const isNolog = id => !!nolog[id] && !(students[id] && students[id].group);
+const isNolog = id => !!nolog[id] && !(students[id] && (students[id].group || students[id].archived));
 async function setNolog(id, v){
   const ids = Object.assign({}, nolog);
   if(v) ids[id] = true; else delete ids[id];
@@ -2540,7 +2646,7 @@ function start(){
   unsubs.push(onSnapshot(collection(db, 'portal', uid, 'lists'), snap => { lists = {}; snap.forEach(d => lists[d.id] = d.data()); render(); }, err => console.error(err)));
   unsubs.push(onSnapshot(collection(db, 'portal', uid, 'marks'), snap => { marks = {}; snap.forEach(d => marks[d.id] = d.data()); render(); }, err => console.error(err)));
   unsubs.push(onSnapshot(collection(db, 'portal', uid, 'admins'), snap => { admins = {}; snap.forEach(d => admins[d.id] = d.data()); render(); }, err => console.error(err)));
-  unsubs.push(onSnapshot(collection(db, 'portal', uid, 'roster'), snap => { roster = {}; snap.forEach(d => roster[d.id] = d.data()); rosterLoaded = true; render(); syncMembers(); }, onErr));
+  unsubs.push(onSnapshot(collection(db, 'portal', uid, 'roster'), snap => { roster = {}; snap.forEach(d => roster[d.id] = d.data()); rosterLoaded = true; if(studentsLoaded) syncHw(); render(); syncMembers(); }, onErr));
 }
 
 try{ ptLoad().then(() => render()); }catch(e){}

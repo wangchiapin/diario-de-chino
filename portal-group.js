@@ -8,6 +8,7 @@
    - roster/{grp_…}    跟一般學生一樣（電子郵件對照表）
 
    沒有群組的學生（日誌來的一對一學生）每個功能都是開的。
+   一對一學生也訂閱群組：不另外建成員，只在他的 roster 記 subGroup（群組代號）、subEmail（訂閱簿用的信箱）和訂閱欄位。
 ===================================================================== */
 
 /* 群組成員的學生代號開頭。日誌（cadadiaunosminutos 的 portal-publish.js）靠它跳過、不清掉，兩邊要一樣。 */
@@ -51,6 +52,58 @@ function grpOn(cfg, gid, key) {
   return d[key] !== false;
 }
 
+/* 有訂閱這個群組的一對一學生（含已停課的，連結還在） */
+function grpLinkedSids(gid, students, roster) {
+  return Object.keys(students || {}).filter(function (sid) { return !students[sid].group && ((roster || {})[sid] || {}).subGroup === gid; });
+}
+/* 全群組發作業時要不要算進去：訂閱到期就不算；還沒同步過（沒有到期日）算 */
+function grpSubActive(r, today) { return !(r || {}).subExpires || r.subExpires > today; }
+
+/* 整個停用（名單上不列、不能發東西）：封存了，而且不是「還在訂閱群組的一對一學生」 */
+function grpGone(s, r, today) {
+  if (!s || !s.archived) return !s;
+  return !(!s.group && r && r.subGroup && grpSubActive(r, today));
+}
+
+/* 一對一停課、但連著群組的學生，學生頁能看什麼：舊資料都留著；課表堂數收起來；
+   訂閱還有效才有群組的新內容（照群組的功能開關） */
+function grpAlumFeat(cfg, r, today, key) {
+  if (key === 'lessons') return false;
+  if (key === 'log' || key === 'hw' || key === 'learn' || key === 'sv') return true;
+  return grpSubActive(r, today) && grpOn(cfg, r.subGroup, key);
+}
+
+/* 連一對一時，兩邊的單字清單合起來（to 原有的優先） */
+function grpMergeLists(from, to) {
+  if (!from) return to || null;
+  if (!to) return from;
+  var key = function (x) { return String((x && (x.zh || x.name || x.p)) || (typeof x === 'string' ? x : JSON.stringify(x))); };
+  var join = function (a, b) {
+    var seen = {}, out = [];
+    (a || []).concat(b || []).forEach(function (x) { var k = key(x); if (!seen[k]) { seen[k] = 1; out.push(x); } });
+    return out;
+  };
+  var r = Object.assign({}, from, to);
+  ['words', 'hideW', 'points', 'hideP'].forEach(function (k) { r[k] = join(to[k], from[k]); });
+  return r;
+}
+
+/* 把群組成員那一筆（rFrom）接到一對一學生（rTo）。登入信箱以一對一原本的為主；
+   訂閱用信箱以群組那一筆的為主。兩邊都沒有信箱 → null。 */
+function grpLinkFields(rFrom, rTo, gid) {
+  var norm = function (e) { return String(e || '').trim().toLowerCase(); };
+  var a = rFrom || {}, b = rTo || {}, login = norm(b.email) || norm(a.email);
+  if (!login) return null;
+  var r = Object.assign({}, b, { email: login, subGroup: gid, subEmail: norm(a.email) || login });
+  ['subExpires', 'subPlan', 'subLevel', 'subWa'].forEach(function (k) { if (a[k]) r[k] = a[k]; });
+  return r;
+}
+
+/* 這個信箱是誰在用（登入信箱或訂閱簿信箱都算） */
+function grpEmailOwner(roster, email, exceptSid) {
+  return Object.keys(roster || {}).find(function (k) { var r = roster[k]; return k !== exceptSid && (r.email === email || r.subEmail === email); });
+}
+
 function grpNewId(prefix, now, rnd) {
   return prefix + (now || Date.now()).toString(36) + Math.floor((rnd || Math.random)() * 1679616).toString(36);
 }
@@ -61,7 +114,7 @@ function grpNewId(prefix, now, rnd) {
 function grpSubPlan(o) {
   var norm = function (e) { return String(e || '').trim().toLowerCase(); };
   var live = function (m) { return !m.archived && /^\d{4}-\d{2}-\d{2}$/.test(m.expiresAt || '') && m.expiresAt > o.today; };
-  var chosen = {}, other = {}, by = {}, plan = { add: [], restore: [], stop: [], update: [], noEmail: [], taken: [], notInSub: [] };
+  var chosen = {}, other = {}, by = {}, plan = { add: [], attach: [], restore: [], stop: [], update: [], noEmail: [], taken: [], notInSub: [] };
   var names = {};
   (o.subGroups || []).forEach(function (g) { names[g.id] = String(g.name || ''); });
   (o.subIds || []).forEach(function (id) { chosen[id] = 1; });
@@ -75,12 +128,18 @@ function grpSubPlan(o) {
   });
   var owner = {};
   Object.keys(o.roster || {}).forEach(function (sid) { var e = norm(o.roster[sid].email); if (e) owner[e] = sid; });
+  Object.keys(o.roster || {}).forEach(function (sid) { var e = norm(o.roster[sid].subEmail); if (e) owner[e] = sid; });
   Object.keys(by).forEach(function (email) {
     var x = by[email], sid = owner[email];
-    if (!x.live) return;
     var info = { expires: x.expires, plan: x.plan, level: x.level, wa: x.wa };
+    var s = (o.students || {})[sid], r = (o.roster || {})[sid] || {};
+    if (s && !s.group && r.subGroup === o.gid) {   // 已經連好的一對一學生：只更新訂閱資訊，絕不停用
+      if (!x.live && info.expires > o.today) info.expires = o.today;   // 在訂閱簿提早封存
+      plan.update.push(Object.assign({ sid: sid, name: s.name, email: email }, info)); return;
+    }
+    if (!x.live) return;
     if (!sid) { plan.add.push(Object.assign({ name: x.name, email: email }, info)); return; }
-    var s = (o.students || {})[sid];
+    if (s && !s.group && !r.subGroup) { plan.attach.push(Object.assign({ sid: sid, name: s.name, email: email }, info)); return; }
     if (!s || s.group !== o.gid) { plan.taken.push({ name: x.name, email: email, who: s ? s.name : '另一位學生' }); return; }
     (s.archived ? plan.restore : plan.update).push(Object.assign({ sid: sid, name: s.name, email: email }, info));
   });
