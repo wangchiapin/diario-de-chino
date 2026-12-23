@@ -189,21 +189,18 @@ td.em.closed{min-width:0}
   td.nosub{display:none}
 }
 .stuhead{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;align-items:flex-start}
-.stuhead .urlbox{flex:0 1 460px;min-width:min(260px,100%);margin-left:auto}
-.stuhead .urlbox input{min-width:0!important}
+.stuhead>button{flex:0 0 auto;white-space:nowrap}
 .stuhead>div:first-child{flex:1 1 260px}
 .hline{position:relative;display:flex;align-items:center;gap:10px;margin-bottom:8px}
 .hline h2{margin:0}
 .hline details.help{margin:0}
 .hline details.help>.hb{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:5;margin:0;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;box-shadow:0 4px 14px rgba(0,0,0,.08)}
-/* 手機版學生分頁：卡片壓矮（姓名＋剩幾堂一行、已上＋上多久＋繁簡一行、按鈕一排），學生網址只留複製鈕 */
+/* 手機版學生分頁：卡片壓矮（姓名＋剩幾堂一行、已上＋上多久＋繁簡一行、按鈕一排），右上角一顆複製學生網址 */
 @media (max-width:640px){
-  .stuhead{position:relative;display:grid;grid-template-columns:auto auto 1fr;gap:6px 8px;align-items:center;margin-bottom:8px}
-  .stuhead>div:first-child,.stuhead .hline,.stuhead .urlbox,.stuhead .urlbox .row{display:contents}
-  .stuhead>div:first-child details.help,.stuhead .urlbox h2,.stuhead .urlbox input{display:none}
+  .stuhead{display:grid;grid-template-columns:1fr auto;gap:6px 8px;align-items:center;margin-bottom:8px}
+  .stuhead>div:first-child,.stuhead .hline{display:contents}
   .stuhead>div:first-child h2{grid-column:1;grid-row:1;margin:0}
-  .stuhead .urlbox details.help{grid-column:2;grid-row:1;margin:0}
-  .stuhead .urlbox button{grid-column:3;grid-row:1;justify-self:end;padding:6px 10px;white-space:nowrap}
+  .stuhead>button{grid-column:2;grid-row:1;justify-self:end;padding:6px 10px}
   .stuhead>div:first-child>div{grid-column:1/-1;margin:0!important}
   .stuT tr{display:flex;flex-wrap:wrap;align-items:center;padding:8px 10px;margin-bottom:8px}
   .stuT tr::after{content:"";width:100%;order:1}   /* 第一行只放姓名和剩幾堂，其他從下一行開始 */
@@ -668,7 +665,7 @@ function grpHtml(active){
   const gs = grpList(groupsCfg);
   const msg = k => `<span class="small ${grpMsg[k] && !grpMsg[k].ok ? 'err' : 'ok'}">${esc(grpMsg[k] ? grpMsg[k].text : '')}</span>`;
   const stopped = gid => Object.keys(students).filter(sid => students[sid].archived && gidOf(sid) === gid);
-  let h = `<div class="card"><div class="hline"><h2>群組</h2>${helpBox('grp', '群組成員直接在這裡建立，不用經過華語教學日誌，所以不會算進收入和在學人數。成員用上面的「學生網址」註冊（要用你填的那個電子郵件）。每個群組能用哪些功能，到「設定」分頁開關。成員如果也是你的一對一學生，按他那一列的「連一對一」，之後他只要用一對一的帳號登入。')}</div>
+  let h = `<div class="card"><div class="hline"><h2>群組</h2>${helpBox('grp', '群組成員直接在這裡建立，不用經過華語教學日誌，所以不會算進收入和在學人數。成員用「學生」分頁的「複製學生網址」拿到網址註冊（要用你填的那個電子郵件）。每個群組能用哪些功能，到「設定」分頁開關。成員如果也是你的一對一學生，按他那一列的「連一對一」，之後他只要用一對一的帳號登入。')}</div>
     <div class="row"><input id="grpName" placeholder="新群組名稱（例如：中文健身房）" value="${esc(grpDraft.name)}" maxlength="40" style="flex:1;min-width:180px"><button id="grpAdd">建立群組</button></div>${msg('')}</div>`;
   gs.forEach(g => {
     const sids = active.filter(sid => gidOf(sid) === g.id).concat(grpLinkedSids(g.id, students, roster)), a = grpDraft.add[g.id] || {};
@@ -2410,22 +2407,16 @@ function render(){
   const lastSync = Math.max(0, ...solo.map(id => students[id].updatedAt || 0));   // 日誌最近一次把資料傳過來的時間
   const using = active.filter(id => !isNolog(id)), soloUse = solo.filter(id => !isNolog(id)), soloNo = solo.filter(isNolog);
 
-  const urlBox = `<div class="urlbox">
-    <div class="hline"><h2>學生網址</h2>${helpBox('url', `把這個網址傳給學生。學生第一次要用自己的電子郵件「建立帳號」並驗證信箱，之後用密碼登入。<ol style="margin:6px 0 0;padding-left:18px">
-      <li>在下面的表格，幫每位學生填上他登入用的電子郵件，按「儲存」。</li>
-      <li>填了電子郵件的學生，才看得到自己的課表和付費狀況；看不到別人的。</li>
-      <li>學生資料來自日誌；日誌開著時，有變動約 1 分鐘內會自動更新。</li>
-    </ol>${missingTz.length ? '<div class="mlb">還沒設定所在地的學生：學生頁會先用他們裝置的時區；到日誌「課表及學生設定」選好所在地就會自動帶入。</div>' : ''}`)}</div>
-    <div class="row"><input id="link" readonly value="${esc(studentUrl())}" style="flex:1;min-width:200px"><button id="copy">複製<span class="mlb">學生網址</span></button></div></div>`;
+  const urlBtn = `<button id="copy" data-url="${esc(studentUrl())}">複製學生網址</button>`;
   let html = '';
 
 
   if(!ids.some(id => !students[id].group)){
-    html += `<div class="card">${urlBox}</div><div class="card">還沒有學生資料。請先打開「華語教學日誌」，到 ⚙️ 設定 → 🎓 學生頁，按「立即更新學生頁」。</div>`;
+    html += `<div class="card">${urlBtn}</div><div class="card">還沒有學生資料。請先打開「華語教學日誌」，到 ⚙️ 設定 → 🎓 學生頁，按「立即更新學生頁」。</div>`;
   }else{
     html += recapAdminHtml(soloUse);   // 年度回顧放最上面
-    html += `<div class="card"><div class="stuhead"><div><div class="hline"><h2>對照表(${solo.length}位在學)</h2>${missingTz.length ? helpBox('tz', '學生頁會先用他們裝置的時區；到日誌「課表及學生設定」選好所在地就會自動帶入。') : ''}</div>${nologMsg ? `<div class="small err">${esc(nologMsg)}</div>` : ''}
-      <div class="muted small syncAt" style="margin-bottom:6px">日誌最後更新：${esc(fmtTime(lastSync))}${missingTz.length ? `；<span class="noTz">還沒設定所在地：${esc(missingTz.join('、'))}</span>` : ''}</div></div>${urlBox}</div>
+    html += `<div class="card"><div class="stuhead"><div><div class="hline"><h2>對照表(${solo.length}位在學)</h2></div>${nologMsg ? `<div class="small err">${esc(nologMsg)}</div>` : ''}
+      <div class="muted small syncAt" style="margin-bottom:6px">日誌最後更新：${esc(fmtTime(lastSync))}${missingTz.length ? `；<span class="noTz">還沒設定所在地：${esc(missingTz.join('、'))}</span>` : ''}</div></div>${urlBtn}</div>
       <table class="stuT"><thead><tr><th>學生</th><th>付費</th><th>已上</th><th>上了多久</th><th>中文字</th><th>登入用電子郵件</th><th></th></tr></thead><tbody>`;
     soloUse.forEach(id => {
       const s = students[id], r = roster[id], m = rowMsg[id];
@@ -2473,7 +2464,7 @@ function render(){
 
   const pc = $('plCopy'); if(pc) pc.onclick = async () => { try{ await navigator.clipboard.writeText(placementUrl()); pc.textContent = '已複製'; }catch(e){ $('plLink').select(); } };
   const pe = $('plCopyEn'); if(pe) pe.onclick = async () => { try{ await navigator.clipboard.writeText(placementUrl() + '&lang=en'); pe.textContent = '已複製'; }catch(e){ $('plLinkEn').select(); } };
-  const c = $('copy'); if(c) c.onclick = async () => { try{ await navigator.clipboard.writeText(studentUrl()); c.textContent = '已複製'; }catch(e){ $('link').style.display = 'block'; $('link').select(); } };
+  const c = $('copy'); if(c) c.onclick = async () => { try{ await navigator.clipboard.writeText(studentUrl()); c.textContent = '已複製'; }catch(e){ prompt('複製這個網址傳給學生', c.dataset.url); } };
   root.querySelectorAll('tr[data-id]').forEach(tr => {
     const id = tr.dataset.id;
     // 還沒按「儲存」的字先記著，日誌更新、畫面重畫時才不會被洗掉

@@ -257,7 +257,7 @@ def admin_tests(browser, base):
     check('列出在學學生，付費顯示包堂剩幾堂／單堂付費', 'Pedro' in txt and '包堂・剩 2 堂' in txt and '單堂付費' in txt, txt)
     check('停課的學生收在摺疊區，沒有電子郵件欄', page.locator('tr[data-id=s3]').count() == 0 and 'Old' in page.content())
     check('提醒有學生沒設定所在地', '還沒設定所在地：Liz' in txt)
-    check('學生網址包含老師代號', ('?t=' + TID) in page.input_value('#link'))
+    check('學生網址包含老師代號', ('?t=' + TID) in page.get_attribute('#copy', 'data-url'))
     check('後台：能力分級測驗連結指向 placement.html', '/placement.html?t=' + TID in page.input_value('#plLink') and page.locator('#plCopy').count() == 1, page.input_value('#plLink'))
     check('學生分頁沒有時區、日誌更新欄', page.locator('[data-p=stu] th', has_text='時區').count() == 0 and page.locator('[data-p=stu] th', has_text='日誌更新').count() == 0)
     check('日誌最後更新只寫一次', txt.count('日誌最後更新：') == 1)
