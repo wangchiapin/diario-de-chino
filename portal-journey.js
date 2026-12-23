@@ -24,7 +24,7 @@ var JY_IMG = {
   '機車行': ['journey-img/scooter.webp', 120, 135, 'journey-img/scooter-side.webp', 84, 77],
   '紅綠燈': ['journey-img/trafficlight.webp', 72, 165, 'journey-img/trafficlight-side.webp', 70, 86],
   '珍珠奶茶': ['journey-img/bubbletea.webp', 82, 140, 'journey-img/bubbletea-side.webp', 84, 74],
-  '藍白拖': ['journey-img/slippers.webp', 120, 72, 'journey-img/slippers-side.webp', 84, 71],
+  '藍白拖': ['journey-img/slippers.webp', 120, 72, 'journey-img/slippers-side.webp', 84, 73],
   '茄芷袋': ['journey-img/totebag.webp', 112, 120, 'journey-img/totebag-side.webp', 84, 66],
   '乖乖': ['journey-img/greensnack.webp', 92, 116, 'journey-img/greensnack-side.webp', 76, 80],
   '台灣黑熊': ['journey-img/bear.webp', 104, 127, 'journey-img/bear-side.webp', 84, 96]
