@@ -19,7 +19,15 @@ var JY_IMG = {
   '捷運站': ['journey-img/metro.webp', 120, 95, 'journey-img/metro-side.webp', 84, 86],
   '廟': ['journey-img/temple.webp', 120, 119, 'journey-img/temple-side.webp', 84, 79],
   '中正紀念堂': ['journey-img/memorial.webp', 120, 121, 'journey-img/memorial-side.webp', 84, 76],
-  '傳統市場': ['journey-img/market.webp', 120, 121, 'journey-img/market-side.webp', 84, 66]
+  '傳統市場': ['journey-img/market.webp', 120, 121, 'journey-img/market-side.webp', 84, 66],
+  '麵店': ['journey-img/noodles.webp', 120, 135, 'journey-img/noodles-side.webp', 84, 79],
+  '機車行': ['journey-img/scooter.webp', 120, 135, 'journey-img/scooter-side.webp', 84, 77],
+  '紅綠燈': ['journey-img/trafficlight.webp', 72, 165, 'journey-img/trafficlight-side.webp', 70, 86],
+  '珍珠奶茶': ['journey-img/bubbletea.webp', 82, 140, 'journey-img/bubbletea-side.webp', 84, 74],
+  '藍白拖': ['journey-img/slippers.webp', 120, 72, 'journey-img/slippers-side.webp', 84, 71],
+  '茄芷袋': ['journey-img/totebag.webp', 112, 120, 'journey-img/totebag-side.webp', 84, 66],
+  '乖乖': ['journey-img/greensnack.webp', 92, 116, 'journey-img/greensnack-side.webp', 76, 80],
+  '台灣黑熊': ['journey-img/bear.webp', 104, 127, 'journey-img/bear-side.webp', 84, 96]
 };
 
 function jyWeek(ts) {   // 那一週的星期一（台灣時間）
@@ -87,6 +95,7 @@ var JY_BADGES = [
   ['chicken', '🍗'], ['receipt', '🧾'], ['banknote', '💵']
 ];
 var JY_BADGE_IMG = {};
+JY_BADGES.forEach(function (b) { JY_BADGE_IMG[b[0]] = 'journey-img/badge-' + b[0] + '.webp'; });
 /* 第 station 站寶箱裡的徽章 */
 function jyBadge(station) {
   var k = Math.max(1, station) - 1;
@@ -100,7 +109,7 @@ function jyAlbum(opened) {
 }
 function jyBadgeHtml(i, got, gold) {
   var b = JY_BADGES[i], src = JY_BADGE_IMG[b[0]];
-  return '<span class="jymedal' + (got ? '' : ' no') + (gold ? ' gold' : '') + '" data-badge="' + (got ? b[0] : '') + '">' +
+  return '<span class="jymedal' + (got ? (src ? ' pic' : '') : ' no') + (gold ? ' gold' : '') + '" data-badge="' + (got ? b[0] : '') + '">' +
     (got ? (src ? '<img src="' + src + '" alt="">' : '<span aria-hidden="true">' + b[1] + '</span>') : '?') + '</span>';
 }
 
@@ -132,11 +141,13 @@ function jyAvatarSvg(av, h) { return '<svg class="jyav" viewBox="-40 -118 80 128
 
 /* ───── 地圖 ───── */
 var JY_GAP = 170, JY_W = 390;
-var JY_SCENES = [   // [招牌, 牆, 側面, 屋頂]
-  ['夜市', '#f2d58a', '#d3b064', '#d9764a'], ['早餐店', '#f6e3b4', '#dcc48c', '#6f8f72'], ['台北101', '#cfe3da', '#a5c6b9', '#4f8a78'],
-  ['手搖飲', '#cfe0e8', '#a9c2ce', '#7d8fb3'], ['總統府', '#e7b7a4', '#c9907c', '#a45a47'], ['便利商店', '#eef0ea', '#cdd3c8', '#5f9a8c'],
-  ['捷運站', '#e3e6ea', '#bfc6cd', '#4f78a8'], ['廟', '#e8c9a0', '#c9a276', '#c4553f'], ['中正紀念堂', '#f4f1e8', '#d6d1c2', '#3f5f9a'],
-  ['傳統市場', '#e9d5c4', '#cbb09b', '#8b6fa8']
+var JY_SCENES = [   // [招牌, 牆, 側面, 屋頂]；地點和物品交錯，走完一輪重來
+  ['夜市', '#f2d58a', '#d3b064', '#d9764a'], ['珍珠奶茶', '#f2d58a', '#d3b064', '#d9764a'], ['早餐店', '#f6e3b4', '#dcc48c', '#6f8f72'],
+  ['台北101', '#cfe3da', '#a5c6b9', '#4f8a78'], ['台灣黑熊', '#f2d58a', '#d3b064', '#d9764a'], ['手搖飲', '#cfe0e8', '#a9c2ce', '#7d8fb3'],
+  ['麵店', '#f2d58a', '#d3b064', '#d9764a'], ['總統府', '#e7b7a4', '#c9907c', '#a45a47'], ['藍白拖', '#f2d58a', '#d3b064', '#d9764a'],
+  ['便利商店', '#eef0ea', '#cdd3c8', '#5f9a8c'], ['紅綠燈', '#f2d58a', '#d3b064', '#d9764a'], ['捷運站', '#e3e6ea', '#bfc6cd', '#4f78a8'],
+  ['乖乖', '#f2d58a', '#d3b064', '#d9764a'], ['廟', '#e8c9a0', '#c9a276', '#c4553f'], ['機車行', '#f2d58a', '#d3b064', '#d9764a'],
+  ['中正紀念堂', '#f4f1e8', '#d6d1c2', '#3f5f9a'], ['茄芷袋', '#f2d58a', '#d3b064', '#d9764a'], ['傳統市場', '#e9d5c4', '#cbb09b', '#8b6fa8']
 ];
 var jyX = function (k) { return k % 2 ? 275 : 115; };
 function jyHouse(x, y, s) {
@@ -150,8 +161,7 @@ function jyPic(src, x, y, w, h, flip) {
 }
 function jyTree(x, y) { return '<g transform="translate(' + x + ',' + y + ')"><ellipse rx="16" ry="5" fill="#0002"/><rect x="-4" y="-16" width="8" height="16" fill="#8a5a3a"/><circle cy="-29" r="18" fill="#6f9b63"/><circle cx="-6" cy="-35" r="8" fill="#83ae75"/></g>'; }
 function jyChest(x, y, open) {
-  var lid = open ? '<path d="M-18-20Q-16-40 2-40L20-36Q4-36 0-18Z" fill="#c98b3c"/><ellipse cy="-19" rx="17" ry="5" fill="#ffd34d"/>' : '<path d="M-18-18Q-18-34 0-34Q18-34 18-18Z" fill="#c98b3c"/>';
-  return '<ellipse cx="2" cy="2" transform="translate(' + x + ',' + y + ')" rx="24" ry="7" fill="#0002"/><g transform="translate(' + x + ',' + y + ')"><rect x="-18" y="-18" width="36" height="20" rx="3" fill="#a96a2c"/>' + lid + '<rect x="-4" y="-21" width="8" height="10" rx="2" fill="#ffd34d"/></g>';
+  return '<g transform="translate(' + x + ',' + y + ')"><image href="' + (open ? 'journey-img/chest-open.webp' : 'journey-img/chest.webp') + '" x="-27" y="-40" width="54" height="44"/></g>';
 }
 /* o = { score, avatar, name, goal, opened:[開過的站號] }。回傳 SVG；人物外面包 id="jyMe"，寶箱帶 data-chest="站號"（只有到過的能按）；沒開的會發亮，開過的是打開的樣子 */
 function jyMapSvg(o) {
