@@ -204,7 +204,7 @@ def student_tests(browser, base):
     page.select_option('#tzSel', 'Asia/Taipei'); page.wait_for_timeout(100)
     check('時區改成台灣後，沒有「前一天」標記', '前一天' not in page.inner_text('#app'))
     check('時區選擇有記住', page.evaluate("localStorage.getItem('dc.tz.%s')" % TID) == 'Asia/Taipei')
-    check('讀的只有自己的那一份（先查對照表、再讀自己的文件）', page.evaluate('window.__fb.reads') == ['portal/%s/roster' % TID])
+    check('讀的只有自己的那一份（先查對照表、再讀自己的文件）', page.evaluate('window.__fb.reads') == ['portal/%s/roster' % TID, 'portal/%s/wall' % TID, 'portal/%s/placements' % TID])
     check('沒有錯誤訊息', not errs, errs); ctx.close()
 
     # 5. 單堂付費：只顯示「單堂付費」
@@ -231,6 +231,45 @@ def student_tests(browser, base):
     page.goto(base + 'index.html?t=' + TID); page.wait_for_timeout(300)
     page.fill('#em', 'pedro@example.com'); page.fill('#pw', 'secret1'); page.click('#btnAuth'); page.wait_for_timeout(600)
     check('已停課的帳號：顯示已停用', 'ya no está activa' in page.inner_text('#app')); ctx.close()
+
+
+def journey_tests(browser, base):
+    print('\n我的旅程')
+    J = 'portal/%s/journey/s1' % TID
+    def login(page):
+        page.goto(base + 'index.html?t=' + TID); page.wait_for_timeout(300)
+        page.fill('#em', 'pedro@example.com'); page.fill('#pw', 'secret1'); page.click('#btnAuth'); page.wait_for_timeout(900)
+    lst = {'v': 1, 'words': [{'zh': z, 'py': 'a', 'es': 'x', 't': 1} for z in '一二三四五六'], 'hideW': [], 'points': [], 'hideP': []}
+    ctx, page, errs = new_page(browser, base_state({'portal/%s/lists/s1' % TID: lst}))
+    page.add_init_script("localStorage.setItem('dc.lang','tc');"); login(page)
+    check('首頁有旅程卡片：12 堂＝120 分、第 2 站', '第 2 站' in page.inner_text('.jycard') and '120 分' in page.inner_text('.jycard'), page.inner_text('#app')[:300])
+    page.click('#jyGo'); page.wait_for_timeout(300)
+    check('打開地圖：有人物和 2 個開過的寶箱', page.locator('#jyMe').count() == 1 and page.locator('[data-chest]').count() == 2)
+    page.locator('[data-chest="1"]').click(); page.wait_for_timeout(200)
+    check('點寶箱看到台灣說法', '不好意思' in page.inner_text('.jypop'))
+    page.click('#jyShut'); page.click('#jyHowBtn')
+    check('怎麼拿分列出六項', page.locator('.jyrow').count() == 7)
+    page.click('#jyMeBtn')
+    for part, n in [('skin', 5), ('hair', 4), ('hairc', 6), ('shirt', 6), ('glasses', 2)]:
+        for i in range(n):
+            page.click('[data-jp=%s][data-jv="%d"]' % (part, i)); page.wait_for_timeout(30)
+            v = page.evaluate("window.__fb.store[%r]['avatar'][%r]" % (J, part))
+            if v != i: check('人物 %s 選項 %d 有存' % (part, i), False, v)
+    check('人物每個選項都能選、有存到雲端', sorted(page.evaluate("Object.keys(window.__fb.store[%r])" % J)) == ['avatar', 'days', 'updatedAt', 'v'])
+    for code, word in [('es', 'Mi camino'), ('en', 'My journey'), ('sc', '我的旅程')]:
+        page.click('#langBar button[data-l=%s]' % code); page.wait_for_timeout(150)
+        check('地圖語言 %s' % code, word in page.inner_text('#app'))
+    page.click('#langBar button[data-l=tc]'); page.click('#jyBack'); page.click('#learnGo'); page.click('[data-lt=review]'); page.wait_for_timeout(300)
+    for i in range(5):
+        page.click('#revShow'); page.click('#revKnow'); page.wait_for_timeout(80)
+        if i == 3: check('翻 4 張還不算', len(page.evaluate("window.__fb.store[%r]['days']" % J)) == 0)
+    check('翻滿 5 張記一天', len(page.evaluate("window.__fb.store[%r]['days']" % J)) == 1)
+    page.click('#learnBack'); page.wait_for_timeout(200)
+    check('分數加 3', '123 分' in page.inner_text('.jycard'), page.inner_text('.jycard'))
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+    ctx, page, errs = new_page(browser, base_state())
+    page.add_init_script("window.__fb.denyGet = ['/journey/'];"); login(page)
+    check('規則還沒貼：整個不顯示，首頁照常', page.locator('.jycard').count() == 0 and 'Pedro' in page.inner_text('#app') and not errs, errs); ctx.close()
 
 
 def em_open(page, sid):
@@ -315,7 +354,7 @@ def preview_tests(browser, base):
     txt = page.inner_text('#app')
     check('老師預覽：看到「老師預覽」橫幅與學生姓名', '老師預覽' in txt and 'Pedro' in txt, txt[:200])
     check('預覽看到跟學生一樣的內容（剩 3 堂、12 堂、月曆）', '3 clases' in txt and '12 clases' in txt and page.locator('.day.st-done').count() >= 1)
-    check('預覽直接讀老師自己路徑下的那位學生（不查對照表）', page.evaluate('window.__fb.reads.length') == 0 and sorted(page.evaluate("window.__fb.subs.map(s => s.ref.q ? s.ref.col.path : s.ref.path)")) == sorted(['portal/%s/students/s1' % TID, 'portal/%s/students/s1/hw' % TID, 'portal/%s/students/s1/sv' % TID, 'portal/%s/students/s1/lessonSums' % TID] + ['portal/%s/%s' % (TID, c) for c in ('board', 'wall', 'dm')]))
+    check('預覽直接讀老師自己路徑下的那位學生（不查對照表）', all(x.split('/')[-1] in ('wall', 'placements') for x in page.evaluate('window.__fb.reads')) and sorted(page.evaluate("window.__fb.subs.map(s => s.ref.q ? s.ref.col.path : s.ref.path)")) == sorted(['portal/%s/students/s1' % TID, 'portal/%s/students/s1/hw' % TID, 'portal/%s/students/s1/sv' % TID, 'portal/%s/students/s1/lessonSums' % TID] + ['portal/%s/%s' % (TID, c) for c in ('board', 'wall', 'dm')]))
     check('預覽沒有登出按鈕', page.locator('#btnLogout').count() == 0)
     page.select_option('#tzSel', 'Asia/Taipei'); page.wait_for_timeout(100)
     check('預覽改時區不會存起來', page.evaluate("localStorage.getItem('dc.tz.%s')" % TID) is None)
@@ -3807,6 +3846,7 @@ with sync_playwright() as p:
     recap_tests(browser, base)
     nolog_tests(browser, base)
     reddot_tests(browser, base)
+    journey_tests(browser, base)
     browser.close()
 print('\n' + ('有 %d 項沒通過（通過 %d 項）' % (failed, passed) if failed else '全部通過（%d 項）' % passed) + '\n')
 sys.exit(1 if failed else 0)

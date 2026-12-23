@@ -682,6 +682,7 @@ async function grpDelMember(sid){
     for(const lid of lsIds) await deleteDoc(doc(db, 'portal', uid, 'students', sid, 'lessonSums', lid));
     for(const m of bbDm.filter(x => x.sid === sid)) await deleteDoc(doc(db, 'portal', uid, 'dm', m.id));
     for(const c of ['lists', 'marks', 'notes', 'goals', 'roster']) await deleteDoc(doc(db, 'portal', uid, c, sid));
+    try{ await deleteDoc(doc(db, 'portal', uid, 'journey', sid)); }catch(e){ console.warn(e); }   // 旅程紀錄（規則第十五批還沒貼時刪不到，不擋刪除）
     delete roster[sid]; delete drafts[sid]; delete rowMsg[sid];
     const gid = s.group;
     await deleteDoc(doc(db, 'portal', uid, 'students', sid));

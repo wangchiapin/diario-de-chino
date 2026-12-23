@@ -286,7 +286,24 @@ button.link{background:none;border:0;color:var(--accent);font:inherit;font-size:
 <script src="portal-group.js"></script>
 <script src="portal-notify.js"></script>
 <script src="portal-recap.js"></script>
+<script src="portal-journey.js"></script>
 <style>
+.jycard{display:flex;align-items:center;gap:12px}
+.jycard .tx{flex:1;min-width:0}
+.jycard h2{margin:0}
+.jytip{display:flex;align-items:center;gap:12px}
+.jytip img{width:56px;flex:none}
+.jytip .tx{flex:1;min-width:0}
+.jymap{display:block;border-radius:14px;margin-bottom:12px}
+.jyhead{display:flex;align-items:center;gap:10px}
+.jyhead b{flex:1}
+.jyrow{display:flex;justify-content:space-between;gap:10px;padding:3px 0}
+.jyopt{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}
+.jyopt button{min-width:40px;height:40px;border-radius:20px;border:2px solid var(--line);background:var(--card);color:var(--text);cursor:pointer;font:inherit;padding:0 8px}
+.jyopt button.on{border-color:var(--text);box-shadow:0 0 0 2px var(--text) inset}
+.jybadge{display:inline-block;background:var(--accent-soft);border-radius:12px;padding:2px 10px;margin:4px 6px 0 0;font-size:14px}
+.jypop{position:fixed;left:16px;right:16px;bottom:24px;max-width:528px;margin:0 auto;z-index:40;box-shadow:0 6px 24px #0004;text-align:center}
+.jypop .zh{font-size:28px}
 .rccard{display:flex;align-items:center;gap:12px}
 .rccard .tx{flex:1}
 .rccard h2{margin:0 0 2px}
@@ -769,6 +786,8 @@ function renderHome(root){
   if(svOpen && svDocs[svOpen]) return renderSv(root);
   if(learnOpen) return renderLearn(root);
   if(boardOpen) return renderBoard(root);
+  loadJourney();
+  if(journeyOpen && jyShown()) return renderJourney(root);
   loadMaterials(); loadLearnData();
   const HOME_DOTS = dotsNow();
   const tz = effectiveTz(), now = Date.now();
@@ -824,7 +843,7 @@ function renderHome(root){
   root.innerHTML = `<div class="home">
     <div class="card hello"><div class="hbox"><div class="muted hi">${esc(T('hello', { name: studentDoc.name || '' }))}</div>${goalHtml()}</div>${ptHelloDeco(lang)}${les ? `<label class="tzbox muted" title="${esc(srcLabel)}">${esc(T('timezone'))}<select id="tzSel2">${opts}</select></label>` : ''}</div>
     <div class="colA">
-    <div class="it" style="order:0">${recapCardHtml()}${subCardHtml()}</div>
+    <div class="it" style="order:0">${jyCardHtml()}${recapCardHtml()}${subCardHtml()}</div>
     ${les ? `<div class="it" style="order:1"><div class="card"><h2>${esc(T('nextClass'))}</h2>${nextHtml}</div></div>
     <div class="it" style="order:5">${stats}${stats2}</div>` : ''}
     <div class="it" style="order:3">${boardTabsOn().length ? boardCardHtml(HOME_DOTS) : ''}${feat('game') ? gameCardHtml() : ''}</div>
@@ -856,7 +875,80 @@ function renderHome(root){
   if(les) $('calNext').onclick = () => { calMonth = calMonth.m === 12 ? { y: calMonth.y + 1, m: 1 } : { y: calMonth.y, m: calMonth.m + 1 }; render(); };
   if(les) ['tzSel', 'tzSel2'].forEach(id => $(id).onchange = e => { tzSetting = e.target.value; if(!PREVIEW) LS.set('dc.tz.' + tid, tzSetting); selDay = null; render(); });
   const rcGo = $('rcGo'); if(rcGo) rcGo.onclick = recapOpen;
-  bindLogout(); bindSumCard(root); bindHwRemind(root); bindHwCard(root); bindSvCard(root); bindLearnCard(root); bindGoal(root); nudMaybeStart();
+  bindLogout(); bindSumCard(root); bindHwRemind(root); bindHwCard(root); bindSvCard(root); bindLearnCard(root); bindGoal(root); bindJyCard(root); nudMaybeStart();
+}
+
+/* ───────── 我的旅程（分數、地圖、Q 版人物）：只給一對一學生 ───────── */
+let journeyOpen = false, jyDoc = null, jyState = '', jyWallMine = [], jyChestN = 0, jyEdit = false, jyHow = false, jyMsg = '', jyScrollPending = false;
+const JT = (k, p) => uiS(jyT(lang, k, p));
+function jyReset(){ journeyOpen = false; jyDoc = null; jyState = ''; jyWallMine = []; jyChestN = 0; jyEdit = false; jyHow = false; jyMsg = ''; }
+// 規則還沒貼（讀不到）就整個不顯示，其他功能照常
+async function loadJourney(){
+  if(jyState || !studentDoc || gid() || !studentId) return;
+  jyState = 'loading';
+  const sid = studentId;
+  try{
+    const s = await getDoc(doc(db, 'portal', tid, 'journey', sid));
+    let wall = [];
+    try{ const w = await getDocs(query(collection(db, 'portal', tid, 'wall'), where('sid', '==', sid))); wall = w.docs.map(d => d.data()); }catch(e){}
+    await placeLoad();
+    if(sid !== studentId) return;
+    const d = s.exists() ? s.data() : {};
+    jyDoc = { avatar: jyAvatarClean(d.avatar), days: Array.isArray(d.days) ? d.days.slice() : [] }; jyWallMine = wall; jyState = 'ok';
+    if(PREVIEW && placeHist === null){ try{ const p = await getDocs(query(collection(db, 'portal', tid, 'placements'), where('sid', '==', sid))); jyDoc.tests = p.docs.map(x => x.data()); }catch(e){} }
+  }catch(e){ jyState = 'no'; }
+  renderSoft();
+}
+const jyShown = () => jyState === 'ok' && !gid() && studentDoc && !studentDoc.archived && hwLoaded && svLoaded;
+function jyScoreNow(){
+  const wall = jyWallMine.concat((wallPosts || []).filter(p => p.sid === studentId));
+  return jyScore({ taught: studentDoc.taught, hw: hwDocs, sv: svDocs, days: jyDoc.days, tests: placeHist || jyDoc.tests || [], wall });
+}
+async function jySave(){
+  if(PREVIEW || !jyDoc) return;
+  try{ await setDoc(doc(db, 'portal', tid, 'journey', studentId), { v: 1, avatar: jyDoc.avatar, days: jyDoc.days.slice(-JY_MAX_DAYS), updatedAt: Date.now() }); jyMsg = ''; }
+  catch(e){ console.error(e); jyMsg = JT('saveErr'); render(); }
+}
+// 複習時每翻完一張叫一次；今天翻滿 5 張（字比較少就整副）記一天
+function jyReviewed(deckSize){
+  if(PREVIEW) return;
+  const today = pcLocalParts(Date.now(), effectiveTz()).date, key = 'dc.jyr.' + studentId;
+  let c = {}; try{ c = JSON.parse(LS.get(key) || '{}') || {}; }catch(e){}
+  c = { d: today, n: (c.d === today ? c.n : 0) + 1 }; LS.set(key, JSON.stringify(c));
+  if(c.n >= Math.min(JY_REVIEW_MIN, deckSize) && jyDoc && jyDoc.days.indexOf(today) < 0){ jyDoc.days.push(today); jySave(); }
+}
+function jyCardHtml(){
+  if(!jyShown()) return '';
+  const s = jyScoreNow();
+  return `<div class="card jycard">${jyAvatarSvg(jyDoc.avatar, 64)}<div class="tx"><h2>${esc(JT('title'))}</h2><div>${esc(JT('station', { n: s.station }))} · ${esc(JT('pts', { n: s.total }))}</div><div class="muted small">${esc(JT('left', { n: s.left, k: s.station + 1 }))}</div></div><button class="btn" id="jyGo">${esc(JT('open'))}</button></div>`;
+}
+function bindJyCard(root){ const b = root.querySelector('#jyGo'); if(b) b.onclick = () => { journeyOpen = true; jyChestN = 0; jyEdit = false; jyHow = false; jyScrollPending = true; render(); }; }
+function jyEditorHtml(){
+  const a = jyDoc.avatar, colors = { skin: JY_SKIN, hairc: JY_HAIRC, shirt: JY_SHIRT };
+  return `<div class="card"><div style="text-align:center">${jyAvatarSvg(a, 130)}</div>${JY_PARTS.map(([k, n]) => `<div class="muted small">${esc(JT(k))}</div><div class="jyopt">${Array.from({ length: n }, (_, i) => `<button data-jp="${k}" data-jv="${i}" class="${a[k] === i ? 'on' : ''}" aria-pressed="${a[k] === i}" aria-label="${escRaw(jyT(lang, k))} ${i + 1}"${colors[k] ? ` style="background:${colors[k][i]}"` : ''}>${colors[k] ? '' : k === 'hair' ? jyAvatarSvg(Object.assign({}, a, { hair: i }), 32) : i ? '👓' : '—'}</button>`).join('')}</div>`).join('')}<button class="btn" id="jyDone" style="width:100%">${esc(JT('done'))}</button></div>`;
+}
+function renderJourney(root){
+  const s = jyScoreNow(), today = pcLocalParts(Date.now(), effectiveTz()).date;
+  const badges = jyBadges(Number(studentDoc.taught) || 0, studentDoc.since, today);
+  const ph = jyChestN ? jyPhrase(jyChestN) : null;
+  let py = ''; if(ph){ try{ py = ptWord(ph[0]) || ''; }catch(e){} }
+  root.innerHTML = `<div class="card jyhead"><button class="btn quiet" id="jyBack">${esc(JT('back'))}</button><b>${esc(JT('title'))}</b><button class="btn quiet" id="jyMeBtn">${esc(JT('me'))}</button></div>
+    ${jyEdit ? jyEditorHtml() : ''}${jyMsg ? `<div class="msg err">${esc(jyMsg)}</div>` : ''}
+    <div class="card jytip"><img src="recap-img/cheer.webp" alt=""><div class="tx"><div class="jyrow"><b>${esc(JT('station', { n: s.station }))}</b><b>${esc(JT('pts', { n: s.total }))}</b></div><div class="muted">${esc(JT('left', { n: s.left, k: s.station + 1 }))}</div>${goalText ? `<div>🎯 ${esc(JT('goal'))}: ${escRaw(goalText)}</div>` : ''}</div></div>
+    ${jyMapSvg({ score: s, avatar: jyDoc.avatar, name: studentDoc.name, stationLabel: n => jyT(lang, 'station', { n }), conv: zhConv })}
+    ${badges.length ? `<div class="card"><h2>${esc(JT('badges'))}</h2>${badges.map(b => `<span class="jybadge">🏅 ${esc(JT(b[0], { n: b[1] }))}</span>`).join('')}</div>` : ''}
+    <div class="card"><button class="link" id="jyHowBtn" aria-expanded="${jyHow}">${esc(JT('how'))} ${jyHow ? '▴' : '▾'}</button>${jyHow ? Object.keys(JY_PTS).map(k => `<div class="jyrow"><span>${esc(JT(k, { m: JY_REVIEW_MIN }))}</span><b>+${JY_PTS[k]}</b></div>`).join('') : ''}</div>
+    ${ph ? `<div class="card jypop" role="dialog"><div class="zh">${esc(ph[0])}</div><div class="muted">${escRaw(py)}</div><div>${escRaw(lang === 'en' ? ph[2] : ph[1])}</div><div style="margin-top:10px">${canSpeak() ? `<button class="btn quiet" id="jySay">🔊</button> ` : ''}<button class="btn" id="jyShut">${esc(JT('close'))}</button></div></div>` : ''}`;
+  const on = (id, f) => { const e = root.querySelector('#' + id); if(e) e.onclick = f; };
+  on('jyBack', () => { journeyOpen = false; render(); toTop(); });
+  on('jyMeBtn', () => { jyEdit = !jyEdit; render(); toTop(); });
+  on('jyDone', () => { jyEdit = false; jyScrollPending = true; render(); });
+  on('jyHowBtn', () => { jyHow = !jyHow; render(); });
+  on('jyShut', () => { jyChestN = 0; render(); });
+  on('jySay', () => speakZh(ph[0]));
+  root.querySelectorAll('[data-chest]').forEach(g => { const f = () => { jyChestN = +g.dataset.chest; render(); }; g.onclick = f; g.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); f(); } }; });
+  root.querySelectorAll('[data-jp]').forEach(b => b.onclick = () => { if(PREVIEW) return; jyDoc.avatar[b.dataset.jp] = +b.dataset.jv; jySave(); render(); });
+  if(jyScrollPending){ jyScrollPending = false; const me = root.querySelector('#jyMe'); if(me) me.scrollIntoView({ block: 'center' }); }
 }
 
 /* ───────── 學習分頁：上課紀錄、已學清單、複習、能力、教材 ───────── */
@@ -1052,8 +1144,8 @@ function renderLearn(root){
   on('revAgain', () => { revIdx = 0; revShown = false; revSeed++; revRound = null; render(); });
   on('revShow', () => { revShown = true; render(); });
   const cur = () => revDeck(tot)[revIdx];
-  on('revKnow', () => { const w = cur(); if(w) revMark(w.zh, false); revIdx++; revShown = false; render(); });
-  on('revNotYet', () => { const w = cur(); if(w) revMark(w.zh, true); revIdx++; revShown = false; render(); });
+  on('revKnow', () => { const w = cur(); if(w) revMark(w.zh, false); revIdx++; revShown = false; jyReviewed(revDeck(tot).length); render(); });
+  on('revNotYet', () => { const w = cur(); if(w) revMark(w.zh, true); revIdx++; revShown = false; jyReviewed(revDeck(tot).length); render(); });
   bindLogout();
 }
 
@@ -1760,7 +1852,7 @@ onAuthStateChanged(auth, user => {
   authReady = true;
   if(unsubDoc){ unsubDoc(); unsubDoc = null; }
   ptSetCfg(null); recapClose();
-  stopHw(); stopSum(); stopSv(); stopBoard(); learnDataDone = false; nudStop(); reqTried = false; reqOk = false; learnOpen = false; placeOpen = false; placeHist = null; matDoc = null; matLoaded = false; matTried = false; listDoc = null; cloudMarks = null; learnDataTried = false;
+  stopHw(); stopSum(); stopSv(); stopBoard(); learnDataDone = false; nudStop(); reqTried = false; reqOk = false; learnOpen = false; placeOpen = false; placeHist = null; jyReset(); matDoc = null; matLoaded = false; matTried = false; listDoc = null; cloudMarks = null; learnDataTried = false;
   studentDoc = null; docLoaded = false; studentId = null; groupsCfg = null; rosterState = 'loading'; busyErr = busyMsg = '';
   if(PREVIEW){ if(user) startPreview(user); else render(); return; }
   if(TRYHW){ if(user) startTry(user); else render(); return; }
