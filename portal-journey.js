@@ -78,6 +78,32 @@ function jyUnopened(station, opened) {
   return out;
 }
 
+/* ───── 寶箱裡的徽章：台灣特色，固定順序，不顯示名稱。第 1–21 站各一個，第 22 站起重來一輪、變金框。
+   [代號, 還沒有圖時暫代的表情符號]；圖畫好後放 journey-img/，在 JY_BADGE_IMG 登記 代號: 檔案路徑 ───── */
+var JY_BADGES = [
+  ['boba', '🧋'], ['bear', '🐻'], ['lantern', '🏮'], ['xiaolongbao', '🥟'], ['slipper', '🩴'], ['taipei101', '🏙️'],
+  ['pineapplecake', '🍍'], ['greenman', '🚶'], ['bag', '👜'], ['beefnoodle', '🍜'], ['magpie', '🐦'], ['cooker', '🍲'],
+  ['mangoice', '🍧'], ['ubike', '🚲'], ['mooncake', '🥮'], ['luroufan', '🍚'], ['puppet', '🎭'], ['guaiguai', '🍿'],
+  ['chicken', '🍗'], ['receipt', '🧾'], ['banknote', '💵']
+];
+var JY_BADGE_IMG = {};
+/* 第 station 站寶箱裡的徽章 */
+function jyBadge(station) {
+  var k = Math.max(1, station) - 1;
+  return { i: k % JY_BADGES.length, gold: k >= JY_BADGES.length };
+}
+/* 徽章冊：依開過的寶箱算，每一格 { got, gold } */
+function jyAlbum(opened) {
+  var out = JY_BADGES.map(function () { return { got: false, gold: false }; });
+  (opened || []).forEach(function (n) { var b = jyBadge(n); out[b.i].got = true; if (b.gold) out[b.i].gold = true; });
+  return out;
+}
+function jyBadgeHtml(i, got, gold) {
+  var b = JY_BADGES[i], src = JY_BADGE_IMG[b[0]];
+  return '<span class="jymedal' + (got ? '' : ' no') + (gold ? ' gold' : '') + '" data-badge="' + (got ? b[0] : '') + '">' +
+    (got ? (src ? '<img src="' + src + '" alt="">' : '<span aria-hidden="true">' + b[1] + '</span>') : '?') + '</span>';
+}
+
 /* ───── Q 版人物 ───── */
 var JY_SKIN = ['#f9dcc0', '#efc39b', '#d9a577', '#b57a4f', '#8d5a3b'];
 var JY_HAIRC = ['#20150f', '#4a2f1e', '#8a4b25', '#c8893c', '#e8cc7a', '#9a9a9a'];
@@ -160,16 +186,16 @@ function jyMapSvg(o) {
 
 /* ───── 介面文字 ───── */
 var JY_I18N = {
-  es: { power: 'Poder de estudio', chestsLeft: 'Cofres sin abrir: {n}', plus: 'Poder de estudio +1', title: 'Mi camino', open: 'Ver', back: '‹ Volver', station: 'Parada {n}', left: 'Te faltan {n} puntos para la parada {k}', pts: '{n} puntos', goal: 'Meta', me: 'Mi personaje', done: 'Listo', save: 'Guardando…', saveErr: 'No se pudo guardar',
+  es: { album: 'Mis insignias', power: 'Poder de estudio', chestsLeft: 'Cofres sin abrir: {n}', plus: 'Poder de estudio +1', title: 'Mi camino', open: 'Ver', back: '‹ Volver', station: 'Parada {n}', left: 'Te faltan {n} puntos para la parada {k}', pts: '{n} puntos', goal: 'Meta', me: 'Mi personaje', done: 'Listo', save: 'Guardando…', saveErr: 'No se pudo guardar',
     skin: 'Piel', hair: 'Peinado', hairc: 'Color de pelo', shirt: 'Ropa', glasses: 'Gafas', how: '¿Cómo ganar puntos?', close: 'Cerrar', badges: 'Logros', lessons: '{n} clases', half: 'Medio año aprendiendo', years: '{n} año(s) aprendiendo',
     lesson: 'Una clase', hw: 'Entregar una tarea', review: 'Repasar {m} tarjetas (1 vez al día)', test: 'Hacer la prueba de nivel (1 vez al mes)', sv: 'Responder una encuesta', wall: 'Escribir en el muro (1 vez a la semana)' },
-  en: { power: 'Study power', chestsLeft: 'Chests to open: {n}', plus: 'Study power +1', title: 'My journey', open: 'Open', back: '‹ Back', station: 'Stop {n}', left: '{n} points to stop {k}', pts: '{n} points', goal: 'Goal', me: 'My character', done: 'Done', save: 'Saving…', saveErr: 'Could not save',
+  en: { album: 'My badges', power: 'Study power', chestsLeft: 'Chests to open: {n}', plus: 'Study power +1', title: 'My journey', open: 'Open', back: '‹ Back', station: 'Stop {n}', left: '{n} points to stop {k}', pts: '{n} points', goal: 'Goal', me: 'My character', done: 'Done', save: 'Saving…', saveErr: 'Could not save',
     skin: 'Skin', hair: 'Hairstyle', hairc: 'Hair colour', shirt: 'Clothes', glasses: 'Glasses', how: 'How to earn points', close: 'Close', badges: 'Milestones', lessons: '{n} classes', half: 'Half a year of Chinese', years: '{n} year(s) of Chinese',
     lesson: 'Take a class', hw: 'Hand in homework', review: 'Review {m} cards (once a day)', test: 'Take the level test (once a month)', sv: 'Answer a survey', wall: 'Post on the wall (once a week)' },
-  tc: { power: '學習力', chestsLeft: '還有 {n} 個寶箱沒開', plus: '學習力 +1', title: '我的旅程', open: '打開', back: '‹ 返回', station: '第 {n} 站', left: '再 {n} 分就到第 {k} 站', pts: '{n} 分', goal: '目標', me: '我的人物', done: '完成', save: '儲存中…', saveErr: '沒有存成功',
+  tc: { album: '徽章冊', power: '學習力', chestsLeft: '還有 {n} 個寶箱沒開', plus: '學習力 +1', title: '我的旅程', open: '打開', back: '‹ 返回', station: '第 {n} 站', left: '再 {n} 分就到第 {k} 站', pts: '{n} 分', goal: '目標', me: '我的人物', done: '完成', save: '儲存中…', saveErr: '沒有存成功',
     skin: '膚色', hair: '髮型', hairc: '髮色', shirt: '衣服', glasses: '眼鏡', how: '怎麼拿分？', close: '關閉', badges: '里程碑', lessons: '上課 {n} 堂', half: '學中文半年', years: '學中文 {n} 年',
     lesson: '上一堂課', hw: '交一份作業', review: '複習 {m} 張單字卡（一天一次）', test: '做能力測驗（一個月一次）', sv: '填一份問卷', wall: '在留言板留言（一週一次）' },
-  sc: { power: '学习力', chestsLeft: '还有 {n} 个宝箱没开', plus: '学习力 +1', title: '我的旅程', open: '打开', back: '‹ 返回', station: '第 {n} 站', left: '再 {n} 分就到第 {k} 站', pts: '{n} 分', goal: '目标', me: '我的人物', done: '完成', save: '储存中…', saveErr: '没有存成功',
+  sc: { album: '徽章册', power: '学习力', chestsLeft: '还有 {n} 个宝箱没开', plus: '学习力 +1', title: '我的旅程', open: '打开', back: '‹ 返回', station: '第 {n} 站', left: '再 {n} 分就到第 {k} 站', pts: '{n} 分', goal: '目标', me: '我的人物', done: '完成', save: '储存中…', saveErr: '没有存成功',
     skin: '肤色', hair: '发型', hairc: '发色', shirt: '衣服', glasses: '眼镜', how: '怎么拿分？', close: '关闭', badges: '里程碑', lessons: '上课 {n} 堂', half: '学中文半年', years: '学中文 {n} 年',
     lesson: '上一堂课', hw: '交一份作业', review: '复习 {m} 张单字卡（一天一次）', test: '做能力测验（一个月一次）', sv: '填一份问卷', wall: '在留言板留言（一周一次）' }
 };
