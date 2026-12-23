@@ -8,8 +8,10 @@ var JY_PTS = { lesson: 10, hw: 10, review: 3, test: 10, sv: 5, wall: 2 };
 var JY_STEP = 50;          // 每幾分一站
 var JY_REVIEW_MIN = 5;     // 一天翻完幾張才算複習過（字不到 5 個就整副翻完）
 var JY_MAX_DAYS = 3000;
-/* 之後換成 Gemini 生的風景圖：把檔名放進這裡（直式、可上下接起來），程式畫的房子和樹就會自動不畫 */
-var JY_BG = [];
+/* Gemini 生的風景（去掉草地底色的小圖）：招牌名稱 → [檔名, 寬, 高, 路另一側的小景, 寬, 高]。沒有圖的場景用程式畫的房子和樹 */
+var JY_IMG = {
+  '早餐店': ['journey-img/breakfast.webp', 120, 186, 'journey-img/breakfast-side.webp', 84, 151]
+};
 
 function jyWeek(ts) {   // 那一週的星期一（台灣時間）
   var d = new Date(ts + 8 * 3600000), back = (d.getUTCDay() + 6) % 7;
@@ -87,8 +89,10 @@ function jyAvatarSvg(av, h) { return '<svg class="jyav" viewBox="-40 -118 80 128
 /* ───── 地圖 ───── */
 var JY_GAP = 170, JY_W = 390;
 var JY_SCENES = [   // [招牌, 牆, 側面, 屋頂]
-  ['夜市', '#f2d58a', '#d3b064', '#d9764a'], ['早餐店', '#f6e3b4', '#dcc48c', '#6f8f72'], ['手搖飲', '#cfe0e8', '#a9c2ce', '#7d8fb3'],
-  ['便利商店', '#eef0ea', '#cdd3c8', '#5f9a8c'], ['廟', '#e8c9a0', '#c9a276', '#c4553f'], ['傳統市場', '#e9d5c4', '#cbb09b', '#8b6fa8']
+  ['夜市', '#f2d58a', '#d3b064', '#d9764a'], ['早餐店', '#f6e3b4', '#dcc48c', '#6f8f72'], ['台北101', '#cfe3da', '#a5c6b9', '#4f8a78'],
+  ['手搖飲', '#cfe0e8', '#a9c2ce', '#7d8fb3'], ['總統府', '#e7b7a4', '#c9907c', '#a45a47'], ['便利商店', '#eef0ea', '#cdd3c8', '#5f9a8c'],
+  ['捷運站', '#e3e6ea', '#bfc6cd', '#4f78a8'], ['廟', '#e8c9a0', '#c9a276', '#c4553f'], ['中正紀念堂', '#f4f1e8', '#d6d1c2', '#3f5f9a'],
+  ['傳統市場', '#e9d5c4', '#cbb09b', '#8b6fa8']
 ];
 var jyX = function (k) { return k % 2 ? 275 : 115; };
 function jyHouse(x, y, s, label) {
@@ -96,6 +100,11 @@ function jyHouse(x, y, s, label) {
     '<path d="M-50-46L-28-76H44L34-46Z" fill="' + s[3] + '"/><path d="M34-46L44-76L56-58Z" fill="' + s[2] + '"/><rect x="-16" y="-27" width="18" height="27" rx="3" fill="#7a4a36"/>' +
     '<rect x="-38" y="-44" width="62" height="15" rx="4" fill="#fff8ea"/><text x="-7" y="-33" font-size="11" text-anchor="middle" fill="#5a3b28">' + label + '</text></g>';
 }
+/* 底部中心放在 (x, y)；在路右邊時左右翻面，讓店面朝著路 */
+function jyPic(src, x, y, w, h, flip) {
+  return '<g transform="translate(' + x + ',' + y + ')' + (flip ? ' scale(-1,1)' : '') + '"><image href="' + src + '" x="' + (-w / 2) + '" y="' + (-h) + '" width="' + w + '" height="' + h + '"/></g>';
+}
+function jyTag(x, y, label) { return '<rect x="' + (x - 31) + '" y="' + y + '" width="62" height="16" rx="5" fill="#fff8ea"/><text x="' + x + '" y="' + (y + 12) + '" font-size="11" text-anchor="middle" fill="#5a3b28">' + label + '</text>'; }
 function jyTree(x, y) { return '<g transform="translate(' + x + ',' + y + ')"><ellipse rx="16" ry="5" fill="#0002"/><rect x="-4" y="-16" width="8" height="16" fill="#8a5a3a"/><circle cy="-29" r="18" fill="#6f9b63"/><circle cx="-6" cy="-35" r="8" fill="#83ae75"/></g>'; }
 function jyChest(x, y, open) {
   var lid = open ? '<path d="M-18-20Q-16-40 2-40L20-36Q4-36 0-18Z" fill="#c98b3c"/><ellipse cy="-19" rx="17" ry="5" fill="#ffd34d"/>' : '<path d="M-18-18Q-18-34 0-34Q18-34 18-18Z" fill="#c98b3c"/>';
@@ -110,13 +119,13 @@ function jyMapSvg(o) {
   var s = '<svg class="jymap" viewBox="0 0 ' + JY_W + ' ' + H + '" width="100%" xmlns="http://www.w3.org/2000/svg"><rect width="' + JY_W + '" height="' + H + '" fill="#d9e4bd"/>';
   var k, d = 'M' + jyX(lo) + ' ' + Y(lo);
   for (k = lo + 1; k <= hi; k++) d += 'L' + jyX(k) + ' ' + Y(k);
-  if (JY_BG.length) for (var y = 0, i = 0; y < H; y += 585, i++) s += '<image href="' + JY_BG[i % JY_BG.length] + '" x="0" y="' + (H - y - 585) + '" width="390" height="585" preserveAspectRatio="xMidYMid slice"/>';
   [['#b9805a', 44, 9], ['#e2b48a', 44, 0], ['#f3d3ae', 30, -1]].forEach(function (p) {
     s += '<path d="' + d + '" transform="translate(0,' + p[2] + ')" fill="none" stroke="' + p[0] + '" stroke-width="' + p[1] + '" stroke-linejoin="round" stroke-linecap="round"/>';
   });
-  if (!JY_BG.length) for (k = lo; k <= hi; k++) {   // 房子放在路的另一側
-    var left = !(k % 2), sx = left ? 325 : 62, sy = Y(k) - 8, scn = JY_SCENES[k % JY_SCENES.length];
-    s += jyHouse(sx, sy, scn, esc(conv(scn[0]))) + jyTree(left ? 40 : 352, Y(k) - 70);
+  for (k = lo; k <= hi; k++) {   // 房子放在路的另一側
+    var right = !(k % 2), sx = right ? 325 : 62, sy = Y(k) - 8, scn = JY_SCENES[k % JY_SCENES.length], pic = JY_IMG[scn[0]];
+    if (pic) s += jyPic(pic[0], sx, sy + 4, pic[1], pic[2], right) + jyTag(sx, sy - 8, esc(conv(scn[0]))) + jyPic(pic[3], right ? 48 : 342, sy + 14, pic[4], pic[5], false);
+    else s += jyHouse(sx, sy, scn, esc(conv(scn[0]))) + jyTree(right ? 40 : 352, Y(k) - 70);
   }
   for (k = Math.max(1, lo); k <= hi; k++) {
     var open = k <= st;
