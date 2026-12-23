@@ -199,7 +199,7 @@ def student_tests(browser, base):
     check('月曆有三種標記（已上、還沒上、請假）', page.locator('.day.st-done').count() >= 1 and page.locator('.day.st-up').count() >= 1 and page.locator('.day.st-off').count() >= 1)
     page.click('#langBar button[data-l=tc]'); txt = page.inner_text('#app')
     check('切繁體：起始上課日期、上了多久', '起始上課日期' in txt and '上了多久' in txt and '2026年2月13日' in txt, txt)
-    check('切繁體：剩餘堂數、台灣時間、你的當地時間、前一天', '剩餘堂數' in txt and '台灣時間' in txt and '你的當地時間' in txt and '前一天' in txt)
+    check('切繁體：剩餘堂數、台灣時間、你的當地時間、前一天', '剩余' not in txt and '剩餘堂數' in txt and '台灣時間' in txt and '你的當地時間' in txt and '前一天' in txt)
     # 換時區：改成台灣 → 兩個時間一樣
     page.select_option('#tzSel', 'Asia/Taipei'); page.wait_for_timeout(100)
     check('時區改成台灣後，沒有「前一天」標記', '前一天' not in page.inner_text('#app'))
@@ -242,8 +242,8 @@ def journey_tests(browser, base):
     lst = {'v': 1, 'words': [{'zh': z, 'py': 'a', 'es': 'x', 't': 1} for z in '一二三四五六'], 'hideW': [], 'points': [], 'hideP': []}
     ctx, page, errs = new_page(browser, base_state({'portal/%s/lists/s1' % TID: lst}))
     page.add_init_script("localStorage.setItem('dc.lang','tc');"); login(page)
-    check('首頁有旅程卡片：12 堂＝120 分、第 2 站', '第 2 站' in page.inner_text('.jycard') and '120 分' in page.inner_text('.jycard'), page.inner_text('#app')[:300])
-    page.click('#jyGo'); page.wait_for_timeout(300)
+    check('首頁右側有旅程標籤：第 2 站、有紅點', page.locator('#jyGo .n').inner_text() == '2' and page.locator('#jyGo .dot').count() == 1 and page.locator('#jyDrawer').count() == 0, page.inner_text('#app')[:300])
+    page.click('#jyGo'); page.wait_for_timeout(400)
     check('打開地圖：有人物和 2 個還沒開的寶箱', page.locator('#jyMe').count() == 1 and page.locator('[data-state=ready]').count() == 2 and '還有 2 個寶箱沒開' in page.inner_text('#app'))
     check('地圖上沒有場景名稱', page.evaluate("[...document.querySelectorAll('.jymap text')].map(t=>t.textContent).join()") == 'Pedro')
     page.locator('[data-chest="1"]').click(); page.wait_for_timeout(300)
@@ -265,19 +265,25 @@ def journey_tests(browser, base):
             if v != i: check('人物 %s 選項 %d 有存' % (part, i), False, v)
     check('人物每個選項都能選、有存到雲端', sorted(page.evaluate("Object.keys(window.__fb.store[%r])" % J)) == ['avatar', 'chests', 'days', 'updatedAt', 'v'])
     for code, word in [('es', 'Mi camino'), ('en', 'My journey'), ('sc', '我的旅程')]:
-        page.click('#langBar button[data-l=%s]' % code); page.wait_for_timeout(150)
-        check('地圖語言 %s' % code, word in page.inner_text('#app'))
-    page.click('#langBar button[data-l=tc]'); page.click('#jyBack'); page.click('#learnGo'); page.click('[data-lt=review]'); page.wait_for_timeout(300)
+        page.click('#jyBack'); page.click('#langBar button[data-l=%s]' % code); page.wait_for_timeout(150); page.click('#jyGo'); page.wait_for_timeout(350)
+        check('地圖語言 %s' % code, word in page.inner_text('#jyDrawer'))
+    page.click('#jyBack'); page.click('#langBar button[data-l=tc]')
+    page.click('#jyGo'); page.wait_for_timeout(350); page.mouse.click(5, 300); page.wait_for_timeout(150)
+    check('點面板外面就收起來', page.locator('#jyDrawer').count() == 0 and page.locator('#jyGo').count() == 1)
+    page.click('#jyGo'); page.wait_for_timeout(350); page.keyboard.press('Escape'); page.wait_for_timeout(150)
+    check('按 Esc 也收起來', page.locator('#jyDrawer').count() == 0)
+    page.click('#learnGo'); page.click('[data-lt=review]'); page.wait_for_timeout(300)
     for i in range(5):
         page.click('#revShow'); page.click('#revKnow'); page.wait_for_timeout(80)
         if i == 3: check('翻 4 張還不算', len(page.evaluate("window.__fb.store[%r]['days']" % J)) == 0)
     check('翻滿 5 張記一天', len(page.evaluate("window.__fb.store[%r]['days']" % J)) == 1)
     page.click('#learnBack'); page.wait_for_timeout(200)
-    check('分數加 3', '123 分' in page.inner_text('.jycard'), page.inner_text('.jycard'))
+    page.click('#jyGo'); page.wait_for_timeout(350)
+    check('分數加 3', '123 分' in page.inner_text('#jyDrawer'), page.inner_text('#jyDrawer')[:200]); page.click('#jyBack')
     check('沒有錯誤訊息', not errs, errs); ctx.close()
     ctx, page, errs = new_page(browser, base_state())
     page.add_init_script("window.__fb.denyGet = ['/journey/'];"); login(page)
-    check('規則還沒貼：整個不顯示，首頁照常', page.locator('.jycard').count() == 0 and 'Pedro' in page.inner_text('#app') and not errs, errs); ctx.close()
+    check('規則還沒貼：整個不顯示，首頁照常', page.locator('#jyGo').count() == 0 and 'Pedro' in page.inner_text('#app') and not errs, errs); ctx.close()
 
 
 def em_open(page, sid):

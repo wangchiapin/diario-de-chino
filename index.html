@@ -288,9 +288,6 @@ button.link{background:none;border:0;color:var(--accent);font:inherit;font-size:
 <script src="portal-recap.js"></script>
 <script src="portal-journey.js"></script>
 <style>
-.jycard{display:flex;align-items:center;gap:12px}
-.jycard .tx{flex:1;min-width:0}
-.jycard h2{margin:0}
 .jytip{display:flex;align-items:center;gap:12px}
 .jytip img{width:56px;flex:none}
 .jytip .tx{flex:1;min-width:0}
@@ -311,6 +308,23 @@ button.link{background:none;border:0;color:var(--accent);font:inherit;font-size:
 .jybadge{display:inline-block;background:var(--accent-soft);border-radius:12px;padding:2px 10px;margin:4px 6px 0 0;font-size:14px}
 .jypop{position:fixed;left:16px;right:16px;bottom:24px;max-width:528px;margin:0 auto;z-index:40;box-shadow:0 6px 24px #0004;text-align:center}
 .jypop .zh{font-size:28px}
+.jytab{position:fixed;right:0;top:34%;z-index:25;width:36px;padding:8px 2px 10px;display:flex;flex-direction:column;align-items:center;gap:6px;border:none;border-radius:12px 0 0 12px;background:var(--done);color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer;box-shadow:-2px 2px 10px rgba(60,40,30,.2)}
+.jytab svg{width:28px;height:auto;background:#fff;border-radius:8px}
+.jytab .t{writing-mode:vertical-rl;letter-spacing:2px;line-height:1.2}
+.jytab .n{background:#fff;color:var(--text);border-radius:999px;min-width:22px;font-size:13px;line-height:1.6;padding:0 4px}
+.jytab .dot{position:absolute;left:-5px;top:-5px;width:14px;height:14px;border-radius:50%;background:#e0483a;border:2px solid #fff}
+.jytab.hop{animation:jyHop 1.5s ease-in-out 4}
+@keyframes jyHop{0%,100%{transform:translateX(0)}50%{transform:translateX(-7px)}}
+.jyveil{position:fixed;inset:0;z-index:30;background:rgba(40,35,25,.3)}
+.jydrawer{position:fixed;top:0;right:0;bottom:0;z-index:31;width:min(420px,calc(100vw - 30px));box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);padding:max(12px,env(safe-area-inset-top)) 12px 24px;box-shadow:-8px 0 24px rgba(40,35,25,.25)}
+.jydrawer.slide{animation:jyIn .25s ease}
+@keyframes jyIn{from{transform:translateX(100%)}}
+.jydrawer .jyhead{display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:2;box-shadow:0 4px 10px rgba(40,35,25,.12)}
+.jydrawer .jyhead b{flex:1}
+.jydrawer .jypop{left:auto;right:12px;width:min(396px,calc(100vw - 54px));box-sizing:border-box}
+@media (max-width:859px){.jytab{top:58%;width:28px;font-size:13px;gap:4px;padding:6px 1px 8px}.jytab svg{width:22px}.jytab .n{font-size:12px;min-width:20px}}
+@media (min-width:1024px) and (max-width:1499px){.wrap:has(.jytab){padding-left:46px;padding-right:46px}}
+@media (prefers-reduced-motion:reduce){.jytab.hop,.jydrawer.slide{animation:none}}
 .rccard{display:flex;align-items:center;gap:12px}
 .rccard .tx{flex:1}
 .rccard h2{margin:0 0 2px}
@@ -794,7 +808,6 @@ function renderHome(root){
   if(learnOpen) return renderLearn(root);
   if(boardOpen) return renderBoard(root);
   loadJourney();
-  if(journeyOpen && jyShown()) return renderJourney(root);
   loadMaterials(); loadLearnData();
   const HOME_DOTS = dotsNow();
   const tz = effectiveTz(), now = Date.now();
@@ -815,11 +828,11 @@ function renderHome(root){
   /* 付費＋已上堂數 */
   const pay = pcPayLine(studentDoc, lang);
   const taught = `<div class="card"><h2>${esc(T('taught'))}</h2><div class="big">${esc(T(pcUnitKey(lang, studentDoc.taught || 0), { n: studentDoc.taught || 0 }))}</div></div>`;
-  const payCard = pay ? `<div class="card"><h2>${esc(pay.label)}</h2><div class="big">${esc(pay.value)}</div></div>` : '';
+  const payCard = pay ? `<div class="card"><h2>${esc(uiS(pay.label))}</h2><div class="big">${esc(uiS(pay.value))}</div></div>` : '';
   const stats = pay ? `<div class="two grid2">${payCard}${taught}</div>` : taught;
   /* 起始上課日期＋上了多久（老師沒填起始日期就整排不顯示） */
   const sinceIso = /^\d{4}-\d{2}-\d{2}$/.test(String(studentDoc.since || '')) ? studentDoc.since : '';
-  const spanTxt = sinceIso ? nudSpan(sinceIso, todayLocal, lang) : '';
+  const spanTxt = sinceIso ? uiS(nudSpan(sinceIso, todayLocal, lang)) : '';
   const sinceCard = sinceIso ? `<div class="card"><h2>${esc(T('startedOn'))}</h2><div class="big">${esc(pcFmtDate(sinceIso, lang, { year: 'numeric', month: 'long', day: 'numeric' }))}</div></div>` : '';
   const spanCard = spanTxt ? `<div class="card"><h2>${esc(T('studyTime'))}</h2><div class="big">${esc(spanTxt)}</div></div>` : '';
   const stats2 = sinceCard ? `<div class="two grid2">${sinceCard}${spanCard}</div>` : '';
@@ -847,10 +860,11 @@ function renderHome(root){
   const opts = zones.map(z => `<option value="${esc(z)}" ${z === tz ? 'selected' : ''}>${esc(z)}</option>`).join('');
   const srcLabel = tzSource() === 'teacher' ? T('tzTeacher') : tzSource() === 'device' ? T('tzDevice') : '';
 
+  const jyOld = root.querySelector('#jyDrawer'), jyKeep = jyOld ? jyOld.scrollTop : 0;
   root.innerHTML = `<div class="home">
     <div class="card hello"><div class="hbox"><div class="muted hi">${esc(T('hello', { name: studentDoc.name || '' }))}</div>${goalHtml()}</div>${ptHelloDeco(lang)}${les ? `<label class="tzbox muted" title="${esc(srcLabel)}">${esc(T('timezone'))}<select id="tzSel2">${opts}</select></label>` : ''}</div>
     <div class="colA">
-    <div class="it" style="order:0">${jyCardHtml()}${recapCardHtml()}${subCardHtml()}</div>
+    <div class="it" style="order:0">${recapCardHtml()}${subCardHtml()}</div>
     ${les ? `<div class="it" style="order:1"><div class="card"><h2>${esc(T('nextClass'))}</h2>${nextHtml}</div></div>
     <div class="it" style="order:5">${stats}${stats2}</div>` : ''}
     <div class="it" style="order:3">${boardTabsOn().length ? boardCardHtml(HOME_DOTS) : ''}${feat('game') ? gameCardHtml() : ''}</div>
@@ -874,7 +888,7 @@ function renderHome(root){
     </div></div>
     </div>` : ''}
     </div>
-    ${logoutBlock()}`;
+    ${logoutBlock()}${jySideHtml()}`;
   $('foot').textContent = les && studentDoc.updatedAt ? T('updated', { t: fmtMs(studentDoc.updatedAt) }) : '';
 
   root.querySelectorAll('.day').forEach(b => b.onclick = () => { selDay = b.dataset.d; calMonth = { y: +selDay.slice(0, 4), m: +selDay.slice(5, 7) }; render(); });
@@ -882,11 +896,11 @@ function renderHome(root){
   if(les) $('calNext').onclick = () => { calMonth = calMonth.m === 12 ? { y: calMonth.y + 1, m: 1 } : { y: calMonth.y, m: calMonth.m + 1 }; render(); };
   if(les) ['tzSel', 'tzSel2'].forEach(id => $(id).onchange = e => { tzSetting = e.target.value; if(!PREVIEW) LS.set('dc.tz.' + tid, tzSetting); selDay = null; render(); });
   const rcGo = $('rcGo'); if(rcGo) rcGo.onclick = recapOpen;
-  bindLogout(); bindSumCard(root); bindHwRemind(root); bindHwCard(root); bindSvCard(root); bindLearnCard(root); bindGoal(root); bindJyCard(root); nudMaybeStart();
+  bindLogout(); bindSumCard(root); bindHwRemind(root); bindHwCard(root); bindSvCard(root); bindLearnCard(root); bindGoal(root); bindJySide(root, jyKeep); nudMaybeStart();
 }
 
 /* ───────── 我的旅程（分數、地圖、Q 版人物）：只給一對一學生 ───────── */
-let journeyOpen = false, jyDoc = null, jyState = '', jyWallMine = [], jyChestN = 0, jyNew = false, jyBook = false, jyEdit = false, jyHow = false, jyMsg = '', jyScrollPending = false;
+let journeyOpen = false, jyDoc = null, jyState = '', jyWallMine = [], jyChestN = 0, jyNew = false, jyBook = false, jyEdit = false, jyHow = false, jyMsg = '', jyScrollPending = false, jyTopPending = false, jySlide = false, jyPulseT = 0;
 const JT = (k, p) => uiS(jyT(lang, k, p));
 function jyReset(){ journeyOpen = false; jyDoc = null; jyState = ''; jyWallMine = []; jyChestN = 0; jyBook = false; jyEdit = false; jyHow = false; jyMsg = ''; }
 // 規則還沒貼（讀不到）就整個不顯示，其他功能照常
@@ -931,12 +945,27 @@ function jyReviewed(deckSize){
   c = { d: today, n: (c.d === today ? c.n : 0) + 1 }; LS.set(key, JSON.stringify(c));
   if(c.n >= Math.min(JY_REVIEW_MIN, deckSize) && jyDoc && jyDoc.days.indexOf(today) < 0){ jyDoc.days.push(today); jySave(); }
 }
-function jyCardHtml(){
+// 首頁右側的直排標籤；點了才滑出面板。有沒開的寶箱時標籤有紅點、剛出現時跳幾下
+function jySideHtml(){
   if(!jyShown()) return '';
-  const s = jyScoreNow();
-  return `<div class="card jycard">${jyAvatarSvg(jyDoc.avatar, 64)}<div class="tx"><h2>${esc(JT('title'))}</h2><div>${esc(JT('station', { n: s.station }))} · ${esc(JT('pts', { n: s.total }))}</div><div>⭐ ${esc(JT('power'))} ${jyDoc.chests.length}</div><div class="muted small">${esc(JT('left', { n: s.left, k: s.station + 1 }))}</div></div><button class="btn" id="jyGo">${esc(JT('open'))}</button></div>`;
+  const st = jyScoreNow(), dot = jyUnopened(st.station, jyDoc.chests).length > 0;
+  if(!jyPulseT) jyPulseT = Date.now();
+  const gone = (Date.now() - jyPulseT) / 1000, hop = dot && gone < 6;
+  return `<div class="jyside">${journeyOpen
+    ? `<div class="jyveil" id="jyVeil"></div><div class="jydrawer${jySlide ? ' slide' : ''}" id="jyDrawer" role="dialog" aria-label="${esc(JT('title'))}"></div>`
+    : `<button class="jytab${hop ? ' hop' : ''}" id="jyGo"${hop ? ` style="animation-delay:-${gone.toFixed(2)}s"` : ''} aria-label="${esc(JT('title'))} · ${esc(JT('station', { n: st.station }))}">${jyAvatarSvg(jyDoc.avatar, 34)}<span class="t">${esc(JT('title'))}</span><span class="n">${st.station}</span>${dot ? '<i class="dot"></i>' : ''}</button>`}</div>`;
 }
-function bindJyCard(root){ const b = root.querySelector('#jyGo'); if(b) b.onclick = () => { journeyOpen = true; jyChestN = 0; jyBook = false; jyEdit = false; jyHow = false; jyScrollPending = true; render(); }; }
+function jyClose(){ journeyOpen = false; jyChestN = 0; render(); }
+function bindJySide(root, keep){
+  const b = root.querySelector('#jyGo'); if(b) b.onclick = () => { journeyOpen = true; jySlide = true; jyChestN = 0; jyBook = false; jyEdit = false; jyHow = false; jyScrollPending = true; render(); };
+  const d = root.querySelector('#jyDrawer'); if(!d) return;
+  root.querySelector('#jyVeil').onclick = jyClose;
+  renderJourney(d); jySlide = false;
+  if(jyScrollPending){ jyScrollPending = false; const me = d.querySelector('#jyMe'); if(me) d.scrollTop += me.getBoundingClientRect().top - d.getBoundingClientRect().top - d.clientHeight / 2; }
+  else d.scrollTop = jyTopPending ? 0 : keep;
+  jyTopPending = false;
+}
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && journeyOpen) jyClose(); });
 function jyEditorHtml(){
   const a = jyDoc.avatar, colors = { skin: JY_SKIN, hairc: JY_HAIRC, shirt: JY_SHIRT };
   return `<div class="card"><div style="text-align:center">${jyAvatarSvg(a, 130)}</div>${JY_PARTS.map(([k, n]) => `<div class="muted small">${esc(JT(k))}</div><div class="jyopt">${Array.from({ length: n }, (_, i) => `<button data-jp="${k}" data-jv="${i}" class="${a[k] === i ? 'on' : ''}" aria-pressed="${a[k] === i}" aria-label="${escRaw(jyT(lang, k))} ${i + 1}"${colors[k] ? ` style="background:${colors[k][i]}"` : ''}>${colors[k] ? '' : k === 'hair' ? jyAvatarSvg(Object.assign({}, a, { hair: i }), 32) : i ? '👓' : '—'}</button>`).join('')}</div>`).join('')}<button class="btn" id="jyDone" style="width:100%">${esc(JT('done'))}</button></div>`;
@@ -947,7 +976,7 @@ function renderJourney(root){
   const ph = jyChestN ? jyCheer(jyChestN) : null, left = jyUnopened(s.station, jyDoc.chests);
   const album = jyAlbum(jyDoc.chests), medal = jyChestN ? jyBadge(jyChestN) : null;
   let py = ''; if(ph){ try{ py = ptWord(ph[0]) || ''; }catch(e){} if(!/[a-z]/i.test(py)) py = ''; }
-  root.innerHTML = `<div class="card jyhead"><button class="btn quiet" id="jyBack">${esc(JT('back'))}</button><b>${esc(JT('title'))}</b><button class="btn quiet" id="jyMeBtn">${esc(JT('me'))}</button></div>
+  root.innerHTML = `<div class="card jyhead"><b>${esc(JT('title'))}</b><button class="btn quiet" id="jyMeBtn">${esc(JT('me'))}</button><button class="btn quiet" id="jyBack" aria-label="${esc(JT('back'))}">✕</button></div>
     ${jyEdit ? jyEditorHtml() : ''}${jyMsg ? `<div class="msg err">${esc(jyMsg)}</div>` : ''}
     <div class="card jytip"><img src="recap-img/cheer.webp" alt=""><div class="tx"><div class="jyrow"><b>${esc(JT('station', { n: s.station }))}</b><b>${esc(JT('pts', { n: s.total }))}</b></div><div class="muted">${esc(JT('left', { n: s.left, k: s.station + 1 }))}</div><div><b>⭐ ${esc(JT('power'))} ${jyDoc.chests.length}</b></div>${goalText ? `<div>🎯 ${esc(JT('goal'))}: ${escRaw(goalText)}</div>` : ''}</div></div>
     ${left.length ? `<button class="btn" id="jyNext" style="width:100%;margin-bottom:12px">🎁 ${esc(JT('chestsLeft', { n: left.length }))}</button>` : ''}
@@ -957,8 +986,8 @@ function renderJourney(root){
     <div class="card"><button class="link" id="jyHowBtn" aria-expanded="${jyHow}">${esc(JT('how'))} ${jyHow ? '▴' : '▾'}</button>${jyHow ? Object.keys(JY_PTS).map(k => `<div class="jyrow"><span>${esc(JT(k, { m: JY_REVIEW_MIN }))}</span><b>+${JY_PTS[k]}</b></div>`).join('') : ''}</div>
     ${ph ? `<div class="card jypop" role="dialog">${jyNew ? `<div><b>⭐ ${esc(JT('plus'))}</b></div>` : ''}${jyBadgeHtml(medal.i, true, medal.gold)}<div class="zh">${esc(zhConv(ph[0]))}</div><div class="muted">${escRaw(py)}</div><div>${escRaw(lang === 'en' ? ph[2] : ph[1])}</div><div style="margin-top:10px">${canSpeak() ? `<button class="btn quiet" id="jySay">🔊</button> ` : ''}<button class="btn" id="jyShut">${esc(JT('close'))}</button></div></div>` : ''}`;
   const on = (id, f) => { const e = root.querySelector('#' + id); if(e) e.onclick = f; };
-  on('jyBack', () => { journeyOpen = false; render(); toTop(); });
-  on('jyMeBtn', () => { jyEdit = !jyEdit; render(); toTop(); });
+  on('jyBack', jyClose);
+  on('jyMeBtn', () => { jyEdit = !jyEdit; jyTopPending = true; render(); });
   on('jyDone', () => { jyEdit = false; jyScrollPending = true; render(); });
   on('jyHowBtn', () => { jyHow = !jyHow; render(); });
   on('jyBookBtn', () => { jyBook = !jyBook; render(); });
@@ -967,7 +996,6 @@ function renderJourney(root){
   on('jyNext', () => jyOpenChest(left[0]));
   root.querySelectorAll('[data-chest]').forEach(g => { const f = () => jyOpenChest(+g.dataset.chest); g.onclick = f; g.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); f(); } }; });
   root.querySelectorAll('[data-jp]').forEach(b => b.onclick = () => { if(PREVIEW) return; jyDoc.avatar[b.dataset.jp] = +b.dataset.jv; jySave(); render(); });
-  if(jyScrollPending){ jyScrollPending = false; const me = root.querySelector('#jyMe'); if(me) me.scrollIntoView({ block: 'center' }); }
 }
 
 /* ───────── 學習分頁：上課紀錄、已學清單、複習、能力、教材 ───────── */
@@ -1133,7 +1161,7 @@ function renderLearn(root){
     if(!ab.graded) body += `<div class="card center muted" style="margin-top:12px">${esc(LT('abEmpty'))}</div>`;
     else{
       body += `<div class="abh">${esc(LT('abSecHw'))}</div><div class="abgrid two">`;
-      if(types.length) body += `<div class="card abtail"><h2>${esc(LT('abByType'))}</h2>${types.map(k => `<div class="row"><span>${esc(learnTypeName(lang, k))}</span><b>${ab.byType[k].pct}%</b></div><div class="lbar"><i style="width:${ab.byType[k].pct}%"></i></div>`).join('')}</div>`;
+      if(types.length) body += `<div class="card abtail"><h2>${esc(LT('abByType'))}</h2>${types.map(k => `<div class="row"><span>${esc(uiS(learnTypeName(lang, k)))}</span><b>${ab.byType[k].pct}%</b></div><div class="lbar"><i style="width:${ab.byType[k].pct}%"></i></div>`).join('')}</div>`;
       if(ab.trend.length) body += `<div class="card abtail"><h2>${esc(LT('abTrend'))}</h2>${ab.trend.map(t => `<div class="row"><span>${esc(t.title)}</span><b>${t.pct}%</b></div><div class="lbar"><i style="width:${t.pct}%"></i></div>`).join('')}<div class="muted">${esc(LT('abNote'))}</div></div>`;
       body += '</div>';
     }
