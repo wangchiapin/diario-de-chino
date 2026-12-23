@@ -131,6 +131,7 @@ def new_page(browser, init):
     page.route('**/www.gstatic.com/**', handle)
     page.route('**/cdn.jsdelivr.net/npm/pinyin-pro**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=FAKE_PINYIN))
     page.add_init_script("window.__ntUrl = '';")   # 測試不打真的通知網址
+    page.add_init_script("window.__noRemind = true;")   # 單字卡提醒視窗會蓋住畫面，只在它自己的測試打開
     page.add_init_script('window.__fb = %s;' % init)
     errs = []
     page.on('pageerror', lambda e: errs.append(str(e)))
@@ -478,6 +479,26 @@ def card_tests(browser, base):
     page.click('tr[data-id=s2] .wcard'); page.wait_for_selector('#cardBox')
     check('沒有單字的學生：顯示說明', '還沒有單字' in page.inner_text('#cardBox'))
     check('單字卡：沒有頁面錯誤', not errs, errs)
+    ctx.close()
+
+
+def remind_tests(browser, base):
+    print('\n單字卡提醒')
+    teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True}}
+    ctx, page, errs = new_page(browser, base_state({}, teacher))
+    page.add_init_script("window.__noRemind = false; window.__fb.autoLogin = 'teacher@example.com';")
+    page.goto(base + 'admin.html'); page.wait_for_timeout(900)
+    box = page.locator('#remindBox')
+    check('打開後台就跳提醒', box.count() == 1 and '發送單字卡給學生' in box.inner_text())
+    page.click('.remindPanel', position={'x': 30, 'y': 30})
+    check('點視窗本身不會關掉', box.count() == 1)
+    page.click('#remindX')
+    check('按 ✕ 關閉', box.count() == 0)
+    page.reload(); page.wait_for_timeout(900)
+    check('下次打開再跳一次', box.count() == 1)
+    page.mouse.click(5, 5)
+    check('點視窗外面關閉', box.count() == 0)
+    check('提醒：沒有頁面錯誤', not errs, errs)
     ctx.close()
 
 
@@ -3755,7 +3776,7 @@ with sync_playwright() as p:
     preview_tests(browser, base)
     goal_tests(browser, base)
     lsum_tests(browser, base)
-    card_tests(browser, base); notify_tests(browser, base)
+    card_tests(browser, base); remind_tests(browser, base); notify_tests(browser, base)
     hw_admin_tests(browser, base)
     hw_student_tests(browser, base)
     hw_grade_tests(browser, base)
