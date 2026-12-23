@@ -250,7 +250,7 @@ def journey_tests(browser, base):
     check('點寶箱看到激勵的話、學習力 +1', '加油' in page.inner_text('.jypop') and '學習力 +1' in page.inner_text('.jypop') and page.evaluate("window.__fb.store[%r]['chests']" % J) == [1])
     check('寶箱裡有第 1 個徽章', page.locator('.jypop [data-badge=boba]').count() == 1)
     page.click('#jyShut'); page.click('#jyBookBtn')
-    check('徽章冊 1/21，其餘 20 格是問號', '1/21' in page.inner_text('#jyBookBtn') and page.locator('.jyalbum .jymedal').count() == 21 and page.locator('.jyalbum .jymedal.no').count() == 20)
+    check('徽章冊 1/20，其餘 19 格是問號', '1/20' in page.inner_text('#jyBookBtn') and page.locator('.jyalbum .jymedal').count() == 20 and page.locator('.jyalbum .jymedal.no').count() == 19)
     page.click('#jyBookBtn'); page.locator('[data-chest="1"]').click(); page.wait_for_timeout(300)
     check('同一個寶箱不能再領', '學習力 +1' not in page.inner_text('.jypop') and page.evaluate("window.__fb.store[%r]['chests']" % J) == [1])
     page.click('#jyShut'); page.click('#jyNext'); page.wait_for_timeout(300)

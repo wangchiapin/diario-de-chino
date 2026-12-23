@@ -26,7 +26,6 @@ var JY_IMG = {
   '珍珠奶茶': ['journey-img/bubbletea.webp', 82, 140, 'journey-img/bubbletea-side.webp', 84, 74],
   '藍白拖': ['journey-img/slippers.webp', 120, 72, 'journey-img/slippers-side.webp', 84, 73],
   '茄芷袋': ['journey-img/totebag.webp', 112, 120, 'journey-img/totebag-side.webp', 84, 66],
-  '乖乖': ['journey-img/greensnack.webp', 92, 145, 'journey-img/greensnack-side.webp', 76, 82],
   '台灣黑熊': ['journey-img/bear.webp', 104, 127, 'journey-img/bear-side.webp', 84, 96]
 };
 
@@ -86,12 +85,12 @@ function jyUnopened(station, opened) {
   return out;
 }
 
-/* ───── 寶箱裡的徽章：台灣特色，固定順序，不顯示名稱。第 1–21 站各一個，第 22 站起重來一輪、變金框。
+/* ───── 寶箱裡的徽章：台灣特色，固定順序，不顯示名稱。第 1–20 站各一個，第 21 站起重來一輪、變金框。
    [代號, 還沒有圖時暫代的表情符號]；圖畫好後放 journey-img/，在 JY_BADGE_IMG 登記 代號: 檔案路徑 ───── */
 var JY_BADGES = [
   ['boba', '🧋'], ['bear', '🐻'], ['lantern', '🏮'], ['xiaolongbao', '🥟'], ['slipper', '🩴'], ['taipei101', '🏙️'],
   ['pineapplecake', '🍍'], ['greenman', '🚶'], ['bag', '👜'], ['beefnoodle', '🍜'], ['magpie', '🐦'], ['cooker', '🍲'],
-  ['mangoice', '🍧'], ['ubike', '🚲'], ['mooncake', '🥮'], ['luroufan', '🍚'], ['puppet', '🎭'], ['guaiguai', '🍿'],
+  ['mangoice', '🍧'], ['ubike', '🚲'], ['mooncake', '🥮'], ['luroufan', '🍚'], ['puppet', '🎭'],
   ['chicken', '🍗'], ['receipt', '🧾'], ['banknote', '💵']
 ];
 var JY_BADGE_IMG = {};
@@ -146,7 +145,7 @@ var JY_SCENES = [   // [招牌, 牆, 側面, 屋頂]；地點和物品交錯，�
   ['台北101', '#cfe3da', '#a5c6b9', '#4f8a78'], ['台灣黑熊', '#f2d58a', '#d3b064', '#d9764a'], ['手搖飲', '#cfe0e8', '#a9c2ce', '#7d8fb3'],
   ['麵店', '#f2d58a', '#d3b064', '#d9764a'], ['總統府', '#e7b7a4', '#c9907c', '#a45a47'], ['藍白拖', '#f2d58a', '#d3b064', '#d9764a'],
   ['便利商店', '#eef0ea', '#cdd3c8', '#5f9a8c'], ['紅綠燈', '#f2d58a', '#d3b064', '#d9764a'], ['捷運站', '#e3e6ea', '#bfc6cd', '#4f78a8'],
-  ['乖乖', '#f2d58a', '#d3b064', '#d9764a'], ['廟', '#e8c9a0', '#c9a276', '#c4553f'], ['機車行', '#f2d58a', '#d3b064', '#d9764a'],
+  ['廟', '#e8c9a0', '#c9a276', '#c4553f'], ['機車行', '#f2d58a', '#d3b064', '#d9764a'],
   ['中正紀念堂', '#f4f1e8', '#d6d1c2', '#3f5f9a'], ['茄芷袋', '#f2d58a', '#d3b064', '#d9764a'], ['傳統市場', '#e9d5c4', '#cbb09b', '#8b6fa8']
 ];
 var jyX = function (k) { return k % 2 ? 275 : 115; };
