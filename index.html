@@ -935,7 +935,7 @@ function renderJourney(root){
   root.innerHTML = `<div class="card jyhead"><button class="btn quiet" id="jyBack">${esc(JT('back'))}</button><b>${esc(JT('title'))}</b><button class="btn quiet" id="jyMeBtn">${esc(JT('me'))}</button></div>
     ${jyEdit ? jyEditorHtml() : ''}${jyMsg ? `<div class="msg err">${esc(jyMsg)}</div>` : ''}
     <div class="card jytip"><img src="recap-img/cheer.webp" alt=""><div class="tx"><div class="jyrow"><b>${esc(JT('station', { n: s.station }))}</b><b>${esc(JT('pts', { n: s.total }))}</b></div><div class="muted">${esc(JT('left', { n: s.left, k: s.station + 1 }))}</div>${goalText ? `<div>🎯 ${esc(JT('goal'))}: ${escRaw(goalText)}</div>` : ''}</div></div>
-    ${jyMapSvg({ score: s, avatar: jyDoc.avatar, name: studentDoc.name, stationLabel: n => jyT(lang, 'station', { n }), conv: zhConv })}
+    ${jyMapSvg({ score: s, avatar: jyDoc.avatar, name: studentDoc.name, conv: zhConv })}
     ${badges.length ? `<div class="card"><h2>${esc(JT('badges'))}</h2>${badges.map(b => `<span class="jybadge">🏅 ${esc(JT(b[0], { n: b[1] }))}</span>`).join('')}</div>` : ''}
     <div class="card"><button class="link" id="jyHowBtn" aria-expanded="${jyHow}">${esc(JT('how'))} ${jyHow ? '▴' : '▾'}</button>${jyHow ? Object.keys(JY_PTS).map(k => `<div class="jyrow"><span>${esc(JT(k, { m: JY_REVIEW_MIN }))}</span><b>+${JY_PTS[k]}</b></div>`).join('') : ''}</div>
     ${ph ? `<div class="card jypop" role="dialog"><div class="zh">${esc(ph[0])}</div><div class="muted">${escRaw(py)}</div><div>${escRaw(lang === 'en' ? ph[2] : ph[1])}</div><div style="margin-top:10px">${canSpeak() ? `<button class="btn quiet" id="jySay">🔊</button> ` : ''}<button class="btn" id="jyShut">${esc(JT('close'))}</button></div></div>` : ''}`;

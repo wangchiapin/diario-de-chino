@@ -10,7 +10,16 @@ var JY_REVIEW_MIN = 5;     // 一天翻完幾張才算複習過（字不到 5 �
 var JY_MAX_DAYS = 3000;
 /* Gemini 生的風景（去掉草地底色的小圖）：招牌名稱 → [檔名, 寬, 高, 路另一側的小景, 寬, 高]。沒有圖的場景用程式畫的房子和樹 */
 var JY_IMG = {
-  '早餐店': ['journey-img/breakfast.webp', 120, 186, 'journey-img/breakfast-side.webp', 84, 151]
+  '夜市': ['journey-img/nightmarket.webp', 120, 110, 'journey-img/nightmarket-side.webp', 84, 74],
+  '早餐店': ['journey-img/breakfast.webp', 120, 186, 'journey-img/breakfast-side.webp', 84, 151],
+  '台北101': ['journey-img/101.webp', 42, 165, 'journey-img/101-side.webp', 84, 80],
+  '手搖飲': ['journey-img/drinks.webp', 120, 136, 'journey-img/drinks-side.webp', 84, 91],
+  '總統府': ['journey-img/president.webp', 120, 121, 'journey-img/president-side.webp', 84, 67],
+  '便利商店': ['journey-img/store.webp', 120, 103, 'journey-img/store-side.webp', 84, 81],
+  '捷運站': ['journey-img/metro.webp', 120, 95, 'journey-img/metro-side.webp', 84, 86],
+  '廟': ['journey-img/temple.webp', 120, 119, 'journey-img/temple-side.webp', 84, 79],
+  '中正紀念堂': ['journey-img/memorial.webp', 120, 121, 'journey-img/memorial-side.webp', 84, 76],
+  '傳統市場': ['journey-img/market.webp', 120, 121, 'journey-img/market-side.webp', 84, 66]
 };
 
 function jyWeek(ts) {   // 那一週的星期一（台灣時間）
@@ -110,7 +119,7 @@ function jyChest(x, y, open) {
   var lid = open ? '<path d="M-18-20Q-16-40 2-40L20-36Q4-36 0-18Z" fill="#c98b3c"/><ellipse cy="-19" rx="17" ry="5" fill="#ffd34d"/>' : '<path d="M-18-18Q-18-34 0-34Q18-34 18-18Z" fill="#c98b3c"/>';
   return '<ellipse cx="2" cy="2" transform="translate(' + x + ',' + y + ')" rx="24" ry="7" fill="#0002"/><g transform="translate(' + x + ',' + y + ')"><rect x="-18" y="-18" width="36" height="20" rx="3" fill="#a96a2c"/>' + lid + '<rect x="-4" y="-21" width="8" height="10" rx="2" fill="#ffd34d"/></g>';
 }
-/* o = { score, avatar, name, goal, stationLabel(n), conv(中文字轉換) }。回傳 SVG；人物外面包 id="jyMe"，寶箱帶 data-chest="站號"（只有到過的能按） */
+/* o = { score, avatar, name, goal, conv(中文字轉換) }。回傳 SVG；人物外面包 id="jyMe"，寶箱帶 data-chest="站號"（只有到過的能按） */
 function jyMapSvg(o) {
   var sc = o.score, st = sc.station, lo = Math.max(0, st - 8), hi = st + 3, H = (hi - lo) * JY_GAP + 230;
   var conv = o.conv || function (s) { return s; };
@@ -129,8 +138,7 @@ function jyMapSvg(o) {
   }
   for (k = Math.max(1, lo); k <= hi; k++) {
     var open = k <= st;
-    s += '<g ' + (open ? 'data-chest="' + k + '" role="button" tabindex="0" style="cursor:pointer"' : '') + '>' + jyChest(jyX(k), Y(k), open) +
-      '<rect x="' + (jyX(k) - 34) + '" y="' + (Y(k) + 8) + '" width="68" height="18" rx="9" fill="#fff" opacity=".9"/><text x="' + jyX(k) + '" y="' + (Y(k) + 21) + '" font-size="11" text-anchor="middle" fill="#3b372f">' + esc(o.stationLabel(k)) + '</text></g>';
+    s += '<g ' + (open ? 'data-chest="' + k + '" role="button" tabindex="0" style="cursor:pointer"' : '') + '>' + jyChest(jyX(k), Y(k), open) + '</g>';
   }
   // 人物在本站和下一站中間，依分數比例；剛到站時站在寶箱旁邊一點
   var f = 0.12 + 0.76 * (sc.into / JY_STEP), x = jyX(st) + (jyX(st + 1) - jyX(st)) * f, yy = Y(st) - JY_GAP * f;
