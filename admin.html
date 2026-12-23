@@ -248,6 +248,25 @@ details.mFold>summary::-webkit-details-marker{display:none}
   .grT td.acts .rowbtn{flex:1 1 auto;text-align:center;margin:0;padding:4px 6px}
   .grT td.nosub{display:none}
 }
+/* 手機版作業分頁：每份兩行（名稱＋分數日期＋試寫／發給、學生狀態＋刪除），展開的名單和確認框放最下面整行 */
+@media (max-width:640px){
+  .hwrow[data-wid]{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:7px 0}
+  .hwrow[data-wid]>.row:first-child,.hwrow[data-wid]>.hwSt{display:contents}
+  .hwrow[data-wid]::after{content:"";width:100%;order:1}
+  .hwrow[data-wid]>*{order:4;width:100%}
+  .hwrow[data-wid]>.row:first-child>b{order:0;font-size:15px;min-width:0;overflow-wrap:anywhere}
+  .hwrow[data-wid]>.row:first-child>.muted{order:0;font-size:12px}
+  .hwrow[data-wid] .hwSep::before{content:"・"}
+  .hwrow[data-wid] .hwSep{font-size:0}
+  .hwrow[data-wid] .hwSep::before{font-size:12px}
+  .hwrow[data-wid] .hwTm,.hwrow[data-wid] .hwLong{display:none}
+  .hwrow[data-wid]>.row:first-child>button{order:0;padding:2px 8px;font-size:12px;margin:0}
+  .hwrow[data-wid]>.row:first-child>[data-a=try]{margin-left:auto}
+  .hwrow[data-wid]>.row:first-child>[data-a=del]{order:3;margin-left:auto;padding:2px;border-color:transparent;color:var(--sub)}
+  .hwrow[data-wid]>.hwSt>span{order:2;margin:0 6px 0 0!important;font-size:13px}
+  .hwrow[data-wid]>.hwSt .chip{margin:0;padding:1px 6px}
+  .hwrow[data-wid]>.hwSt button{padding:2px 6px;font-size:12px;margin:0}
+}
 </style>
 </head>
 <body>
@@ -854,10 +873,10 @@ function hwHtml(active, using){
   ids.forEach(wid => {
     const p = pool[wid], st = poolState(wid) || {}, total = window.hwTotal ? hwTotal(st) : (p.count || 0);
     const rows = active.map(sid => ({ sid, d: (hw[sid] || {})[wid] })).filter(x => x.d);
-    h += `<div class="hwrow" data-wid="${esc(wid)}"><div class="row"><b>${esc(p.name || '（沒有名稱）')}</b><span class="muted small">${total} 分　${esc(fmtTime(p.upd || p.ts))}</span>
-      <button class="tiny quiet toR" data-a="try" title="用學生的作答畫面自己寫一次，不會存給任何學生">試寫</button><button class="tiny quiet" data-a="assign">${assignOpen === wid ? '收起' : '發給學生'}</button><button class="tiny quiet" data-a="del">刪除</button></div>`;
+    h += `<div class="hwrow" data-wid="${esc(wid)}"><div class="row"><b>${esc(p.name || '（沒有名稱）')}</b><span class="muted small">${total} 分<span class="hwSep">　</span>${esc(fmtTime(p.upd || p.ts).split(' ')[0])}<span class="hwTm"> ${esc(fmtTime(p.upd || p.ts).split(' ')[1] || '')}</span></span>
+      <button class="tiny quiet toR" data-a="try" title="用學生的作答畫面自己寫一次，不會存給任何學生">試寫</button><button class="tiny quiet" data-a="assign">${assignOpen === wid ? '收起' : '發給<span class="hwLong">學生</span>'}</button><button class="tiny quiet" data-a="del">刪除</button></div>`;
     if(delOpen === wid) h += delPanelHtml(wid);
-    if(rows.length) h += `<div class="small" style="margin-top:4px">${rows.map(x => `<span style="display:inline-block;white-space:nowrap;margin:0 10px 6px 0"><span class="muted">${esc(students[x.sid].name)}</span> ${hwChip(x.d)}${x.d.status !== 'todo' ? `<button class="tiny quiet" data-g="${esc(x.sid)}" data-gw="${esc(wid)}">${x.d.status === 'graded' ? '看批改' : '批改'}</button> ` : ''}<button class="tiny quiet" data-a="back" data-sid="${esc(x.sid)}" title="只收回這位學生的這份作業">收回</button></span>`).join('')}</div>`;
+    if(rows.length) h += `<div class="small hwSt" style="margin-top:4px">${rows.map(x => `<span style="display:inline-block;white-space:nowrap;margin:0 10px 6px 0"><span class="muted">${esc(students[x.sid].name)}</span> ${hwChip(x.d)}${x.d.status !== 'todo' ? `<button class="tiny quiet" data-g="${esc(x.sid)}" data-gw="${esc(wid)}">${x.d.status === 'graded' ? '看批改' : '批改'}</button> ` : ''}<button class="tiny quiet" data-a="back" data-sid="${esc(x.sid)}" title="只收回這位學生的這份作業">收回</button></span>`).join('')}</div>`;
     if(back && back.wid === wid) h += backPanelHtml(rows.find(x => x.sid === back.sid));
     if(assignOpen === wid){
       const sel = assignSel[wid] || {};
