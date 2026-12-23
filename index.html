@@ -39,6 +39,7 @@ body{height:100vh;height:100dvh;box-sizing:border-box}
 button.goalbtn{padding:2px 0;font-size:15px;text-align:left;text-decoration:none;color:var(--text)}
 .sumcard .sumhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
 .sumcard .sumhead h2{margin:0}
+.sumcard .sumttl{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;column-gap:8px}
 .sumcard .sumdate{color:var(--sub)}
 .sumcard .sumnav{flex-basis:100%;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .sumcard .sumnav .muted{font-size:13px}
@@ -1250,7 +1251,7 @@ function sumCardHtml(){
   const words = d.vocab.length ? `<h3>${esc(SM('sumWords'))}</h3><div class="swd">${d.vocab.map(w => `<div><div class="zh">${esc(w.zh)} ${spk(w.zh)}</div><div class="py">${esc(w.py || sumPy(w.zh))}</div><div class="tr">${esc(lsumMean(w, lang))}</div></div>`).join('')}</div>` : '';
   const nav = list.length > 1 ? `<div class="sumnav"><button class="btn quiet" id="sumOlder" ${sumIdx >= list.length - 1 ? 'disabled' : ''}>${esc(SM('sumPrev'))}</button><span class="muted">${esc(SM('sumCount', { i: sumIdx + 1, n: list.length }))}</span><button class="btn quiet" id="sumNewer" ${sumIdx <= 0 ? 'disabled' : ''}>${esc(SM('sumNext'))}</button></div>` : '';
   const fold = `<button class="btn quiet" id="sumFold" aria-expanded="${!sumClosed}">${esc(SM(sumClosed ? 'sumShow' : 'sumHide'))}</button>`;
-  const head = `<div class="sumhead"><h2>${esc(SM('sumTitle'))}</h2><span class="sumdate">${esc(dateTxt)}</span>${fold}${sumClosed ? '' : nav}</div>`;
+  const head = `<div class="sumhead"><div class="sumttl"><h2>${esc(SM(sumIdx ? 'sumTitleOld' : 'sumTitle'))}</h2><span class="sumdate">${esc(dateTxt)}</span></div>${fold}${sumClosed ? '' : nav}</div>`;
   if(sumClosed) return `<div class="card sumcard closed">${head}</div>`;
   return `<div class="card sumcard">${head}${pts ? `<h3>${esc(SM('sumPoints'))}</h3>${pts}` : ''}${words}</div>`;
 }
