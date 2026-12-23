@@ -226,6 +226,28 @@ td.em.closed{min-width:0}
   .stuT td.acts .rowbtn{flex:1 1 auto;text-align:center;margin:0;padding:4px 6px}
   .stuT td.nosub{display:none}
 }
+details.mFold{margin-top:8px} details.mFold>summary{cursor:pointer;font-size:13px;color:var(--accent);list-style:none}
+details.mFold>summary::-webkit-details-marker{display:none}
+@media (min-width:641px){details.mFold[open]>summary{display:none}}
+@media (max-width:640px){
+  .grT tr{display:flex;flex-wrap:wrap;align-items:center;padding:8px 10px;margin-bottom:8px}
+  .grT tr::after{content:"";width:100%;order:1}
+  .grT td{padding:1px 0;order:2}
+  .grT td.nm{order:0;flex:1 1 1px;min-width:0}
+  .grT td.nm div{display:inline;margin-left:8px;font-weight:400}
+  .grT .waNum{display:none}
+  .grT td.py{order:0;padding-left:8px}
+  .grT td.dt{color:var(--sub);font-size:13px}
+  .grT td.dt div{display:inline}
+  .grT td.dt div::before{content:"・"}
+  .grT td.zh{margin-left:auto;padding-left:8px}
+  .grT td.em,.grT td.acts{width:100%}
+  .grT td.em{font-size:13px;overflow-wrap:anywhere}
+  .grT td.em>.err:empty,.grT td.em>.ok:empty{display:none}
+  .grT td.acts{display:flex;gap:6px;padding-top:6px}
+  .grT td.acts .rowbtn{flex:1 1 auto;text-align:center;margin:0;padding:4px 6px}
+  .grT td.nosub{display:none}
+}
 </style>
 </head>
 <body>
@@ -285,7 +307,7 @@ let lists = {}, marks = {}, vocSid = '', vocDraft = { w: '', p: '' }, vocMsg = n
 let adminTab = (function(){ try{ return localStorage.getItem('dc.adminTab') || 'stu'; }catch(e){ return 'stu'; } })();
 const helpOpen = new Set();
 function helpBox(k, inner){ return `<details class="help" data-hk="${k}" ${helpOpen.has(k) ? 'open' : ''}><summary>說明</summary><div class="hb muted small">${inner}</div></details>`; }
-document.addEventListener('toggle', e => { const d = e.target; if(d && d.classList && d.classList.contains('help')){ if(d.open) helpOpen.add(d.dataset.hk); else helpOpen.delete(d.dataset.hk); } }, true);
+document.addEventListener('toggle', e => { const d = e.target; if(d && d.classList && d.classList.contains('mFold')){ if(d.open) helpOpen.add('add' + d.dataset.add); else helpOpen.delete('add' + d.dataset.add); } if(d && d.classList && d.classList.contains('help')){ if(d.open) helpOpen.add(d.dataset.hk); else helpOpen.delete(d.dataset.hk); } }, true);
 let surveys = {}, svRounds = {}, sv = {}, svUnsubs = {}, svEdit = null, svMsg = null, svPub = null, svView = null, svResps = [], svMode = 'q', svTr = {}, svTrMsg = '', svAdj = null, svMerge = null;   // 問卷：surveys 老師的問卷；svRounds 發布紀錄；sv：學生代號 → { 發布代號 → 學生那份 }
 let nudCfg = null, nudDraft = null, nudOpen = false, nudMsg = null, nudRowMsg = {};
 let uid = null, students = {}, roster = {}, studentsLoaded = false, rosterLoaded = false, loadErr = '';
@@ -510,10 +532,10 @@ function grpMemberRows(sids){
     const v = grpSubView(r, grpToday()), t = GRP_SUB_TEXT.tc, wa = v ? String(v.wa).replace(/\D/g, '') : '';
     const info = v ? [v.level && t[v.level], v.plan && t[v.plan]].filter(Boolean).join('・') : '';
     return `<tr data-id="${esc(id)}">
-      <td><b>${esc(s.name)}</b>${wa ? `<div class="small"><a class="gWa" href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp ${esc(v.wa)}</a></div>` : ''}</td>
-      <td class="small${info ? '' : ' nosub'}" style="white-space:nowrap">${esc(info || '—')}</td>
-      <td class="small${v ? '' : ' nosub'}" style="white-space:nowrap">${v ? `<span class="mlb">最後有效日 </span>${esc(v.last)}<div class="muted${v.days > 0 ? '' : ' err'}">${v.days > 0 ? '剩 ' + v.days + ' 天' : '已到期'}</div>` : '—'}</td>
-      <td>${r ? `<select class="zhSel" title="學生頁一打開時的中文字；學生自己改過就以他的為準"><option value="sc"${r.script !== 'tc' ? ' selected' : ''}>簡體</option><option value="tc"${r.script === 'tc' ? ' selected' : ''}>繁體</option></select>` : '<span class="muted small">—</span>'}</td>
+      <td class="nm"><b>${esc(s.name)}</b>${wa ? `<div class="small"><a class="gWa" href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp<span class="waNum"> ${esc(v.wa)}</span></a></div>` : ''}</td>
+      <td class="small py${info ? '' : ' nosub'}" style="white-space:nowrap">${esc(info || '—')}</td>
+      <td class="small dt${v ? '' : ' nosub'}" style="white-space:nowrap">${v ? `<span class="mlb">最後有效日 </span>${esc(v.last)}<div class="muted${v.days > 0 ? '' : ' err'}">${v.days > 0 ? '剩 ' + v.days + ' 天' : '已到期'}</div>` : '—'}</td>
+      <td class="zh${r ? '' : ' nosub'}">${r ? `<select class="zhSel" title="學生頁一打開時的中文字；學生自己改過就以他的為準"><option value="sc"${r.script !== 'tc' ? ' selected' : ''}>簡體</option><option value="tc"${r.script === 'tc' ? ' selected' : ''}>繁體</option></select>` : '<span class="muted small">—</span>'}</td>
       ${emCell(id, r, m)}
       <td class="acts">${emBtns(id)}<button class="rowbtn mDel">刪除</button></td></tr>`;
   }).join('');
@@ -531,8 +553,7 @@ function grpHtml(active){
   const gs = grpList(groupsCfg);
   const msg = k => `<span class="small ${grpMsg[k] && !grpMsg[k].ok ? 'err' : 'ok'}">${esc(grpMsg[k] ? grpMsg[k].text : '')}</span>`;
   const stopped = gid => Object.keys(students).filter(sid => students[sid].archived && gidOf(sid) === gid);
-  let h = `<div class="card"><h2>群組</h2>
-    ${helpBox('grp', '群組成員直接在這裡建立，不用經過華語教學日誌，所以不會算進收入和在學人數。成員用上面的「學生網址」註冊（要用你填的那個電子郵件）。每個群組能用哪些功能，到「設定」分頁開關。')}
+  let h = `<div class="card"><div class="hline"><h2>群組</h2>${helpBox('grp', '群組成員直接在這裡建立，不用經過華語教學日誌，所以不會算進收入和在學人數。成員用上面的「學生網址」註冊（要用你填的那個電子郵件）。每個群組能用哪些功能，到「設定」分頁開關。')}</div>
     <div class="row"><input id="grpName" placeholder="新群組名稱（例如：中文健身房）" value="${esc(grpDraft.name)}" maxlength="40" style="flex:1;min-width:180px"><button id="grpAdd">建立群組</button></div>${msg('')}</div>`;
   gs.forEach(g => {
     const sids = active.filter(sid => gidOf(sid) === g.id), a = grpDraft.add[g.id] || {};
@@ -540,8 +561,8 @@ function grpHtml(active){
       <div class="row" style="margin-top:8px"><button class="quiet gSync">從訂閱簿同步</button><span class="muted small">${g.sub && g.sub.at ? `上次同步：${esc(fmtTime(g.sub.at))}` : '還沒同步過'}</span></div>
       ${grpSync && grpSync.gid === g.id ? grpSyncHtml() : ''}
       ${grpDraft.rename[g.id] != null ? `<div class="row" style="margin-top:8px"><input class="gNew" value="${esc(grpDraft.rename[g.id])}" maxlength="40" style="flex:1"><button class="tiny gRenOk">存名稱</button><button class="tiny quiet gRenNo">取消</button></div>` : ''}
-      <div class="row" style="margin-top:8px"><input class="mName" placeholder="姓名" value="${esc(a.name || '')}" maxlength="60" style="flex:1;min-width:120px"><input type="email" class="mEmail" placeholder="電子郵件（可以之後再填）" value="${esc(a.email || '')}" autocapitalize="off" style="flex:1.4;min-width:180px"><button class="mAdd">新增成員</button></div>${msg(g.id)}
-      ${sids.length ? `<table style="margin-top:6px">${GRP_HEAD}<tbody>${grpMemberRows(sids)}</tbody></table>` : ''}
+      <details class="mFold" data-add="${esc(g.id)}" ${!matchMedia('(max-width:640px)').matches || helpOpen.has('add' + g.id) ? 'open' : ''}><summary>＋ 新增成員</summary><div class="row" style="margin-top:8px"><input class="mName" placeholder="姓名" value="${esc(a.name || '')}" maxlength="60" style="flex:1;min-width:120px"><input type="email" class="mEmail" placeholder="電子郵件（可以之後再填）" value="${esc(a.email || '')}" autocapitalize="off" style="flex:1.4;min-width:180px"><button class="mAdd">新增成員</button></div></details>${msg(g.id)}
+      ${sids.length ? `<table class="grT" style="margin-top:6px">${GRP_HEAD}<tbody>${grpMemberRows(sids)}</tbody></table>` : ''}
       ${stopped(g.id).length ? `<details class="gStopped" style="margin-top:8px" ${helpOpen.has('stop' + g.id) ? 'open' : ''}><summary class="muted small">已停用（${stopped(g.id).length} 人，資料還在，登入看不到內容）</summary>${stopped(g.id).map(sid => `<div class="row small" data-sid="${esc(sid)}" style="margin-top:6px"><b style="flex:1">${esc(students[sid].name)}</b><button class="tiny gBack">恢復</button><button class="tiny quiet gKill">刪除</button></div>`).join('')}</details>` : ''}</div>`;
   });
   return h;

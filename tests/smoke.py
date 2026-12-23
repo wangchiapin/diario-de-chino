@@ -239,6 +239,11 @@ def em_open(page, sid):
     if page.locator('tr[data-id=%s] .emIn' % sid).count() == 0 and t.count(): t.click()
 
 
+def add_open(page, card):
+    """手機寬度時「新增成員」是收起來的，先點開"""
+    if not page.locator(card + ' .mName').is_visible(): page.click(card + ' .mFold > summary')
+
+
 def admin_tests(browser, base):
     print('\n老師後台')
     teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True}}
@@ -2809,7 +2814,7 @@ def group_tests(browser, base):
     on = cfg['list'][gid]['on']
     check('建立群組：預設關掉行事曆、上課紀錄、留言板；私訊和問卷開著', not on['lessons'] and not on['log'] and not on['wall'] and on['dm'] and on['sv'] and on['hw'], on)
     card = '.card[data-gid="%s"]' % gid
-    page.fill(card + ' .mName', 'Ana'); page.fill(card + ' .mEmail', 'Ana@Example.com'); page.click(card + ' .mAdd'); page.wait_for_timeout(500)
+    add_open(page, card); page.fill(card + ' .mName', 'Ana'); page.fill(card + ' .mEmail', 'Ana@Example.com'); page.click(card + ' .mAdd'); page.wait_for_timeout(500)
     sid = [k for k in keys() if k.startswith(P + 'students/grp_')][0].split('/')[-1]
     doc = get("window.__fb.store['%sstudents/%s']" % (P, sid))
     check('新增成員：學生代號是 grp_ 開頭、記著群組', doc['group'] == gid and doc['name'] == 'Ana', doc)
@@ -2820,7 +2825,7 @@ def group_tests(browser, base):
     stu = page.inner_text('[data-p=stu]')   # 分頁藏起來也讀得到內容
     stu = page.text_content('[data-p=stu]')
     check('群組成員不在一對一表格裡、人數不算進在學', '對照表(2位在學)' in stu and page.locator('table tr[data-id=%s]' % sid).count() == 1 and page.locator('.card[data-gid] tr[data-id=%s]' % sid).count() == 1, stu[:600])
-    page.fill(card + ' .mName', 'Bea'); page.fill(card + ' .mEmail', 'ana@example.com'); page.click(card + ' .mAdd'); page.wait_for_timeout(300)
+    add_open(page, card); page.fill(card + ' .mName', 'Bea'); page.fill(card + ' .mEmail', 'ana@example.com'); page.click(card + ' .mAdd'); page.wait_for_timeout(300)
     check('同一個信箱不能給兩個人', '已經給了 Ana' in page.inner_text(card))
     # 發作業：分區勾選
     tab(page, 'hw'); page.click('.hwrow[data-wid=w1] [data-a=assign]'); page.wait_for_timeout(100)
@@ -3398,7 +3403,7 @@ def group_tests(browser, base):
     on = cfg['list'][gid]['on']
     check('建立群組：預設關掉行事曆、上課紀錄、留言板；私訊和問卷開著', not on['lessons'] and not on['log'] and not on['wall'] and on['dm'] and on['sv'] and on['hw'], on)
     card = '.card[data-gid="%s"]' % gid
-    page.fill(card + ' .mName', 'Ana'); page.fill(card + ' .mEmail', 'Ana@Example.com'); page.click(card + ' .mAdd'); page.wait_for_timeout(500)
+    add_open(page, card); page.fill(card + ' .mName', 'Ana'); page.fill(card + ' .mEmail', 'Ana@Example.com'); page.click(card + ' .mAdd'); page.wait_for_timeout(500)
     sid = [k for k in keys() if k.startswith(P + 'students/grp_')][0].split('/')[-1]
     doc = get("window.__fb.store['%sstudents/%s']" % (P, sid))
     check('新增成員：學生代號是 grp_ 開頭、記著群組', doc['group'] == gid and doc['name'] == 'Ana', doc)
@@ -3409,7 +3414,7 @@ def group_tests(browser, base):
     stu = page.inner_text('[data-p=stu]')   # 分頁藏起來也讀得到內容
     stu = page.text_content('[data-p=stu]')
     check('群組成員不在一對一表格裡、人數不算進在學', '對照表(2位在學)' in stu and page.locator('table tr[data-id=%s]' % sid).count() == 1 and page.locator('.card[data-gid] tr[data-id=%s]' % sid).count() == 1, stu[:600])
-    page.fill(card + ' .mName', 'Bea'); page.fill(card + ' .mEmail', 'ana@example.com'); page.click(card + ' .mAdd'); page.wait_for_timeout(300)
+    add_open(page, card); page.fill(card + ' .mName', 'Bea'); page.fill(card + ' .mEmail', 'ana@example.com'); page.click(card + ' .mAdd'); page.wait_for_timeout(300)
     check('同一個信箱不能給兩個人', '已經給了 Ana' in page.inner_text(card))
     # 發作業：分區勾選
     tab(page, 'hw'); page.click('.hwrow[data-wid=w1] [data-a=assign]'); page.wait_for_timeout(100)
