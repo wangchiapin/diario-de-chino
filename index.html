@@ -904,7 +904,7 @@ function renderHome(root){
 }
 
 /* ───────── 我的旅程（分數、地圖、Q 版人物）：只給一對一學生 ───────── */
-let jyWalkT = 0, jyWalkRaf = 0, journeyOpen = false, jyDoc = null, jyState = '', jyWallMine = [], jyChestN = 0, jyNew = false, jyBook = false, jyEdit = false, jyHow = false, jyMsg = '', jyScrollPending = false, jyTopPending = false, jySlide = false, jyPulseT = 0;
+let jyFrom = null, jyWalkT = 0, jyWalkRaf = 0, journeyOpen = false, jyDoc = null, jyState = '', jyWallMine = [], jyChestN = 0, jyNew = false, jyBook = false, jyEdit = false, jyHow = false, jyMsg = '', jyScrollPending = false, jyTopPending = false, jySlide = false, jyPulseT = 0;
 const JT = (k, p) => uiS(jyT(lang, k, p));
 const jyChr = () => jyCharClean(rosterData && rosterData.jyChar);   // 老師指定的 Q 版人物
 function jyReset(){ jyWalkT = 0; journeyOpen = false; jyDoc = null; jyState = ''; jyWallMine = []; jyChestN = 0; jyBook = false; jyEdit = false; jyHow = false; jyMsg = ''; }
@@ -962,7 +962,7 @@ function jySideHtml(){
 }
 function jyClose(){ journeyOpen = false; jyChestN = 0; render(); }
 function bindJySide(root, keep){
-  const b = root.querySelector('#jyGo'); if(b) b.onclick = () => { journeyOpen = true; jySlide = true; jyChestN = 0; jyBook = false; jyEdit = false; jyHow = false; jyScrollPending = true; jyWalkT = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : Date.now(); render(); };
+  const b = root.querySelector('#jyGo'); if(b) b.onclick = () => { journeyOpen = true; jySlide = true; jyChestN = 0; jyBook = false; jyEdit = false; jyHow = false; jyScrollPending = true; const seen = LS.get('dc.jyseen.' + studentId); jyFrom = seen === null ? null : Number(seen); jyWalkT = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : Date.now(); render(); };
   const d = root.querySelector('#jyDrawer'); if(!d) return;
   root.querySelector('#jyVeil').onclick = jyClose;
   renderJourney(d); jySlide = false;
@@ -971,11 +971,12 @@ function bindJySide(root, keep){
   jyTopPending = false;
   jyWalk();
 }
-/* 打開旅程時：背面沿路走到目前位置，走到了轉身。畫面中途重畫也接著走 */
+/* 打開旅程時，分數比上次多才走：背面從上次的位置走到目前位置，走到了轉身。畫面中途重畫也接著走 */
 const JY_WALK_MS = 1800;
 function jyWalk(){
   cancelAnimationFrame(jyWalkRaf);
   const me = document.querySelector('#jyDrawer #jyMe'); if(!me || !jyWalkT) return;
+  if(!me.dataset.walk){ jyWalkT = 0; return; }
   const t = (Date.now() - jyWalkT) / JY_WALK_MS, p = jyAlong(JSON.parse(me.dataset.walk), t), done = t >= 1;
   me.setAttribute('transform', `translate(${p[0].toFixed(1)},${p[1].toFixed(1)})`);
   me.querySelector('.jyfront').style.display = done ? '' : 'none';
@@ -991,6 +992,7 @@ function renderJourney(root){
   const s = jyScoreNow(), today = pcLocalParts(Date.now(), effectiveTz()).date;
   const badges = jyBadges(Number(studentDoc.taught) || 0, studentDoc.since, today);
   const ph = jyChestN ? jyCheer(jyChestN) : null, left = jyUnopened(s.station, jyDoc.chests);
+  if(!PREVIEW) LS.set('dc.jyseen.' + studentId, s.total);   // 這台裝置上次看到的分數：下次多了才走路
   const album = jyAlbum(jyDoc.chests), medal = jyChestN ? jyBadge(jyChestN) : null;
   let py = ''; if(ph){ try{ py = ptWord(ph[0]) || ''; }catch(e){} if(!/[a-z]/i.test(py)) py = ''; }
   root.innerHTML = `<div class="card jyhead"><b>${esc(JT('title'))}</b>${jyChr() ? '' : `<button class="btn quiet" id="jyMeBtn">${esc(JT('me'))}</button>`}<button class="btn quiet" id="jyBack" aria-label="${esc(JT('back'))}">✕</button></div>
@@ -998,7 +1000,7 @@ function renderJourney(root){
     <div class="card jytip"><img src="recap-img/cheer.webp" alt=""><div class="tx"><div class="jyrow"><b>${esc(JT('station', { n: s.station }))}</b><b>${esc(JT('pts', { n: s.total }))}</b></div><div class="muted">${esc(JT('left', { n: s.left, k: s.station + 1 }))}</div><div><b>⭐ ${esc(JT('power'))} ${jyDoc.chests.length}</b></div>${goalText ? `<div>🎯 ${esc(JT('goal'))}: ${escRaw(goalText)}</div>` : ''}</div></div>
     ${left.length ? `<button class="btn" id="jyNext" style="width:100%;margin-bottom:12px">🎁 ${esc(JT('chestsLeft', { n: left.length }))}</button>` : ''}
     <div class="card"><button class="link" id="jyBookBtn" aria-expanded="${jyBook}">🏅 ${esc(JT('album'))} ${album.filter(a => a.got).length}/${album.length} ${jyBook ? '▴' : '▾'}</button>${jyBook ? `<div class="jyalbum">${album.map((a, i) => jyBadgeHtml(i, a.got, a.gold)).join('')}</div>` : ''}</div>
-    ${jyMapSvg({ score: s, avatar: jyDoc.avatar, chr: jyChr(), name: studentDoc.name, opened: jyDoc.chests })}
+    ${jyMapSvg({ score: s, from: jyFrom, avatar: jyDoc.avatar, chr: jyChr(), name: studentDoc.name, opened: jyDoc.chests })}
     ${badges.length ? `<div class="card"><h2>${esc(JT('badges'))}</h2>${badges.map(b => `<span class="jybadge">🏅 ${esc(JT(b[0], { n: b[1] }))}</span>`).join('')}</div>` : ''}
     <div class="card"><button class="link" id="jyHowBtn" aria-expanded="${jyHow}">${esc(JT('how'))} ${jyHow ? '▴' : '▾'}</button>${jyHow ? Object.keys(JY_PTS).map(k => `<div class="jyrow"><span>${esc(JT(k, { m: JY_REVIEW_MIN }))}</span><b>+${JY_PTS[k]}</b></div>`).join('') : ''}</div>
     ${ph ? `<div class="card jypop" role="dialog">${jyNew ? `<div><b>⭐ ${esc(JT('plus'))}</b></div>` : ''}<div class="jywin">${jyAvatarSvg(jyDoc.avatar, 118, 'cheer', jyChr())}${jyBadgeHtml(medal.i, true, medal.gold)}</div><div class="zh">${esc(zhConv(ph[0]))}</div><div class="muted">${escRaw(py)}</div><div>${escRaw(lang === 'en' ? ph[2] : ph[1])}</div><div style="margin-top:10px">${canSpeak() ? `<button class="btn quiet" id="jySay">🔊</button> ` : ''}<button class="btn" id="jyShut">${esc(JT('close'))}</button></div></div>` : ''}`;

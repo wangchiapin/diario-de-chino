@@ -177,7 +177,7 @@ function jyTree(x, y) { return '<g transform="translate(' + x + ',' + y + ')"><e
 function jyChest(x, y, open) {
   return '<g transform="translate(' + x + ',' + y + ')"><image href="' + (open ? 'journey-img/chest-open.webp' : 'journey-img/chest.webp') + '" x="-27" y="-40" width="54" height="44"/></g>';
 }
-/* o = { score, avatar, chr, name, goal, opened:[開過的站號] }。回傳 SVG；人物外面包 id="jyMe"，寶箱帶 data-chest="站號"（只有到過的能按）；沒開的會發亮，開過的是打開的樣子 */
+/* o = { score, from（上次看到的總分）, avatar, chr, name, goal, opened:[開過的站號] }。回傳 SVG；人物外面包 id="jyMe"，寶箱帶 data-chest="站號"（只有到過的能按）；沒開的會發亮，開過的是打開的樣子 */
 function jyMapSvg(o) {
   var sc = o.score, st = sc.station, lo = Math.max(0, st - 8), hi = st + 3, H = (hi - lo) * JY_GAP + 230;
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
@@ -201,11 +201,20 @@ function jyMapSvg(o) {
       jyChest(jyX(k), Y(k), reached && !ready) + '</g>';
   }
   // 人物在本站和下一站中間，依分數比例；剛到站時站在寶箱旁邊一點
-  var f = 0.12 + 0.76 * (sc.into / JY_STEP), x = jyX(st) + (jyX(st + 1) - jyX(st)) * f, yy = Y(st) - JY_GAP * f;
+  var at = function (total) {
+    var k = Math.floor(total / JY_STEP), f = 0.12 + 0.76 * ((total - k * JY_STEP) / JY_STEP);
+    return [+(jyX(k) + (jyX(k + 1) - jyX(k)) * f).toFixed(1), +(Y(k) - JY_GAP * f).toFixed(1)];
+  };
+  var end = at(sc.total), walk = null;
+  // 分數比上次看到的多，才從那時的位置走過來（最多從兩站前開始，起點才看得到）
+  if (typeof o.from === 'number' && o.from >= 0 && o.from < sc.total) {
+    var from = Math.max(o.from, sc.total - 2 * JY_STEP);
+    walk = [at(from)];
+    for (k = Math.floor(from / JY_STEP) + 1; k <= st; k++) walk.push([jyX(k), Y(k)]);
+    walk.push(end);
+  }
   var nm = String(o.name || '').slice(0, 14);
-  // 打開時的走路路線：從上一站經過本站走到現在的位置
-  var walk = (st > lo ? [[jyX(st - 1), Y(st - 1)]] : []).concat([[jyX(st), Y(st)], [+x.toFixed(1), +yy.toFixed(1)]]);
-  s += '<g id="jyMe" transform="translate(' + x.toFixed(1) + ',' + yy.toFixed(1) + ')" data-walk="' + JSON.stringify(walk) + '">' +
+  s += '<g id="jyMe" transform="translate(' + end[0] + ',' + end[1] + ')"' + (walk ? ' data-walk="' + JSON.stringify(walk) + '"' : '') + '>' +
     '<g class="jyfront">' + jyAvatarG(o.avatar, 'front', o.chr) + '</g><g class="jyback" style="display:none">' + jyAvatarG(o.avatar, 'back', o.chr) + '</g>' +
     (nm ? '<rect x="-40" y="7" width="80" height="18" rx="9" fill="#fff"/><text y="20" font-size="11" text-anchor="middle" fill="#3b372f">' + esc(nm) + '</text>' : '') + '</g>';
   return s + '</svg>';
