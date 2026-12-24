@@ -3,11 +3,11 @@
 // 這只是「要加的那一段」。專案的規則整個只有一份，所以要在「目前線上的完整規則」裡加上去，不要整份換掉。
 // 加的位置：放在 match /databases/{database}/documents { 裡面，跟其他 match 並排。
 // 連接的 repo：diario-de-chino（學生頁與老師後台）、cadadiaunosminutos（日誌，負責寫入學生資料）。
-// 最後更新：2026-12-23 16:34（新增第十五批 journey：我的旅程的人物和複習日期）
+// 最後更新：2026-12-24 09:21（新增第十六批 visits：學生最後使用時間，後台「群組」分頁看）
 // 變更紀錄（只留最新 3 筆，新的放最上面；每次改規則都要寫日期＋時間）：
+//   - 2026-12-24 09:21 新增 portal/{tid}/visits/{sid}（學生最後使用時間）：學生只能寫自己那一份、不能讀，欄位只能是 v、at；老師可讀、寫、刪。其他規則沒改
 //   - 2026-12-23 16:34 新增 portal/{tid}/journey/{sid}（我的旅程）：學生只能讀寫自己那一份，欄位只能是 v、avatar、days、chests（開過的寶箱）、updatedAt；老師可讀、寫、刪。其他規則沒改
 //   - 2026-12-21 12:35 新增 portal/{tid}/students/{sid}/lessonSums/{id}（課後摘要）：學生只能讀自己的，只有老師能寫、改、刪；內容格式有檢查（日期、文法點最多 12 個、單字最多 60 個）。其他規則沒改
-//   - 2026-12-21 07:58 新增 portal/{tid}/goals/{sid}（學生的學習目標）：學生只能讀寫自己那一份，欄位只能是 v、text、updatedAt，text 必須是字串、最多 200 字（網頁限制 120）；老師可讀、寫、刪。其他規則沒改
 
     // 學生頁：日誌複製過來的「每位學生自己那一份」（姓名、付費、剩幾堂、已上幾堂、時區、上課日期時間）
     match /portal/{tid}/students/{sid} {
@@ -397,4 +397,20 @@
          request.resource.data.days is list && request.resource.data.days.size() <= 3000 &&
          request.resource.data.get('chests', []) is list && request.resource.data.get('chests', []).size() <= 3000));
       allow delete: if request.auth != null && request.auth.uid == tid;
+    }
+
+// ===================================================================
+// 第十六批（最後使用時間）：再「新增」下面一段，貼在其他 match 旁邊（並排）。不用動前面的任何一段。
+// visits/{sid}：學生打開學生頁時記下時間。學生只能寫「自己那一份」、不能讀；只有老師能讀、刪。
+//   還沒貼這一批之前：學生頁照常用，只是記不到；後台不顯示那一行。
+// ===================================================================
+
+    match /portal/{tid}/visits/{sid} {
+      allow read, delete: if request.auth != null && request.auth.uid == tid;
+      allow create, update: if request.auth != null && (
+        request.auth.uid == tid ||
+        (request.auth.token.email_verified == true &&
+         get(/databases/$(database)/documents/portal/$(tid)/roster/$(sid)).data.email == request.auth.token.email &&
+         request.resource.data.keys().hasOnly(['v', 'at']) &&
+         request.resource.data.at is number));
     }

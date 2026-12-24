@@ -216,6 +216,11 @@ python3 tests/smoke.py     # 用瀏覽器開學生頁與後台（Firebase 用假
 - **要加規則：見 `moneybook-50481-portal-rules.txt` 第十三批。** 沒貼之前學生頁讀不到，那一行整行不顯示，不會壞掉。
 - 這個功能沒有動到 Apps Script 讀的資料。
 
+### 最後使用時間
+- 學生打開學生頁（或放著超過 30 分鐘再切回來）時寫 `portal/{tid}/visits/{sid}`：`{ v: 1, at }`。後台「群組」分頁每位成員名字下面顯示「最後使用：…」或「還沒有使用紀錄」。老師預覽不記。功能上線前的使用紀錄沒有。
+- **要加規則：見 `moneybook-50481-portal-rules.txt` 第十六批。**
+- 這個功能沒有動到 Apps Script 讀的資料。
+
 ### 通知（Email 與 WhatsApp）
 
 - 給學生（Email 自動＋後台浮出「用 WhatsApp 通知」按鈕）：發作業、第一次完成批改、發問卷、確認註冊。「作業 3 天還沒交」只有 WhatsApp 按鈕（後台「作業」分頁）。

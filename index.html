@@ -1873,6 +1873,15 @@ async function themeLoad(){
 async function groupsLoad(){
   try{ const s = await getDoc(doc(db, 'portal', tid, 'config', 'groups')); groupsCfg = s.exists() ? s.data() : null; }catch(e){ groupsCfg = null; }
 }
+/* 記「最後使用時間」（visits/{sid}），給後台「群組」分頁看。寫不進去（規則還沒貼）就算了，不影響學生頁。老師預覽不會走到這裡。 */
+let visitAt = 0, visitSid = null;
+function visitMark(){
+  if(PREVIEW || TRYHW || !tid || !studentId || (visitSid === studentId && Date.now() - visitAt < 30 * 60000)) return;
+  visitSid = studentId; visitAt = Date.now();
+  setDoc(doc(db, 'portal', tid, 'visits', studentId), { v: 1, at: visitAt }).catch(() => {});
+}
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible' && auth.currentUser && rosterState === 'ok') visitMark(); });
+
 async function startRoster(){
   const user = auth.currentUser;
   if(!user || !tid || !user.emailVerified){ render(); return; }
@@ -1885,6 +1894,7 @@ async function startRoster(){
     if(syncLangZh()) paintLang();
     await groupsLoad();
     rosterState = 'ok';
+    visitMark();
     themeLoad();
     tzSetting = LS.get('dc.tz.' + tid) || null;
     if(unsubDoc) unsubDoc();
