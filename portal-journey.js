@@ -120,7 +120,7 @@ var JY_LOOKS = [
 ];
 function jyAvatarClean(a) { return { g: a && a.g === 1 ? 1 : 0 }; }
 /* 老師指定的 Q 版人物（roster 的 jyChar 欄位），圖是 journey-img/char-代號-姿勢.webp。代號和檔名不放學生名字 */
-var JY_CHARS = ['c1', 'c2', 'c3', 'c4'];
+var JY_CHARS = ['c1', 'c2', 'c3', 'c4', 'c5'];
 var JY_POSES = ['front', 'cheer', 'back'];   // 正面微笑、歡呼、背面
 function jyCharClean(c) { return JY_CHARS.indexOf(c) >= 0 ? c : ''; }
 function jyCharSrc(c, pose) { return 'journey-img/char-' + c + '-' + (JY_POSES.indexOf(pose) >= 0 ? pose : 'front') + '.webp'; }

@@ -304,14 +304,14 @@ def journey_tests(browser, base):
     check('Q 版：沒有男生女生選單', page.locator('#jyMeBtn').count() == 0 and page.locator('[data-jg]').count() == 0)
     page.click('#jyNext'); page.wait_for_timeout(300)
     check('Q 版：開寶箱是歡呼的圖', page.evaluate(hrefs % '.jypop') == 'journey-img/char-c2-cheer.webp')
-    check('Q 版：十二張圖都在', page.evaluate("Promise.all(JY_CHARS.flatMap(c=>JY_POSES.map(p=>fetch(jyCharSrc(c,p)).then(r=>r.ok)))).then(a=>a.length===12&&a.every(Boolean))"))
+    check('Q 版：十五張圖都在', page.evaluate("Promise.all(JY_CHARS.flatMap(c=>JY_POSES.map(p=>fetch(jyCharSrc(c,p)).then(r=>r.ok)))).then(a=>a.length===15&&a.every(Boolean))"))
     check('沒有錯誤訊息', not errs, errs); ctx.close()
     # 後台指定人物
     ctx, page, errs = new_page(browser, base_state(users={'t@example.com': {'password': 'secret1', 'uid': TID, 'emailVerified': True}}))
     page.goto(base + 'admin.html'); page.wait_for_timeout(300)
     page.fill('#em', 't@example.com'); page.fill('#pw', 'secret1'); page.click('#go'); page.wait_for_timeout(600)
     sel = 'tr[data-id=s1] .jySel'; R = 'portal/%s/roster/s1' % TID
-    check('後台：旅程人物選單有基本款和四個 Q 版', page.locator(sel + ' option').count() == 5 and page.input_value(sel) == '')
+    check('後台：旅程人物選單有基本款和五個 Q 版', page.locator(sel + ' option').count() == 6 and page.input_value(sel) == '')
     page.select_option(sel, 'c3'); page.wait_for_timeout(200)
     check('後台：選了 Q 版有存、有縮圖，其他資料還在', page.evaluate("window.__fb.store[%r]" % R).get('jyChar') == 'c3' and page.evaluate("window.__fb.store[%r]['email']" % R) == 'pedro@example.com' and page.get_attribute('tr[data-id=s1] .jycell img', 'src') == 'journey-img/char-c3-front.webp')
     page.select_option(sel, ''); page.wait_for_timeout(200)
