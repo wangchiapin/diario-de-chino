@@ -97,13 +97,13 @@ function svOpts(rows) { return rows.map(function (r, i) { return { id: 'o' + (i 
 /* 預設開頭（問卷最上面給學生看的話；老師可以在編輯畫面隨意改）。三種語言各一份。 */
 function svDefaultIntro() {
   return {
-    zh: '謝謝你一直以來的學習！\n你已經完成一年的中文學習了，真的辛苦了。\n希望你可以花幾分鐘填寫這份問卷，給我一些回饋，讓我知道哪些地方對你有幫助、哪些地方還可以更好。你的每一個答案我都會認真看。\n預祝你接下來的學習一切順利，繼續加油！\n\nBen 老師',
-    es: '¡Gracias por tu aprendizaje durante todo este tiempo!\nYa completaste un año de estudio de chino, ¡felicidades por tu esfuerzo!\nTe agradecería que dedicaras unos minutos a llenar esta encuesta y me dieras tu opinión: así sabré qué te ha ayudado y qué podemos mejorar. Leeré con mucha atención cada una de tus respuestas.\n¡Te deseo mucho éxito en tu aprendizaje y que sigas adelante!\n\nProfesor Ben',
-    en: 'Thank you for your learning all this time!\nYou have completed a full year of studying Chinese, and I know it took real effort.\nI would be grateful if you could take a few minutes to fill in this survey and give me some feedback, so I know what has helped you and what we can do better. I will read every answer carefully.\nI wish you all the best with your studies. Keep up the great work!\n\nTeacher Ben'
+    zh: '2026年即將結束了，你的中文學習狀況怎麼樣呢？希望你可以花幾分鐘填寫這份問卷，給我一些回饋，讓我知道哪些地方對你有幫助、哪些地方還可以更好。你的每一個答案我都會認真看。\n\n預祝你接下來的學習一切順利，繼續加油！\n\nBen 老師',
+    es: 'El 2026 está llegando a su fin. ¿Cómo ha sido tu experiencia aprendiendo chino este año?\n\nEspero que puedas tomarte unos minutos para completar este cuestionario y darme tu opinión. Me gustaría saber qué cosas te han ayudado y qué aspectos podría mejorar. Leeré con mucha atención cada una de tus respuestas.\n\n¡Te deseo mucho éxito en tu aprendizaje y que sigas esforzándote!\n\nProfe Ben',
+    en: 'The year 2026 is coming to an end. How has your Chinese learning gone this year?\n\nI hope you can take a few minutes to fill in this survey and give me some feedback, so I know what has helped you and what could be better. I will read every one of your answers carefully.\n\nI wish you all the best with your studies. Keep up the good work!\n\nTeacher Ben'
   };
 }
 
-/* 基本模板：最新版課程滿意度調查（開放回答版）。老師在後台可以隨便改。另有兩個模板：WhatsApp 群組學習方式、學生日誌使用（下面）。 */
+/* 基本模板：2026 年底發布的課程滿意度調查。老師在後台可以隨便改。另有兩個模板：WhatsApp 群組學習方式、學生日誌使用（下面）。 */
 function svTemplate() {
   var n = 0;
   function q(t, zh, es, en, opts) { n++; var o = { id: 'q' + n, t: t, zh: zh, es: es, en: en }; if (opts) o.opts = opts; return o; }
@@ -120,6 +120,8 @@ function svTemplate() {
       q('text', '當你在課堂上提出問題時，老師的回應是否解答了你的疑惑？', 'Cuando haces preguntas en clase, ¿las respuestas del profesor aclaran tus dudas?', 'When you ask questions in class, do the teacher’s answers clarify your doubts?'),
       q('text', '你覺得這個課程的優點是什麼？', '¿Cuáles son las ventajas de este curso, según tu opinión?', 'In your opinion, what are the advantages of this course?'),
       q('text', '你覺得老師的教學方式或課程內容，可以在哪些部分做得更好？', '¿Qué aspectos del método de enseñanza o del contenido del curso crees que podrían mejorarse?', 'What aspects of the teaching method or course content do you think could be improved?'),
+      q('single', '如果有額外的付費活動或是付費服務，你會想要嘗試看看嗎？', 'Si hubiera actividades o servicios adicionales de pago, ¿te gustaría probarlos?', 'If there were extra paid activities or services, would you like to try them?', svOpts([['想', 'Sí', 'Yes'], ['不想', 'No', 'No']])),
+      q('text', '新的一年，你希望增加主題性的課程嗎？你比較想要哪些主題？', 'En el nuevo año, ¿te gustaría tener más clases temáticas? ¿Qué temas te interesaría aprender?', 'In the new year, would you like more themed classes? Which topics would you like to learn?'),
       q('text', '接下來這一年，你的中文學習目標是什麼？', '¿Cuáles son tus objetivos de aprendizaje de chino para el próximo año?', 'What are your Chinese learning goals for the coming year?'),
       q('text', '還有什麼想對老師說的嗎？任何意見或建議都很歡迎！', '¿Hay algo más que te gustaría decirle al profesor? ¡Cualquier comentario o sugerencia es muy bienvenido!', 'Is there anything else you would like to tell the teacher? Any comments or suggestions are very welcome!')
     ]

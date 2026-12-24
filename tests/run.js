@@ -682,7 +682,7 @@ console.log('\n問卷調查');
 test('基本模板：通過檢查、每題都有中西英、選項也有', () => {
   const t = C('svTemplate')();
   assert.strictEqual(C('svValidate')(t), '');
-  assert.ok(t.questions.length >= 10);
+  assert.ok(t.questions.length >= 13);
   t.questions.forEach(q => {
     ['zh', 'es', 'en'].forEach(k => assert.ok(q[k], q.id + ' 缺 ' + k));
     (q.opts || []).forEach(o => ['zh', 'es', 'en'].forEach(k => assert.ok(o[k], q.id + '/' + o.id + ' 缺 ' + k)));
@@ -745,11 +745,11 @@ test('問卷文字：四種語言的 key 一樣齊全', () => {
   assert.strictEqual(C('svT')('es', 'svRequiredMsg', { n: 3 }), 'Falta contestar: 3');
 });
 
-test('預設模板：11 題，對得上原本的滿意度調查（含「還有什麼想對老師說的嗎」，英文照原文；不含學生日誌的題目）', () => {
+test('預設模板：13 題，對得上原本的滿意度調查（含「還有什麼想對老師說的嗎」，英文照原文；不含學生日誌的題目）', () => {
   const t = C('svTemplate')().questions;
-  assert.strictEqual(t.length, 11);
+  assert.strictEqual(t.length, 13);
   assert.ok(t.every(q => q.zh.indexOf('學生日誌') < 0), '預設模板不該有學生日誌的題目');
-  assert.ok(t[10].zh.indexOf('還有什麼想對老師說的嗎') === 0 && t[10].es.indexOf('¿Hay algo más que te gustaría decirle al profesor?') === 0 && t[10].en.indexOf('Is there anything else you would like to tell the teacher?') === 0);
+  assert.ok(t[12].zh.indexOf('還有什麼想對老師說的嗎') === 0 && t[12].es.indexOf('¿Hay algo más que te gustaría decirle al profesor?') === 0 && t[12].en.indexOf('Is there anything else you would like to tell the teacher?') === 0);
   assert.ok(t[0].en.indexOf('Is there anything in particular that you found especially helpful?') > -1);
   assert.ok(t[5].en.indexOf('clearly and in an easy-to-understand way') > -1);
 });
@@ -778,7 +778,7 @@ test('WhatsApp 與學生日誌兩個模板：通過檢查、每題中西英、�
 test('預設開頭：繁中、西文、英文都有，沒超過字數上限，在預設模板裡', () => {
   const d = C('svDefaultIntro')(), t = C('svTemplate')();
   ['zh', 'es', 'en'].forEach(k => { assert.ok(d[k].length > 40 && d[k].length <= C('SV_INTRO_MAX'), k); assert.strictEqual(t.intro[k], d[k]); });
-  assert.ok(d.zh.indexOf('一年') > -1 && d.zh.indexOf('繼續加油') > -1);
+  assert.ok(d.zh.indexOf('2026年') > -1 && d.zh.indexOf('繼續加油') > -1);
   assert.strictEqual(C('svValidate')(t), '');
 });
 test('開頭太長：擋下來；三種語言都空白：發布時沒有開頭；只有部分語言：只帶有的', () => {
