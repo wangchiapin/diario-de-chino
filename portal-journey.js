@@ -113,27 +113,20 @@ function jyBadgeHtml(i, got, gold) {
 }
 
 /* ───── Q 版人物 ───── */
-var JY_SKIN = ['#f9dcc0', '#efc39b', '#d9a577', '#b57a4f', '#8d5a3b'];
-var JY_HAIRC = ['#20150f', '#4a2f1e', '#8a4b25', '#c8893c', '#e8cc7a', '#9a9a9a'];
-var JY_SHIRT = ['#d9695f', '#e0a83c', '#6f8f72', '#5f7fb0', '#8b6fa8', '#44413c'];
-var JY_STYLES = 4;   // 0 短髮 1 長髮 2 捲髮 3 包頭
-var JY_PARTS = [['skin', JY_SKIN.length], ['hair', JY_STYLES], ['hairc', JY_HAIRC.length], ['shirt', JY_SHIRT.length], ['glasses', 2]];
-function jyAvatarClean(a) {
-  var o = {};
-  JY_PARTS.forEach(function (p) { var v = a && a[p[0]]; o[p[0]] = typeof v === 'number' && v >= 0 && v < p[1] && v === Math.floor(v) ? v : (p[0] === 'skin' ? 1 : 0); });
-  return o;
-}
+// 只有兩種造型：g=0 女生（長髮紅衣）、g=1 男生（短髮藍衣）
+var JY_LOOKS = [
+  { id: 'girl', skin: '#efc39b', hairc: '#4a2f1e', shirt: '#d9695f', long: true },
+  { id: 'boy', skin: '#d9a577', hairc: '#20150f', shirt: '#5f7fb0', long: false }
+];
+function jyAvatarClean(a) { return { g: a && a.g === 1 ? 1 : 0 }; }
 /* 以腳底中心為 (0,0) 的 SVG 群組 */
 function jyAvatarG(av) {
-  var a = jyAvatarClean(av), skin = JY_SKIN[a.skin], hc = JY_HAIRC[a.hairc], o = '<ellipse cy="2" rx="24" ry="7" fill="#0003"/>';
-  if (a.hair === 1) o += '<path d="M-31-62Q-36-100 0-100Q36-100 31-62L33-26Q0-16-33-26Z" fill="' + hc + '"/>';
-  if (a.hair === 3) o += '<circle cy="-102" r="13" fill="' + hc + '"/>';
+  var a = JY_LOOKS[jyAvatarClean(av).g], skin = a.skin, hc = a.hairc, o = '<ellipse cy="2" rx="24" ry="7" fill="#0003"/>';
+  if (a.long) o += '<path d="M-31-62Q-36-100 0-100Q36-100 31-62L33-26Q0-16-33-26Z" fill="' + hc + '"/>';
   o += '<rect x="-13" y="-14" width="10" height="16" rx="4" fill="' + skin + '"/><rect x="3" y="-14" width="10" height="16" rx="4" fill="' + skin + '"/>' +
-    '<rect x="-18" y="-40" width="36" height="30" rx="12" fill="' + JY_SHIRT[a.shirt] + '"/><circle cy="-66" r="28" fill="' + skin + '"/>';
-  if (a.hair === 2) [[-25, -74], [-19, -89], [-6, -95], [8, -95], [21, -88], [26, -74]].forEach(function (p) { o += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="12" fill="' + hc + '"/>'; });
-  else o += '<path d="M-29-64Q-32-98 0-96Q32-98 29-64Q18-82 4-84Q-10-70-29-64Z" fill="' + hc + '"/>';
-  o += '<circle cx="-10" cy="-62" r="3.6" fill="#2b221c"/><circle cx="10" cy="-62" r="3.6" fill="#2b221c"/><path d="M-6-51Q0-45 6-51" stroke="#2b221c" stroke-width="2.4" fill="none" stroke-linecap="round"/>';
-  if (a.glasses) o += '<g fill="none" stroke="#4a3b30" stroke-width="2"><circle cx="-10" cy="-62" r="8"/><circle cx="10" cy="-62" r="8"/><path d="M-2-62H2"/></g>';
+    '<rect x="-18" y="-40" width="36" height="30" rx="12" fill="' + a.shirt + '"/><circle cy="-66" r="28" fill="' + skin + '"/>' +
+    '<path d="M-29-64Q-32-98 0-96Q32-98 29-64Q18-82 4-84Q-10-70-29-64Z" fill="' + hc + '"/>' +
+    '<circle cx="-10" cy="-62" r="3.6" fill="#2b221c"/><circle cx="10" cy="-62" r="3.6" fill="#2b221c"/><path d="M-6-51Q0-45 6-51" stroke="#2b221c" stroke-width="2.4" fill="none" stroke-linecap="round"/>';
   return o;
 }
 function jyAvatarSvg(av, h) { return '<svg class="jyav" viewBox="-40 -118 80 128" height="' + h + '" aria-hidden="true">' + jyAvatarG(av) + '</svg>'; }
@@ -196,16 +189,16 @@ function jyMapSvg(o) {
 /* ───── 介面文字 ───── */
 var JY_I18N = {
   es: { album: 'Mis insignias', power: 'Poder de estudio', chestsLeft: 'Cofres sin abrir: {n}', plus: 'Poder de estudio +1', title: 'Mi camino', open: 'Ver', back: '‹ Volver', station: 'Parada {n}', left: 'Te faltan {n} puntos para la parada {k}', pts: '{n} puntos', goal: 'Meta', me: 'Mi personaje', done: 'Listo', save: 'Guardando…', saveErr: 'No se pudo guardar',
-    skin: 'Piel', hair: 'Peinado', hairc: 'Color de pelo', shirt: 'Ropa', glasses: 'Gafas', how: '¿Cómo ganar puntos?', close: 'Cerrar', badges: 'Logros', lessons: '{n} clases', half: 'Medio año aprendiendo', years: '{n} año(s) aprendiendo',
+    girl: 'Chica', boy: 'Chico', how: '¿Cómo ganar puntos?', close: 'Cerrar', badges: 'Logros', lessons: '{n} clases', half: 'Medio año aprendiendo', years: '{n} año(s) aprendiendo',
     lesson: 'Una clase', hw: 'Entregar una tarea', review: 'Repasar {m} tarjetas (1 vez al día)', test: 'Hacer la prueba de nivel (1 vez al mes)', sv: 'Responder una encuesta', wall: 'Escribir en el muro (1 vez a la semana)' },
   en: { album: 'My badges', power: 'Study power', chestsLeft: 'Chests to open: {n}', plus: 'Study power +1', title: 'My journey', open: 'Open', back: '‹ Back', station: 'Stop {n}', left: '{n} points to stop {k}', pts: '{n} points', goal: 'Goal', me: 'My character', done: 'Done', save: 'Saving…', saveErr: 'Could not save',
-    skin: 'Skin', hair: 'Hairstyle', hairc: 'Hair colour', shirt: 'Clothes', glasses: 'Glasses', how: 'How to earn points', close: 'Close', badges: 'Milestones', lessons: '{n} classes', half: 'Half a year of Chinese', years: '{n} year(s) of Chinese',
+    girl: 'Girl', boy: 'Boy', how: 'How to earn points', close: 'Close', badges: 'Milestones', lessons: '{n} classes', half: 'Half a year of Chinese', years: '{n} year(s) of Chinese',
     lesson: 'Take a class', hw: 'Hand in homework', review: 'Review {m} cards (once a day)', test: 'Take the level test (once a month)', sv: 'Answer a survey', wall: 'Post on the wall (once a week)' },
   tc: { album: '徽章冊', power: '學習力', chestsLeft: '還有 {n} 個寶箱沒開', plus: '學習力 +1', title: '我的旅程', open: '打開', back: '‹ 返回', station: '第 {n} 站', left: '再 {n} 分就到第 {k} 站', pts: '{n} 分', goal: '目標', me: '我的人物', done: '完成', save: '儲存中…', saveErr: '沒有存成功',
-    skin: '膚色', hair: '髮型', hairc: '髮色', shirt: '衣服', glasses: '眼鏡', how: '怎麼拿分？', close: '關閉', badges: '里程碑', lessons: '上課 {n} 堂', half: '學中文半年', years: '學中文 {n} 年',
+    girl: '女生', boy: '男生', how: '怎麼拿分？', close: '關閉', badges: '里程碑', lessons: '上課 {n} 堂', half: '學中文半年', years: '學中文 {n} 年',
     lesson: '上一堂課', hw: '交一份作業', review: '複習 {m} 張單字卡（一天一次）', test: '做能力測驗（一個月一次）', sv: '填一份問卷', wall: '在留言板留言（一週一次）' },
   sc: { album: '徽章册', power: '学习力', chestsLeft: '还有 {n} 个宝箱没开', plus: '学习力 +1', title: '我的旅程', open: '打开', back: '‹ 返回', station: '第 {n} 站', left: '再 {n} 分就到第 {k} 站', pts: '{n} 分', goal: '目标', me: '我的人物', done: '完成', save: '储存中…', saveErr: '没有存成功',
-    skin: '肤色', hair: '发型', hairc: '发色', shirt: '衣服', glasses: '眼镜', how: '怎么拿分？', close: '关闭', badges: '里程碑', lessons: '上课 {n} 堂', half: '学中文半年', years: '学中文 {n} 年',
+    girl: '女生', boy: '男生', how: '怎么拿分？', close: '关闭', badges: '里程碑', lessons: '上课 {n} 堂', half: '学中文半年', years: '学中文 {n} 年',
     lesson: '上一堂课', hw: '交一份作业', review: '复习 {m} 张单字卡（一天一次）', test: '做能力测验（一个月一次）', sv: '填一份问卷', wall: '在留言板留言（一周一次）' }
 };
 function jyT(lang, k, p) {

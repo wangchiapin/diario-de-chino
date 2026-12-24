@@ -258,12 +258,12 @@ def journey_tests(browser, base):
     page.click('#jyShut'); page.click('#jyHowBtn')
     check('怎麼拿分列出六項', page.locator('.jyrow').count() == 7)
     page.click('#jyMeBtn')
-    for part, n in [('skin', 5), ('hair', 4), ('hairc', 6), ('shirt', 6), ('glasses', 2)]:
-        for i in range(n):
-            page.click('[data-jp=%s][data-jv="%d"]' % (part, i)); page.wait_for_timeout(30)
-            v = page.evaluate("window.__fb.store[%r]['avatar'][%r]" % (J, part))
-            if v != i: check('人物 %s 選項 %d 有存' % (part, i), False, v)
-    check('人物每個選項都能選、有存到雲端', sorted(page.evaluate("Object.keys(window.__fb.store[%r])" % J)) == ['avatar', 'chests', 'days', 'updatedAt', 'v'])
+    check('我的人物只有女生、男生兩個，預設女生', page.locator('[data-jg]').count() == 2 and page.locator('[data-jg="0"].on').count() == 1)
+    for g in (1, 0, 1):
+        if page.locator('[data-jg]').count() == 0: page.click('#jyMeBtn')
+        page.click('[data-jg="%d"]' % g); page.wait_for_timeout(100)
+        check('選%s有存到雲端、選單收起來' % ('女生', '男生')[g], page.evaluate("window.__fb.store[%r]['avatar']" % J) == {'g': g} and page.locator('[data-jg]').count() == 0)
+    check('存的欄位沒變', sorted(page.evaluate("Object.keys(window.__fb.store[%r])" % J)) == ['avatar', 'chests', 'days', 'updatedAt', 'v'])
     for code, word in [('es', 'Mi camino'), ('en', 'My journey'), ('sc', '我的旅程')]:
         page.click('#jyBack'); page.click('#langBar button[data-l=%s]' % code); page.wait_for_timeout(150); page.click('#jyGo'); page.wait_for_timeout(350)
         check('地圖語言 %s' % code, word in page.inner_text('#jyDrawer'))
