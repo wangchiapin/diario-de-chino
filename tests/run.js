@@ -682,7 +682,7 @@ console.log('\n問卷調查');
 test('基本模板：通過檢查、每題都有中西英、選項也有', () => {
   const t = C('svTemplate')();
   assert.strictEqual(C('svValidate')(t), '');
-  assert.ok(t.questions.length >= 15);
+  assert.ok(t.questions.length >= 10);
   t.questions.forEach(q => {
     ['zh', 'es', 'en'].forEach(k => assert.ok(q[k], q.id + ' 缺 ' + k));
     (q.opts || []).forEach(o => ['zh', 'es', 'en'].forEach(k => assert.ok(o[k], q.id + '/' + o.id + ' 缺 ' + k)));
@@ -745,12 +745,34 @@ test('問卷文字：四種語言的 key 一樣齊全', () => {
   assert.strictEqual(C('svT')('es', 'svRequiredMsg', { n: 3 }), 'Falta contestar: 3');
 });
 
-test('預設模板：17 題，對得上原本的滿意度調查（含「還有什麼想對老師說的嗎」，英文照原文）', () => {
+test('預設模板：11 題，對得上原本的滿意度調查（含「還有什麼想對老師說的嗎」，英文照原文；不含學生日誌的題目）', () => {
   const t = C('svTemplate')().questions;
-  assert.strictEqual(t.length, 17);
-  assert.ok(t[16].zh.indexOf('還有什麼想對老師說的嗎') === 0 && t[16].es.indexOf('¿Hay algo más que te gustaría decirle al profesor?') === 0 && t[16].en.indexOf('Is there anything else you would like to tell the teacher?') === 0);
+  assert.strictEqual(t.length, 11);
+  assert.ok(t.every(q => q.zh.indexOf('學生日誌') < 0), '預設模板不該有學生日誌的題目');
+  assert.ok(t[10].zh.indexOf('還有什麼想對老師說的嗎') === 0 && t[10].es.indexOf('¿Hay algo más que te gustaría decirle al profesor?') === 0 && t[10].en.indexOf('Is there anything else you would like to tell the teacher?') === 0);
   assert.ok(t[0].en.indexOf('Is there anything in particular that you found especially helpful?') > -1);
   assert.ok(t[5].en.indexOf('clearly and in an easy-to-understand way') > -1);
+});
+
+test('WhatsApp 與學生日誌兩個模板：通過檢查、每題中西英、代號不重複、有自己的開頭、最多 60 題、題型對', () => {
+  [['svTemplateWhatsapp', 'WhatsApp'], ['svTemplateDiary', '學生日誌']].forEach(([fn, word]) => {
+    const t = C(fn)();
+    assert.strictEqual(C('svValidate')(t), '', fn);
+    assert.strictEqual(t.questions.length, 12, fn);
+    assert.ok(t.title.indexOf(word) > -1, fn);
+    ['zh', 'es', 'en'].forEach(k => assert.ok(t.intro[k].length > 40 && t.intro[k].length <= C('SV_INTRO_MAX'), fn + ' 開頭 ' + k));
+    assert.notStrictEqual(t.intro.zh, C('svDefaultIntro')().zh, fn + ' 不該用一年學習的預設開頭');
+    t.questions.forEach(q => {
+      ['zh', 'es', 'en'].forEach(k => assert.ok(q[k], fn + '/' + q.id + ' 缺 ' + k));
+      assert.ok(C('SV_TYPES').indexOf(q.t) > -1, q.id);
+      (q.opts || []).forEach(o => ['zh', 'es', 'en'].forEach(k => assert.ok(o[k], fn + '/' + q.id + '/' + o.id + ' 缺 ' + k)));
+      assert.ok(q.t === 'text' || (q.opts && q.opts.length >= 2), q.id);
+    });
+    const ids = t.questions.map(q => q.id); assert.strictEqual(new Set(ids).size, ids.length);
+    const qs = C('svPublishQs')(t); assert.strictEqual(qs.length, 13); assert.strictEqual(qs[12].id, 'consent');
+  });
+  // 兩個模板互相獨立：改一份不會動到另一份
+  const a = C('svTemplateWhatsapp')(); a.questions[0].zh = 'x'; assert.notStrictEqual(C('svTemplateWhatsapp')().questions[0].zh, 'x');
 });
 
 test('預設開頭：繁中、西文、英文都有，沒超過字數上限，在預設模板裡', () => {

@@ -2121,6 +2121,8 @@ async function svCreate(kind, fromId){
   const id = svNewId('s');
   let d;
   if(kind === 'tpl') d = svTemplate();
+  else if(kind === 'tplWa') d = svTemplateWhatsapp();
+  else if(kind === 'tplDiary') d = svTemplateDiary();
   else if(kind === 'copy' && surveys[fromId]){ d = JSON.parse(JSON.stringify(surveys[fromId])); d.title = d.title + '（複製）'; }
   else d = { title: '新問卷', questions: [svBlankQ('text')] };
   svEdit = { id, draft: { title: d.title, intro: svIntroClean(d.intro), questions: d.questions }, isNew: true };
@@ -2450,8 +2452,8 @@ function svHtml(active, using){
   const sids = Object.keys(surveys).sort((a, b) => (surveys[b].updatedAt || 0) - (surveys[a].updatedAt || 0));
   const rids = Object.keys(svRounds).sort((a, b) => (svRounds[b].createdAt || 0) - (svRounds[a].createdAt || 0));
   let h = `<div class="card"><h2>問卷調查</h2>
-    <div class="row"><button class="tiny" data-a="newTpl">＋ 用基本模板建立新問卷</button><button class="tiny quiet" data-a="newBlank">＋ 空白問卷</button></div>
-    ${helpBox('sv0', '基本模板是最新版的課程滿意度調查，再加上「學生日誌使用」的問題。建立後可以隨意改題目、改名字、刪題、加題。每年想改，就「複製」一份再改，或是用模板建立新問卷。發布給學生時，問卷會複製一份給他們，之後你再改問卷，不會影響已經發出去的。沒有用學生日誌的學生，可以按「建立公開連結」，把連結傳給他們，他們不用登入、要寫名字；你再到結果裡幫每份回覆選是哪位學生。')}
+    <div class="row"><button class="tiny" data-a="newTpl">＋ 用基本模板建立新問卷</button><button class="tiny" data-a="newTplWa">＋ WhatsApp 群組學習方式模板</button><button class="tiny" data-a="newTplDiary">＋ 學生日誌使用模板</button><button class="tiny quiet" data-a="newBlank">＋ 空白問卷</button></div>
+    ${helpBox('sv0', '基本模板是最新版的課程滿意度調查；另外有「WhatsApp 群組學習方式」和「學生日誌使用」兩個模板，各有自己的開頭和題目。建立後可以隨意改題目、改名字、刪題、加題。每年想改，就「複製」一份再改，或是用模板建立新問卷。發布給學生時，問卷會複製一份給他們，之後你再改問卷，不會影響已經發出去的。沒有用學生日誌的學生，可以按「建立公開連結」，把連結傳給他們，他們不用登入、要寫名字；你再到結果裡幫每份回覆選是哪位學生。')}
     <div class="small ${svMsg && svMsg.ok ? 'ok' : 'err'}">${esc(svMsg ? svMsg.text : '')}</div>`;
   if(!sids.length) h += '<div class="muted small" style="margin-top:6px">還沒有問卷，按上面的「用基本模板建立新問卷」開始。</div>';
   sids.forEach(id => {
@@ -2496,6 +2498,8 @@ function bindSv(root, active){
   bindSvEdit(root);
   const pane = root.querySelector('.tabp[data-p="sv"]'); if(!pane || svEdit) return;
   pane.querySelectorAll('[data-a="newTpl"]').forEach(b => b.onclick = () => svCreate('tpl'));
+  pane.querySelectorAll('[data-a="newTplWa"]').forEach(b => b.onclick = () => svCreate('tplWa'));
+  pane.querySelectorAll('[data-a="newTplDiary"]').forEach(b => b.onclick = () => svCreate('tplDiary'));
   pane.querySelectorAll('[data-a="newBlank"]').forEach(b => b.onclick = () => svCreate('blank'));
   pane.querySelectorAll('.hwrow[data-svid]').forEach(row => {
     const id = row.dataset.svid;

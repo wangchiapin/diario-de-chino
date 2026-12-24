@@ -103,7 +103,7 @@ function svDefaultIntro() {
   };
 }
 
-/* 基本模板：最新版滿意度調查（開放回答版）＋學生日誌使用的問題。老師在後台可以隨便改。 */
+/* 基本模板：最新版課程滿意度調查（開放回答版）。老師在後台可以隨便改。另有兩個模板：WhatsApp 群組學習方式、學生日誌使用（下面）。 */
 function svTemplate() {
   var n = 0;
   function q(t, zh, es, en, opts) { n++; var o = { id: 'q' + n, t: t, zh: zh, es: es, en: en }; if (opts) o.opts = opts; return o; }
@@ -121,12 +121,73 @@ function svTemplate() {
       q('text', '你覺得這個課程的優點是什麼？', '¿Cuáles son las ventajas de este curso, según tu opinión?', 'In your opinion, what are the advantages of this course?'),
       q('text', '你覺得老師的教學方式或課程內容，可以在哪些部分做得更好？', '¿Qué aspectos del método de enseñanza o del contenido del curso crees que podrían mejorarse?', 'What aspects of the teaching method or course content do you think could be improved?'),
       q('text', '接下來這一年，你的中文學習目標是什麼？', '¿Cuáles son tus objetivos de aprendizaje de chino para el próximo año?', 'What are your Chinese learning goals for the coming year?'),
+      q('text', '還有什麼想對老師說的嗎？任何意見或建議都很歡迎！', '¿Hay algo más que te gustaría decirle al profesor? ¡Cualquier comentario o sugerencia es muy bienvenido!', 'Is there anything else you would like to tell the teacher? Any comments or suggestions are very welcome!')
+    ]
+  };
+}
+
+/* 新模板用的小工具：每題自動編號 q1、q2… */
+function svQBuilder() {
+  var n = 0;
+  return function (t, zh, es, en, opts) { n++; var o = { id: 'q' + n, t: t, zh: zh, es: es, en: en }; if (opts) o.opts = opts; return o; };
+}
+function svFreqOpts() {
+  return svOpts([['每天', 'Todos los días', 'Every day'], ['一週幾次', 'Varias veces por semana', 'A few times a week'], ['一週一次左右', 'Más o menos una vez por semana', 'About once a week'], ['很少', 'Casi nunca', 'Rarely']]);
+}
+
+/* 模板：WhatsApp 群組學習方式滿意度調查 */
+function svTemplateWhatsapp() {
+  var q = svQBuilder();
+  return {
+    title: 'WhatsApp 群組學習方式滿意度調查',
+    intro: {
+      zh: '謝謝你參加我的 WhatsApp 學習群組！\n想請你花幾分鐘，告訴我你覺得這種學習方式怎麼樣：哪些地方對你有幫助、哪些地方可以更好。你的每一個答案我都會認真看。\n\nBen 老師',
+      es: '¡Gracias por participar en mi grupo de WhatsApp para aprender chino!\nTe pido unos minutos para que me cuentes qué te parece esta forma de aprender: qué te ayuda y qué se puede mejorar. Leeré con atención cada una de tus respuestas.\n\nProfesor Ben',
+      en: 'Thank you for joining my WhatsApp learning group!\nI would be grateful if you could take a few minutes to tell me what you think of this way of learning: what helps you and what could be better. I will read every answer carefully.\n\nTeacher Ben'
+    },
+    questions: [
+      q('scale', '整體來說，你覺得用 WhatsApp 群組學習的方式好嗎？', 'En general, ¿qué te parece aprender chino en los grupos de WhatsApp?', 'Overall, what do you think of learning Chinese in WhatsApp groups?', svScaleOpts('good')),
+      q('multi', '你參加過哪些 WhatsApp 學習群組？', '¿En qué grupos de WhatsApp has participado?', 'Which WhatsApp learning groups have you joined?', svOpts([
+        ['免費練習群（中文健身房）', 'Grupo gratuito de práctica', 'Free practice group'], ['7 日免費挑戰', 'Reto gratuito de 7 días', 'Free 7-day challenge'],
+        ['付費零基礎群', 'Grupo de pago para principiantes (nivel cero)', 'Paid beginner (zero-level) group'], ['付費進階群', 'Grupo de pago de nivel avanzado', 'Paid advanced group'], ['其他', 'Otro', 'Other']])),
+      q('single', '你多久會看一次群組裡的內容？', '¿Con qué frecuencia lees el contenido del grupo?', 'How often do you read the content in the group?', svFreqOpts()),
+      q('multi', '你最喜歡群組裡的哪些內容或活動？', '¿Qué contenidos o actividades del grupo te gustan más?', 'Which content or activities in the group do you like most?', svOpts([
+        ['老師發的練習題', 'Los ejercicios que publica el profesor', 'Exercises posted by the teacher'], ['語音或朗讀練習', 'Práctica de audio o de lectura en voz alta', 'Audio or read-aloud practice'], ['老師的講解', 'Las explicaciones del profesor', 'The teacher’s explanations'],
+        ['和其他同學互動', 'La interacción con otros compañeros', 'Interacting with other students'], ['挑戰或小遊戲', 'Los retos o juegos', 'Challenges or small games'], ['其他', 'Otro', 'Other']])),
+      q('single', '你覺得群組裡的訊息量如何？', '¿Qué opinas de la cantidad de mensajes en el grupo?', 'What do you think about the number of messages in the group?', svOpts([['太多', 'Demasiados', 'Too many'], ['剛剛好', 'Justo', 'Just right'], ['太少', 'Muy pocos', 'Too few']])),
+      q('single', '你覺得群組裡的內容難度如何？', '¿Qué opinas sobre la dificultad del contenido del grupo?', 'What do you think about the difficulty level of the content in the group?', svOpts([['太簡單', 'Demasiado fácil', 'Too easy'], ['剛剛好', 'Adecuado', 'Just right'], ['太難', 'Demasiado difícil', 'Too difficult']])),
+      q('single', '你會在群組裡主動回答或發言嗎？', '¿Contestas o participas por iniciativa propia en el grupo?', 'Do you answer or speak up in the group on your own?', svOpts([['常常', 'Muy a menudo', 'Often'], ['偶爾', 'A veces', 'Sometimes'], ['很少', 'Rara vez', 'Rarely'], ['從不', 'Nunca', 'Never']])),
+      q('text', '如果你很少回答或發言，主要原因是什麼？（沒有這個情況可以跳過）', 'Si casi no contestas ni participas, ¿cuál es el motivo principal? (Si no es tu caso, puedes saltarte esta pregunta)', 'If you rarely answer or speak up, what is the main reason? (Skip this if it does not apply to you)'),
+      q('text', '和一對一課或上課比起來，用群組學習最大的好處是什麼？', 'En comparación con las clases, ¿cuál es la mayor ventaja de aprender en el grupo?', 'Compared with taking lessons, what is the biggest advantage of learning in the group?'),
+      q('text', '用群組學習時，有沒有讓你覺得不方便或困擾的地方？', 'Al aprender en el grupo, ¿hay algo que te resulte incómodo o te cause problemas?', 'Is there anything inconvenient or troublesome about learning in the group?'),
+      q('text', '你希望群組增加什麼內容或活動？', '¿Qué contenidos o actividades te gustaría que tuviera el grupo?', 'What content or activities would you like the group to have?'),
+      q('single', '如果群組有更完整的服務（例如作業批改、固定的練習安排），你會考慮付費參加嗎？', 'Si el grupo ofreciera un servicio más completo (por ejemplo, corrección de tareas y un calendario fijo de ejercicios), ¿considerarías pagar por participar?', 'If the group offered a more complete service (for example, homework correction and a regular practice schedule), would you consider paying to join?', svOpts([['會', 'Sí', 'Yes'], ['可能會', 'Quizás', 'Maybe'], ['不確定', 'No estoy seguro/a', 'Not sure'], ['不會', 'No', 'No']]))
+    ]
+  };
+}
+
+/* 模板：學生日誌（Diario de chino）使用滿意度調查 */
+function svTemplateDiary() {
+  var q = svQBuilder();
+  return {
+    title: '學生日誌使用滿意度調查',
+    intro: {
+      zh: '謝謝你使用學生日誌（Diario de chino）！\n想請你花幾分鐘，告訴我你用起來的感覺：哪些功能好用、哪裡不方便、還希望有什麼。你的每一個答案我都會認真看。\n\nBen 老師',
+      es: '¡Gracias por usar el Diario de chino!\nTe pido unos minutos para que me cuentes cómo te va con él: qué funciones te sirven, qué te resulta incómodo y qué te gustaría que tuviera. Leeré con atención cada una de tus respuestas.\n\nProfesor Ben',
+      en: 'Thank you for using the student diary (Diario de chino)!\nI would be grateful if you could take a few minutes to tell me how it works for you: which features are useful, what is inconvenient and what you would like it to have. I will read every answer carefully.\n\nTeacher Ben'
+    },
+    questions: [
       q('scale', '整體來說，你覺得學生日誌好用嗎？', 'En general, ¿te parece útil el Diario de chino?', 'Overall, do you find the student diary (Diario de chino) useful?', svScaleOpts('good')),
+      q('single', '你多久會使用一次學生日誌？', '¿Con qué frecuencia usas el Diario de chino?', 'How often do you use the student diary?', svFreqOpts()),
       q('multi', '你最常使用學生日誌的哪些功能？', '¿Qué funciones del Diario de chino usas más?', 'Which features of the student diary do you use most?', svOpts([
         ['下一堂課與行事曆', 'Próxima clase y calendario', 'Next class and calendar'], ['作業', 'Tareas', 'Homework'], ['上課紀錄與單字複習', 'Registro de clases y repaso de vocabulario', 'Class log and vocabulary review'],
         ['能力分級測驗', 'Prueba de nivel', 'Level placement test'], ['公布欄、留言板、私訊老師', 'Tablón, mensajes y mensajes al profesor', 'Board, messages and messages to the teacher'], ['都很少用', 'Casi no los uso', 'I hardly use them']])),
+      q('text', '哪個功能你覺得最有用？為什麼？', '¿Qué función te parece más útil? ¿Por qué?', 'Which feature do you find most useful, and why?'),
       q('scale', '學生日誌的操作容易嗎？', '¿Es fácil usar el Diario de chino?', 'Is the student diary easy to use?', svScaleOpts('easy')),
+      q('single', '你主要用手機還是電腦開學生日誌？', '¿Usas el Diario de chino sobre todo en el teléfono o en la computadora?', 'Do you mostly open the student diary on your phone or on a computer?', svOpts([['主要用手機', 'Sobre todo en el teléfono', 'Mostly on my phone'], ['主要用電腦', 'Sobre todo en la computadora', 'Mostly on a computer'], ['兩種都用', 'En los dos', 'Both']])),
       q('single', '頁面上的「台灣時間」和「你的當地時間」清楚嗎？', '¿Se entiende bien la “Hora de Taiwán” y “Tu hora” en la página?', 'Are “Taiwan time” and “Your time” clear on the page?', svOpts([['很清楚', 'Muy claro', 'Very clear'], ['還可以', 'Más o menos', 'Fairly clear'], ['不太清楚', 'No muy claro', 'Not clear']])),
+      q('single', '頁面上的拼音、繁簡切換和語言切換好用嗎？', '¿Te sirven el pinyin y los botones para cambiar entre caracteres tradicionales y simplificados y entre idiomas?', 'Are the pinyin and the buttons for switching between traditional and simplified characters and between languages useful?', svOpts([['很好用', 'Sí, me sirven mucho', 'Yes, very useful'], ['普通', 'Normal', 'Average'], ['不太好用', 'No mucho', 'Not very'], ['我沒用過這些功能', 'No los he usado', 'I have not used them']])),
+      q('single', '學生日誌有幫你更常複習，或是更能按時交作業嗎？', '¿El Diario de chino te ayuda a repasar más o a entregar las tareas a tiempo?', 'Does the student diary help you review more often or hand in homework on time?', svOpts([['有，幫助很大', 'Sí, me ayuda mucho', 'Yes, a lot'], ['有一點', 'Un poco', 'A little'], ['沒什麼差別', 'Casi no cambia nada', 'It makes little difference'], ['沒有幫助', 'No me ayuda', 'It does not help']])),
       q('text', '使用學生日誌時，你有遇到什麼問題或錯誤嗎？', '¿Has tenido algún problema o error al usar el Diario de chino?', 'Have you run into any problems or errors while using the student diary?'),
       q('text', '你希望學生日誌增加什麼功能？', '¿Qué funciones te gustaría que tuviera el Diario de chino?', 'What features would you like the student diary to have?'),
       q('text', '還有什麼想對老師說的嗎？任何意見或建議都很歡迎！', '¿Hay algo más que te gustaría decirle al profesor? ¡Cualquier comentario o sugerencia es muy bienvenido!', 'Is there anything else you would like to tell the teacher? Any comments or suggestions are very welcome!')
