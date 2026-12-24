@@ -1232,5 +1232,31 @@ test('人物設定：不合理的值改回預設；四種語言文字齊全', ()
   ['en', 'tc', 'sc'].forEach(l => assert.strictEqual(J(Object.keys(ctx.JY_I18N[l]).sort()), J(keys)));
 });
 
+test('公告：期間、對象、看過、挑最新', () => {
+  const A = (o) => Object.assign({ id: 'a', start: '2026-12-01', end: '', to: { all: true }, freq: 'once' }, o);
+  const pick = (list, ctx) => (C('annPick')({ list }, Object.assign({ sid: 's1', gids: [], today: '2026-12-24', seen: {} }, ctx)) || {}).id;
+  assert.strictEqual(pick([A()]), 'a');
+  assert.strictEqual(pick([A({ on: false })]), undefined);
+  assert.strictEqual(pick([A({ start: '2026-12-25' })]), undefined);
+  assert.strictEqual(pick([A({ end: '2026-12-23' })]), undefined);
+  assert.strictEqual(pick([A({ end: '2026-12-24' })]), 'a');
+  assert.strictEqual(pick([A({ to: { sids: ['s2'] } })]), undefined);
+  assert.strictEqual(pick([A({ to: { sids: ['s1'] } })]), 'a');
+  assert.strictEqual(pick([A({ to: { gids: ['g1'] } })], { gids: ['g1'] }), 'a');
+  assert.strictEqual(pick([A()], { seen: { a: '2026-12-01' } }), undefined);
+  assert.strictEqual(pick([A({ freq: 'daily' })], { seen: { a: '2026-12-23' } }), 'a');
+  assert.strictEqual(pick([A({ freq: 'daily' })], { seen: { a: '2026-12-24' } }), undefined);
+  assert.strictEqual(pick([A(), A({ id: 'b', start: '2026-12-20' })]), 'b');
+});
+test('公告：語言退回、排版不吃 HTML、連結只收 https', () => {
+  const a = { title: { es: 'Hola', en: '', zh: '你好' }, body: { zh: '內文' } };
+  assert.strictEqual(C('annText')(a, 'title', 'en').text, 'Hola');
+  assert.strictEqual(C('annText')(a, 'title', 'tc').text, '你好');
+  assert.strictEqual(C('annText')(a, 'body', 'es').from, 'zh');
+  assert.strictEqual(C('annFmt')('**a**\nb\n\n<i>'), '<p><b>a</b><br>b</p><p>&lt;i&gt;</p>');
+  assert.strictEqual(C('annUrl')('javascript:alert(1)'), '');
+  assert.strictEqual(C('annUrl')('https://x.com/a?b=1&c=2'), 'https://x.com/a?b=1&c=2');
+});
+
 console.log('\n' + (failed ? '有 ' + failed + ' 項沒通過（通過 ' + passed + ' 項）' : '全部通過（' + passed + ' 項）') + '\n');
 process.exit(failed ? 1 : 0);

@@ -270,3 +270,54 @@ function nudOnEnter(opts, rnd) {
   if (k === 'rem') return nudPick(opts.reminders, rnd);
   return nudMakeEnc(opts.cfg, opts.lang, opts.vars, rnd);
 }
+
+/* ───────── 老師自己寫的公告（config/anns 的 list） ─────────
+   一則：{ id, name, on, start, end, to:{all, gids:[], sids:[]}, freq:'once'|'daily',
+           title:{es,en,zh}, body:{es,en,zh}, btn:{es,en,zh}, url }
+   seen：這台裝置看過的 { 公告代號: 'YYYY-MM-DD' } */
+function annList(cfg) { return cfg && Array.isArray(cfg.list) ? cfg.list.filter(function (a) { return a && a.id; }) : []; }
+function annLive(a, today) { return a.on !== false && !!a.start && a.start <= today && (!a.end || today <= a.end); }
+function annFor(a, sid, gids) {
+  var to = a.to || {};
+  if (to.all) return true;
+  if ((to.sids || []).indexOf(sid) > -1) return true;
+  return (to.gids || []).some(function (g) { return (gids || []).indexOf(g) > -1; });
+}
+/* 現在要跳哪一則：期間內、有發給他、還沒看過（每天一次＝今天還沒看過）；好幾則時挑開始日期最新的（同一天挑清單後面的） */
+function annPick(cfg, ctx) {
+  var seen = ctx.seen || {};
+  return annList(cfg).filter(function (a) {
+    if (!annLive(a, ctx.today) || !annFor(a, ctx.sid, ctx.gids)) return false;
+    var s = seen[a.id];
+    return a.freq === 'daily' ? s !== ctx.today : !s;
+  }).reduce(function (best, a) { return !best || a.start >= best.start ? a : best; }, null);
+}
+/* 依介面語言拿文字；那個語言沒填就依序用西文、英文、中文。回傳 { text, from: 'es'|'en'|'zh' } */
+function annText(a, field, lang) {
+  var v = a && a[field] || {};
+  var first = lang === 'en' ? 'en' : lang === 'tc' || lang === 'sc' ? 'zh' : 'es';
+  var order = [first, 'es', 'en', 'zh'];
+  for (var i = 0; i < order.length; i++) {
+    var t = String(v[order[i]] || '').trim();
+    if (t) return { text: t, from: order[i] };
+  }
+  return { text: '', from: first };
+}
+/* 空一行分段、換行照換、**文字** 變粗體；其他一律當一般文字 */
+function annFmt(text) {
+  return String(text || '').replace(/\r/g, '').trim().split(/\n\s*\n/).filter(Boolean).map(function (p) {
+    var h = p.replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+    return '<p>' + h.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>') + '</p>';
+  }).join('');
+}
+function annUrl(u) { u = String(u || '').trim(); return /^https:\/\/[^\s]+$/i.test(u) ? u : ''; }
+/* 公告視窗裡面（學生頁和後台預覽共用）。conv：中文要不要轉繁／簡 */
+function annHtml(a, lang, conv) {
+  var get = function (f) { var r = annText(a, f, lang); return r.from === 'zh' && conv ? conv(r.text) : r.text; };
+  var url = annUrl(a.url), title = get('title'), body = get('body');
+  var more = { es: 'Ver más', en: 'See more', tc: '看更多', sc: '看更多' }[nudLang(lang)];
+  var esc = function (s) { return annFmt(s).replace(/^<p>|<\/p>$/g, ''); };
+  return (title ? '<h3 class="annt">' + esc(title) + '</h3>' : '') +
+    (body ? '<div class="annb">' + annFmt(body) + '</div>' : '') +
+    (url ? '<a class="annbtn" target="_blank" rel="noopener" href="' + url.replace(/"/g, '%22').replace(/&/g, '&amp;') + '">' + esc(get('btn') || more) + '</a>' : '');
+}

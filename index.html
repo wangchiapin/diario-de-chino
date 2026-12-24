@@ -256,6 +256,9 @@ button.link{background:none;border:0;color:var(--accent);font:inherit;font-size:
 .nudt{font-size:18px;line-height:1.65;padding-right:14px}
 .nudc.q{background:#edf0f1;border-color:#cdd6da;border-top:4px solid #7f98a3}.nudc.q .nudk{color:#5d7882}
 .nudc.enc{background:#f6f0dd;border-color:#e3d8b4;border-top:4px solid #c2a85a}.nudc.enc .nudk{color:#8a7430}
+.nudc.ann{max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow:auto;border-top:4px solid #6f8a6a}.nudc.ann .nudk{color:#526b4d}
+.annt{margin:0 0 8px;font-size:19px;line-height:1.45;padding-right:22px}.annb{font-size:16px;line-height:1.7;overflow-wrap:anywhere}.annb p{margin:0 0 10px}
+.annbtn{display:block;text-align:center;margin-top:12px;padding:11px 14px;border-radius:8px;background:#6f8a6a;color:#fff;text-decoration:none;font-weight:700;overflow-wrap:anywhere}
 .nudc.rem{background:#f5e9e4;border-color:#e3cbc2;border-top:4px solid #b4695a}.nudc.rem .nudk{color:#95473a}
 </style>
 </head>
@@ -1337,13 +1340,14 @@ async function sendBoard(kind){
   boardBusy = false; render();
 }
 
-let rosterReady = false, nudSkip = false, nudCfg = null, nudCfgTried = false, nudEntered = false, nudTimer = null, nudBox = null;
+let rosterReady = false, nudSkip = false, nudCfg = null, annCfg = null, nudCfgTried = false, nudEntered = false, nudTimer = null, nudBox = null;
 const nudOn = () => !!(studentDoc && (!studentDoc.archived || alum()) && feat('nud') && !(rosterData && rosterData.nudge && rosterData.nudge.on === false));
 const nudSeen = () => { try{ return JSON.parse(LS.get('dc.seen.' + studentId) || '{}') || {}; }catch(e){ return {}; } };
 const nudMarkSeen = id => { if(PREVIEW) return; const s = nudSeen(); s[id] = 1; LS.set('dc.seen.' + studentId, JSON.stringify(s)); };
 async function nudLoadCfg(){
   if(nudCfgTried) return; nudCfgTried = true;
   try{ const s = await getDoc(doc(db, 'portal', tid, 'config', 'nudge')); nudCfg = s.exists() ? s.data() : null; }catch(e){ nudCfg = null; }
+  try{ const s = await getDoc(doc(db, 'portal', tid, 'config', 'anns')); annCfg = s.exists() ? s.data() : null; }catch(e){ annCfg = null; }
   // 老師標成「不用日誌」的學生，不跳視窗
   try{ const s = await getDoc(doc(db, 'portal', tid, 'config', 'nolog')); nudSkip = !!(s.exists() && (s.data().ids || {})[studentId]); }catch(e){ nudSkip = false; }
 }
@@ -1358,6 +1362,19 @@ function nudShow(item){
   document.body.appendChild(box); nudBox = box;
   $('nudX').onclick = nudClose;
 }
+/* 老師自己寫的公告：不受「彈跳視窗」開關影響（老師指定要發的）。關掉（按 X 或按鈕）才算看過；老師預覽不記。 */
+const annSeen = () => { try{ return JSON.parse(LS.get('dc.ann.' + studentId) || '{}') || {}; }catch(e){ return {}; } };
+function annShow(a, today){
+  nudClose();
+  const box = document.createElement('div');
+  box.className = 'nud'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+  box.innerHTML = `<div class="nudc ann"><button class="nudx" id="nudX" aria-label="${escRaw(T('nudClose').split(UIM).join(''))}">×</button><div class="nudk">${esc(T('nudAnn'))}</div>${annHtml(a, lang, zhConv)}</div>`;
+  document.body.appendChild(box); nudBox = box;
+  const done = () => { if(PREVIEW) return; const s = annSeen(); s[a.id] = today; LS.set('dc.ann.' + studentId, JSON.stringify(s)); };
+  $('nudX').onclick = () => { done(); nudClose(); };
+  const b = box.querySelector('.annbtn');
+  if(b) b.addEventListener('click', () => { done(); nudClose(); });
+}
 function nudReminderCtx(){
   const tz = effectiveTz(), now = Date.now(), todayLocal = pcLocalParts(now, tz).date;
   const nx = feat('lessons') ? pcNextLesson(studentDoc.lessons || [], tz, now) : null;
@@ -1366,15 +1383,20 @@ function nudReminderCtx(){
     next: nx ? { dd: pcDaysBetween(todayLocal, nx.localDate), localStart: nx.localStart } : null };
 }
 async function nudMaybeStart(){
-  if(nudEntered || !rosterReady || !docLoaded || !hwLoaded || !studentDoc || hwOpen || !nudOn()) return;
+  if(nudEntered || !rosterReady || !docLoaded || !hwLoaded || !studentDoc || hwOpen || (studentDoc.archived && !alum())) return;
   nudEntered = true;
   await nudLoadCfg();
   if(nudSkip) return;
+  nudTimer = setInterval(nudTick, window.__nudEvery || 5 * 60 * 1000);
+  // 有公告就先跳公告，這次不跳練習題／鼓勵／提醒
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
+  const ann = annPick(annCfg, { sid: studentId, gids: [gid(), rosterData && rosterData.subGroup].filter(Boolean), today, seen: annSeen() });
+  if(ann){ if(!hwOpen) annShow(ann, today); return; }
+  if(!nudOn()) return;
   const todayLocal = pcLocalParts(Date.now(), effectiveTz()).date;
   const vars = { n: studentDoc.taught || 0, t: nudSpan(studentDoc.since, todayLocal, lang) };
   const item = nudOnEnter({ cfg: nudCfg, lang, pool: nudPoolNow(), vars, reminders: nudReminders(nudCfg, nudReminderCtx()) }, Math.random);
   if(item && !hwOpen) nudShow(item);
-  nudTimer = setInterval(nudTick, window.__nudEvery || 5 * 60 * 1000);
 }
 function nudTick(){
   if(rcBox) return;
@@ -1382,7 +1404,7 @@ function nudTick(){
   const q = nudMakeQuestion(nudPoolNow(), lang, Math.random);
   if(q) nudShow(q);
 }
-function nudStop(){ clearInterval(nudTimer); nudTimer = null; nudClose(); nudEntered = false; rosterReady = false; rosterData = null; nudCfgTried = false; nudCfg = null; nudSkip = false; }
+function nudStop(){ clearInterval(nudTimer); nudTimer = null; nudClose(); nudEntered = false; rosterReady = false; rosterData = null; nudCfgTried = false; nudCfg = null; annCfg = null; nudSkip = false; }
 
 /* ───────── 課後摘要（老師發作業時一起發；首頁只放最近一堂，可以往前翻） ───────── */
 let sumDocs = {}, sumLoaded = false, unsubSum = null, sumIdx = 0;

@@ -1120,6 +1120,95 @@ def hw_word_tests(browser, base):
     check('沒有錯誤訊息', not errs, errs); ctx.close()
 
 
+def ann_tests(browser, base):
+    print('\n彈跳公告')
+    def ann(**kw):
+        a = {'id': 'a1', 'name': 'N', 'on': True, 'start': day(-1), 'end': '', 'to': {'all': True, 'gids': [], 'sids': []}, 'freq': 'once',
+             'title': {'es': 'Sin clase', 'en': 'No class', 'zh': '聖誕節停課'}, 'body': {'es': 'Hola **tú**', 'en': '', 'zh': '這週沒有課'},
+             'btn': {'es': '', 'en': '', 'zh': ''}, 'url': 'https://example.com/x'}
+        a.update(kw); return a
+    def login(page):
+        page.goto(base + 'index.html?t=' + TID); page.wait_for_timeout(300)
+        if page.locator('#em').count():
+            page.fill('#em', 'pedro@example.com'); page.fill('#pw', 'secret1'); page.click('#btnAuth')
+        page.wait_for_timeout(900)
+    def mk(anns, lg='es'):
+        ctx, page, errs = new_page(browser, base_state({'portal/%s/config/anns' % TID: {'v': 1, 'list': anns}}))
+        page.add_init_script("try{localStorage.setItem('dc.lang','%s')}catch(e){}" % lg)
+        login(page); return ctx, page, errs
+
+    # base_state 裡的 s1 是關掉彈跳視窗的：公告照樣要跳
+    ctx, page, errs = mk([ann()])
+    check('公告：關掉彈跳視窗的學生也看得到', page.locator('.nudc.ann').count() == 1)
+    check('公告：標題、粗體、按鈕', page.inner_text('.annt') == 'Sin clase' and page.locator('.annb b').count() == 1 and page.inner_text('.annbtn') == 'Ver más')
+    page.click('#nudX'); login(page)
+    check('公告：每人一次，重開不再跳', page.locator('.nudc.ann').count() == 0)
+    check('公告：沒有程式錯誤', not errs, errs); ctx.close()
+
+    for lg, want in [('en', 'No class'), ('tc', '聖誕節停課'), ('sc', '圣诞节停课')]:
+        ctx, page, errs = mk([ann()], lg)
+        check('公告：%s 介面' % lg, page.locator('.annt').count() == 1 and page.inner_text('.annt') == want)
+        ctx.close()
+    ctx, page, errs = mk([ann(freq='daily')])
+    page.click('#nudX'); login(page)
+    check('公告：每天一次，同一天不再跳', page.locator('.nudc.ann').count() == 0)
+    page.evaluate("localStorage.setItem('dc.ann.s1', JSON.stringify({a1:'2000-01-01'}))"); login(page)
+    check('公告：每天一次，隔天再跳', page.locator('.nudc.ann').count() == 1); ctx.close()
+    for name, a in [('停用', ann(on=False)), ('還沒開始', ann(start=day(2))), ('已結束', ann(start=day(-5), end=day(-2))), ('發給別人', ann(to={'all': False, 'gids': [], 'sids': ['s9']}))]:
+        ctx, page, errs = mk([a])
+        check('公告：%s就不跳' % name, page.locator('.nudc.ann').count() == 0 and not errs, errs); ctx.close()
+    ctx, page, errs = mk([ann(to={'all': False, 'gids': [], 'sids': ['s1']})])
+    check('公告：指定這位學生會跳', page.locator('.nudc.ann').count() == 1); ctx.close()
+
+def ann_admin_tests(browser, base):
+    teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True}}
+    for vw in (390, 1280):
+        ctx, page, errs = new_page(browser, base_state({}, teacher))
+        page.set_viewport_size({'width': vw, 'height': 800})
+        page.on('dialog', lambda d: d.accept())
+        page.goto(base + 'admin.html'); page.wait_for_timeout(300)
+        page.fill('#em', 'teacher@example.com'); page.fill('#pw', 'tpass12'); page.click('#go'); page.wait_for_timeout(700)
+        tab(page, 'nud')
+        saved = lambda: page.evaluate("(window.__fb.store['portal/%s/config/anns'] || {list: []}).list" % TID)
+        msg = lambda: page.inner_text('#annCard [role=status]')
+        page.click('[data-ann=new]'); page.click('[data-ann=save]')
+        check('公告後台 %d：沒填名稱不能存' % vw, '公告名稱' in msg() and not saved())
+        page.fill('[data-af=name]', '停課'); page.click('[data-ann=save]')
+        check('公告後台：沒內容不能存', '至少要填一個' in msg())
+        page.fill('[data-af="title.es"]', 'Sin clase'); page.fill('[data-af=url]', 'http://x.com'); page.click('[data-ann=save]')
+        check('公告後台：連結要 https', 'https://' in msg())
+        page.fill('[data-af=url]', 'https://x.com'); page.fill('[data-af="body.es"]', 'Hola\n\n**tú**')
+        page.click('#annMore summary'); page.fill('[data-af="title.zh"]', '停課'); page.fill('[data-af="title.en"]', 'No class')
+        page.check('[name=annAll][value="0"]'); page.click('[data-ann=save]')
+        check('公告後台：指定對象但沒勾不能存', '請勾' in msg())
+        page.check('[data-ato=sids][value=s1]'); page.check('[name=annFreq][value=daily]')
+        page.click('[data-ann=pvEdit]')
+        for l, want in [('es', 'Sin clase'), ('en', 'No class'), ('sc', '停课'), ('tc', '停課')]:
+            page.click('[data-pl=%s]' % l); page.wait_for_timeout(300)
+            check('公告後台：預覽 %s' % l, page.inner_text('.annpv .annt') == want, page.inner_text('.annpv .annt'))
+        page.screenshot(path='/home/claude/pv%d.png' % vw)
+        page.click('[data-pl=x]')
+        check('公告後台：預覽後表單內容還在', page.input_value('[data-af=name]') == '停課')
+        page.screenshot(path='/home/claude/form%d.png' % vw, full_page=True)
+        page.click('[data-ann=save]'); page.wait_for_timeout(200)
+        a = saved()
+        check('公告後台：存起來', len(a) == 1 and a[0]['to'] == {'all': False, 'gids': [], 'sids': ['s1']} and a[0]['freq'] == 'daily' and a[0]['body']['es'] == 'Hola\n\n**tú**', a)
+        check('公告後台：清單顯示對象與狀態', 'Pedro' in page.inner_text('.annitem') and '顯示中' in page.inner_text('.annitem'))
+        page.click('.annitem [data-ann=toggle]'); page.wait_for_timeout(200)
+        check('公告後台：停用', saved()[0]['on'] is False)
+        page.click('.annitem [data-ann=toggle]'); page.wait_for_timeout(200)
+        check('公告後台：啟用', saved()[0]['on'] is True)
+        page.click('.annitem [data-ann=edit]'); page.fill('[data-af=name]', '改名'); page.click('[data-ann=save]'); page.wait_for_timeout(200)
+        check('公告後台：編輯不會變兩則', len(saved()) == 1 and saved()[0]['name'] == '改名')
+        page.click('.annitem [data-ann=copy]'); page.click('[data-ann=save]'); page.wait_for_timeout(200)
+        a = saved()
+        check('公告後台：複製＝新代號、先停用', len(a) == 2 and a[1]['id'] != a[0]['id'] and a[1]['on'] is False)
+        page.screenshot(path='/home/claude/list%d.png' % vw)
+        page.locator('.annitem [data-ann=del]').nth(1).click(); page.wait_for_timeout(200)
+        check('公告後台：刪除', len(saved()) == 1)
+        check('公告後台：沒有橫向捲動、沒有程式錯誤', page.evaluate('document.documentElement.scrollWidth <= innerWidth') and not errs, errs)
+        ctx.close()
+
 def nudge_tests(browser, base):
     import json
     print('\n學生頁：彈跳視窗')
@@ -4030,6 +4119,8 @@ with sync_playwright() as p:
     hw_back_tests(browser, base)
     hw_word_tests(browser, base)
     hw_fix_tests(browser, base)
+    ann_tests(browser, base)
+    ann_admin_tests(browser, base)
     nudge_tests(browser, base)
     nudge_admin_tests(browser, base)
     admin_tabs_tests(browser, base)

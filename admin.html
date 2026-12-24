@@ -121,6 +121,17 @@ button .bd{display:inline-block;min-width:18px;height:18px;line-height:18px;bord
 .lchip{display:inline-block;background:#ece7dc;border-radius:12px;padding:3px 10px;margin:3px 4px 3px 0;font-size:14px}
 .nudta{width:100%;min-height:150px;font:inherit;font-size:14px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;line-height:1.6}
 .nudcols{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.annhead{justify-content:space-between;align-items:center}
+.annitem{border-top:1px solid var(--line);padding:10px 0}.annbtns{margin-top:6px;gap:6px;flex-wrap:wrap}
+.annform{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.annl{display:block;font-size:13px}.annl input,.annl textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px}.annl textarea{min-height:120px}.annd{flex:1;min-width:140px}
+.annsec{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.annr{display:flex;gap:8px;align-items:center}.annr input{width:auto}
+.annpv{position:fixed;inset:0;background:rgba(59,55,47,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:80}
+.annpvc{background:#fff;border-radius:12px;padding:16px;width:100%;max-width:380px;max-height:calc(100vh - 32px);overflow:auto}
+.annlangs{gap:6px;flex-wrap:wrap}.annpvbox{margin-top:12px;border-top:4px solid #6f8a6a;padding-top:12px}
+.annt{margin:0 0 8px;font-size:19px;line-height:1.45}.annb{line-height:1.7;overflow-wrap:anywhere}.annb p{margin:0 0 10px}
+.annbtn{display:block;text-align:center;margin-top:12px;padding:11px 14px;border-radius:8px;background:#6f8a6a;color:#fff;text-decoration:none;font-weight:700;overflow-wrap:anywhere}
 .nudrem{display:grid;grid-template-columns:110px 1fr 1fr 1fr 1fr;gap:6px;align-items:center;margin:6px 0}
 .nudrem input{font-size:13px;padding:6px 8px}
 details.nd{border-top:1px solid var(--line);padding:8px 0}
@@ -332,6 +343,7 @@ const helpOpen = new Set();
 function helpBox(k, inner){ return `<details class="help" data-hk="${k}" ${helpOpen.has(k) ? 'open' : ''}><summary>說明</summary><div class="hb muted small">${inner}</div></details>`; }
 document.addEventListener('toggle', e => { const d = e.target; if(d && d.classList && d.classList.contains('mFold')){ if(d.open) helpOpen.add('add' + d.dataset.add); else helpOpen.delete('add' + d.dataset.add); } if(d && d.classList && d.classList.contains('help')){ if(d.open) helpOpen.add(d.dataset.hk); else helpOpen.delete(d.dataset.hk); } }, true);
 let surveys = {}, svRounds = {}, sv = {}, svUnsubs = {}, svEdit = null, svMsg = null, svPub = null, svView = null, svResps = [], svMode = 'q', svTr = {}, svTrMsg = '', svAdj = null, svMerge = null;   // 問卷：surveys 老師的問卷；svRounds 發布紀錄；sv：學生代號 → { 發布代號 → 學生那份 }
+let annCfg = null, annLoaded = false, annEdit = null, annMsg = null, annBusy = false, annPvLang = 'es', annPv = null;   // 我的彈跳公告（config/anns）
 let nudCfg = null, nudDraft = null, nudOpen = false, nudMsg = null, nudRowMsg = {};
 let uid = null, students = {}, roster = {}, studentsLoaded = false, rosterLoaded = false, loadErr = '';
 let unsubs = [];
@@ -887,6 +899,150 @@ function bindGrpSet(root){
       }catch(err){ console.error(err); grpMsg['set' + gid] = { text: grpErr(err), ok: false }; }
       render();
     });
+  });
+}
+
+/* ───────── 我的彈跳公告 ───────── */
+const ANN_LANGS = [['es', '西文'], ['en', '英文'], ['zh', '中文']];
+const annBlank = () => ({ id: 'a' + Date.now().toString(36), name: '', on: true, start: todayTw(), end: '', to: { all: true, gids: [], sids: [] }, freq: 'once',
+  title: { es: '', en: '', zh: '' }, body: { es: '', en: '', zh: '' }, btn: { es: '', en: '', zh: '' }, url: '' });
+/* 編輯用的複本，缺的欄位補齊 */
+const annCopy = a => { const b = annBlank(), c = JSON.parse(JSON.stringify(a)); ['to', 'title', 'body', 'btn'].forEach(k => c[k] = Object.assign(b[k], c[k] || {})); return Object.assign(b, c); };
+function annState(a){
+  const d = todayTw();
+  if(a.on === false) return '⚪ 已停用';
+  if(a.start > d) return '🟡 還沒開始';
+  if(a.end && a.end < d) return '⚪ 已結束';
+  return '🟢 顯示中';
+}
+function annWho(a){
+  const to = a.to || {};
+  if(to.all) return '全部';
+  const names = grpList(groupsCfg).filter(g => (to.gids || []).indexOf(g.id) > -1).map(g => g.name + '（群組）')
+    .concat((to.sids || []).filter(id => students[id]).map(id => students[id].name));
+  return names.join('、') || '（沒有人）';
+}
+function annFormHtml(using){
+  const a = annEdit, gs = grpList(groupsCfg);
+  const chk = (k, id, label) => `<label><input type="checkbox" data-ato="${k}" value="${esc(id)}" ${a.to[k].indexOf(id) > -1 ? 'checked' : ''}>${esc(label)}</label>`;
+  const stu = using.filter(sid => students[sid] && !students[sid].group && !isNolog(sid));
+  const lf = ([k, label]) => `<label class="annl">${label}標題<input data-af="title.${k}" value="${esc(a.title[k])}" maxlength="120"></label>
+    <label class="annl">${label}內文<textarea class="nudta" data-af="body.${k}" maxlength="2000">${esc(a.body[k])}</textarea></label>
+    <label class="annl">${label}按鈕文字（可以不填）<input data-af="btn.${k}" value="${esc(a.btn[k])}" maxlength="40"></label>`;
+  const more = ['en', 'zh'].some(k => a.title[k] || a.body[k] || a.btn[k]);
+  return `<div class="annform">
+    <label class="annl">公告名稱（只有你看得到）<input data-af="name" value="${esc(a.name)}" maxlength="60" placeholder="例如：聖誕節停課"></label>
+    <div class="row"><label class="annl annd">開始日期<input type="date" data-af="start" value="${esc(a.start)}"></label><label class="annl annd">結束日期<input type="date" data-af="end" value="${esc(a.end)}"></label></div>
+    <div class="muted small">日期照台灣時間。結束日期當天還會顯示；空白＝一直顯示。</div>
+    <div class="annsec"><b>發給誰</b>
+      <label class="annr"><input type="radio" name="annAll" value="1" ${a.to.all ? 'checked' : ''}> 全部學生（含群組）</label>
+      <label class="annr"><input type="radio" name="annAll" value="0" ${a.to.all ? '' : 'checked'}> 指定群組或學生</label>
+      ${a.to.all ? '' : `${gs.length ? `<div class="small muted">群組（之後加入的人也看得到）</div><div class="picks">${gs.map(g => chk('gids', g.id, g.name)).join('')}</div>` : ''}
+        <div class="small muted">學生</div><div class="picks">${stu.map(id => chk('sids', id, students[id].name)).join('') || '<span class="muted small">沒有可以選的學生</span>'}</div>`}</div>
+    <div class="annsec"><b>多久跳一次</b>
+      <label class="annr"><input type="radio" name="annFreq" value="once" ${a.freq !== 'daily' ? 'checked' : ''}> 每人看一次</label>
+      <label class="annr"><input type="radio" name="annFreq" value="daily" ${a.freq === 'daily' ? 'checked' : ''}> 每天一次</label></div>
+    <div class="annsec"><b>內容</b><div class="muted small">空一行分段；**文字** 會變粗體。學生的語言沒填，就顯示西文。</div>
+      ${lf(ANN_LANGS[0])}
+      <details class="nd" id="annMore" ${more || annMoreOpen ? 'open' : ''}><summary>英文、中文（可以不填，中文只打一次，繁簡自動轉）</summary>${lf(ANN_LANGS[1])}${lf(ANN_LANGS[2])}</details>
+      <label class="annl">按鈕連結（https:// 開頭，空白就沒有按鈕）<input data-af="url" type="url" value="${esc(a.url)}" placeholder="https://"></label></div>
+    <div class="row"><button data-ann="save" ${annBusy ? 'disabled' : ''}>儲存</button><button class="quiet" data-ann="pvEdit">預覽</button><button class="quiet" data-ann="cancel">取消</button></div>
+  </div>`;
+}
+let annMoreOpen = false;
+function annAdminHtml(using){
+  const list = annList(annCfg);
+  const msg = annMsg ? `<div class="small ${annMsg.ok ? 'ok' : 'err'}" role="status">${esc(annMsg.text)}</div>` : '';
+  let body;
+  if(!annLoaded) body = '<div class="muted">載入中…</div>';
+  else if(annEdit) body = annFormHtml(using);
+  else body = list.map(a => `<div class="annitem" data-aid="${esc(a.id)}"><div><b>${esc(a.name)}</b>　<span class="small">${annState(a)}</span></div>
+      <div class="muted small">${esc(a.start)} ～ ${esc(a.end || '不限')}｜${a.freq === 'daily' ? '每天一次' : '每人一次'}｜給：${esc(annWho(a))}</div>
+      <div class="row annbtns"><button class="tiny quiet" data-ann="pv">預覽</button><button class="tiny quiet" data-ann="edit">編輯</button><button class="tiny quiet" data-ann="copy">複製</button><button class="tiny quiet" data-ann="toggle">${a.on === false ? '啟用' : '停用'}</button><button class="tiny quiet" data-ann="del">刪除</button></div></div>`).join('')
+    || '<div class="muted small">還沒有公告。</div>';
+  return `<div class="card" id="annCard"><div class="row annhead"><h2>我的彈跳公告</h2>${annLoaded && !annEdit ? '<button class="tiny" data-ann="new">＋ 新增</button>' : ''}</div>
+    ${helpBox('ann1', '學生進頁面時會跳出公告，那一次就不跳練習題。關掉「彈跳視窗」的學生也看得到你指定給他的公告；標「不用日誌」的看不到。<br>「每人看一次」記在學生的手機或電腦上，換裝置會再看到一次。改內容不會讓看過的人重看，要重看請按「複製」，改好後啟用。<br>同時有好幾則時，一次只跳一則（開始日期新的先）。<br><b>不要寫學費、個人狀況等私事</b>：就算只發給一位學生，其他登入的人在技術上仍讀得到。私事請用私訊。')}
+    ${msg}${body}</div>`;
+}
+function annPvClose(){ if(annPv){ annPv.remove(); annPv = null; } }
+function annPvShow(a){
+  annPvClose();
+  const box = document.createElement('div'); box.className = 'annpv'; box.setAttribute('role', 'dialog');
+  const draw = () => {
+    let conv = null;
+    try{
+      if(annPvLang === 'sc') conv = OpenCC.Converter({ from: 'tw', to: 'cn' });
+      if(annPvLang === 'tc' && window.OpenCC_cn2t) conv = OpenCC_cn2t.Converter({ from: 'cn', to: 'tw' });
+    }catch(e){}
+    box.innerHTML = `<div class="annpvc"><div class="row annlangs">${[['es', '西文'], ['en', '英文'], ['sc', '簡體'], ['tc', '繁體']].map(l => `<button class="tiny ${annPvLang === l[0] ? '' : 'quiet'}" data-pl="${l[0]}">${l[1]}</button>`).join('')}</div>
+      <div class="annpvbox">${annHtml(a, annPvLang, conv)}</div><div class="row" style="margin-top:12px"><button class="quiet" data-pl="x">關閉預覽</button></div></div>`;
+  };
+  box.onclick = e => {
+    if(e.target.closest('a')){ e.preventDefault(); window.open(e.target.closest('a').href, '_blank', 'noopener'); return; }
+    const b = e.target.closest('[data-pl]');
+    if(!b){ if(e.target === box) annPvClose(); return; }
+    if(b.dataset.pl === 'x') return annPvClose();
+    annPvLang = b.dataset.pl;
+    if(annPvLang === 'tc' && !window.OpenCC_cn2t){ const s = document.createElement('script'); s.src = 'vendor/opencc-cn2t.js'; s.onload = () => { if(annPv === box) draw(); }; document.head.appendChild(s); }
+    draw();
+  };
+  draw(); document.body.appendChild(box); annPv = box;
+}
+async function annSave(list, done){
+  if(annBusy) return false;
+  annBusy = true;
+  let ok = false;
+  try{ const data = { v: 1, list, updatedAt: Date.now() }; await setDoc(doc(db, 'portal', uid, 'config', 'anns'), data); annCfg = data; annMsg = { text: done, ok: true }; ok = true; }
+  catch(err){ console.error(err); annMsg = { text: '儲存失敗，請再試一次', ok: false }; }
+  annBusy = false;
+  return ok;
+}
+/* 回傳哪裡不對；空字串＝可以存 */
+function annCheck(a){
+  if(!a.name.trim()) return '請填公告名稱';
+  if(!a.start) return '請選開始日期';
+  if(a.end && a.end < a.start) return '結束日期不能比開始日期早';
+  if(!ANN_LANGS.some(l => a.title[l[0]].trim() || a.body[l[0]].trim())) return '標題或內文至少要填一個';
+  if(a.url.trim() && !annUrl(a.url)) return '按鈕連結要用 https:// 開頭，中間不能有空格';
+  if(!a.to.all && !a.to.gids.length && !a.to.sids.length) return '請勾要發給哪個群組或學生';
+  return '';
+}
+function bindAnn(root, using){
+  const card = root.querySelector('#annCard'); if(!card) return;
+  if(annEdit){
+    card.querySelectorAll('[data-af]').forEach(el => el.addEventListener('input', () => {
+      const [k, l] = el.dataset.af.split('.'); if(l) annEdit[k][l] = el.value; else annEdit[k] = el.value;
+    }));
+    card.querySelectorAll('[name=annAll]').forEach(el => el.onchange = () => { annEdit.to.all = el.value === '1'; render(); });
+    card.querySelectorAll('[name=annFreq]').forEach(el => el.onchange = () => { annEdit.freq = el.value; });
+    card.querySelectorAll('[data-ato]').forEach(el => el.onchange = () => {
+      const k = el.dataset.ato, set = annEdit.to[k].filter(x => x !== el.value); if(el.checked) set.push(el.value); annEdit.to[k] = set;
+    });
+    const m = card.querySelector('#annMore'); if(m) m.addEventListener('toggle', () => { annMoreOpen = m.open; });
+  }
+  card.querySelectorAll('[data-ann]').forEach(b => b.onclick = async () => {
+    const act = b.dataset.ann, item = b.closest('[data-aid]'), list = annList(annCfg);
+    const a = item && list.find(x => x.id === item.dataset.aid);
+    if(act === 'pv') return annPvShow(a);
+    if(act === 'pvEdit') return annPvShow(annEdit);
+    annMsg = null;
+    if(act === 'new'){ annEdit = annBlank(); annMoreOpen = false; }
+    if(act === 'edit'){ annEdit = annCopy(a); annMoreOpen = false; }
+    if(act === 'copy'){ annEdit = Object.assign(annCopy(a), { id: annBlank().id, name: a.name + '（複製）', on: false }); annMoreOpen = false; }
+    if(act === 'cancel') annEdit = null;
+    if(act === 'toggle') await annSave(list.map(x => x.id === a.id ? Object.assign({}, x, { on: x.on === false }) : x), '✓ 已更新');
+    if(act === 'del'){ if(!confirm(`確定刪除「${a.name}」？刪掉就找不回來了。`)) return; await annSave(list.filter(x => x.id !== a.id), '✓ 已刪除'); }
+    if(act === 'save'){
+      const bad = annCheck(annEdit);
+      if(bad) annMsg = { text: bad, ok: false };
+      else{
+        const d = annEdit, i = list.findIndex(x => x.id === d.id), next = list.slice();
+        if(i < 0) next.push(d); else next[i] = d;
+        if(await annSave(next, d.on === false ? '✓ 已儲存（目前停用，按「啟用」學生才看得到）' : '✓ 已儲存')) annEdit = null;
+      }
+    }
+    render();
+    if(act === 'new' || act === 'edit' || act === 'copy' || act === 'save') $('annCard').scrollIntoView({ block: 'start' });
   });
 }
 
@@ -2459,7 +2615,7 @@ function render(){
   if(!TABS.some(t => t[0] === adminTab)) adminTab = 'stu';
   const pane = (k, h) => `<section class="tabp ${adminTab === k ? '' : 'hidden'}" data-p="${k}">${h}</section>`;
   root.innerHTML = `<nav class="tabbar" id="tabbar">${TABS.map(t => `<button class="${adminTab === t[0] ? 'on' : ''}" data-t="${t[0]}">${t[1]}${t[0] === 'pub' && bbUnreadTotal ? `<span class="bd">${bbUnreadTotal}</span>` : ''}${t[0] === 'hw' && pend ? `<span class="bd">${pend}</span>` : ''}${t[0] === 'stu' && reqN ? `<span class="bd">${reqN}</span>` : ''}${t[0] === 'sv' && svN ? `<span class="bd">${svN}</span>` : ''}${t[0] === 'plc' && plN ? `<span class="bd">${plN}</span>` : ''}</button>`).join('')}</nav>`
-    + pane('stu', reqHtml(active) + html) + pane('grp', grpHtml(active)) + pane('hw', hwHtml(active, using)) + pane('voc', vocHtml(using)) + pane('plc', plLinkHtml + plcHtml(active)) + pane('sv', svHtml(active, using)) + pane('pub', bbHtml(active)) + pane('nud', nudHtml(using)) + pane('set', grpSetHtml() + ntSetHtml() + themeHtml() + pubHtml());
+    + pane('stu', reqHtml(active) + html) + pane('grp', grpHtml(active)) + pane('hw', hwHtml(active, using)) + pane('voc', vocHtml(using)) + pane('plc', plLinkHtml + plcHtml(active)) + pane('sv', svHtml(active, using)) + pane('pub', bbHtml(active)) + pane('nud', annAdminHtml(using) + nudHtml(using)) + pane('set', grpSetHtml() + ntSetHtml() + themeHtml() + pubHtml());
   bindNt(root);
   root.querySelectorAll('#tabbar button').forEach(b => b.onclick = () => {
     adminTab = b.dataset.t; try{ localStorage.setItem('dc.adminTab', adminTab); }catch(e){}
@@ -2472,7 +2628,7 @@ function render(){
   bindRecap(root);
   root.querySelectorAll('.nlSet, .nlBack').forEach(b => b.onclick = () => setNolog(b.dataset.nl, b.classList.contains('nlSet')));
   root.querySelectorAll('.wcard').forEach(b => b.onclick = () => openCard(b.closest('tr').dataset.id, b));
-  bindHw(root, using); bindSv(root, using); bindNud(root); bindReq(root); bindVoc(root); bindBb(root); bindGrp(root); bindGrpSet(root);
+  bindHw(root, using); bindSv(root, using); bindNud(root); bindAnn(root, using); bindReq(root); bindVoc(root); bindBb(root); bindGrp(root); bindGrpSet(root);
   root.querySelectorAll('tr[data-pid] .plDel').forEach(b => b.onclick = async () => {
     const id = b.closest('tr').dataset.pid;
     if(!confirm('刪除這筆測驗結果？')) return;
@@ -2628,11 +2784,12 @@ function remindOpen(){
   b.onclick = e => { if(e.target === b || e.target.id === 'remindX') remindClose(); };
   document.body.appendChild(b);
 }
-function stop(){ remindClose(); cardClose(); seen = null; visits = null; plcMark = Infinity; seenBusy = false; nolog = {}; nologMsg = ''; unsubs.forEach(u => u()); unsubs = []; Object.keys(hwUnsubs).forEach(id => hwUnsubs[id]()); hwUnsubs = {}; hw = {}; Object.keys(svUnsubs).forEach(id => svUnsubs[id]()); svUnsubs = {}; sv = {}; surveys = {}; svRounds = {}; svResps = []; svTr = {}; svTrMsg = ''; svEdit = null; svPub = null; svView = null; svMsg = null; svAdj = null; svMerge = null; pool = {}; poolLoaded = false; admins = {}; reqs = {}; lists = {}; marks = {}; bbPosts = []; bbWall = []; bbDm = []; placements = []; goals = {}; notes = {}; noteDraft = {}; members = {}; membersLoaded = false; membersErr = false; dmSeen = {}; groupsCfg = null; groupsLoaded = false; grpDraft = { name: '', add: {}, rename: {} }; grpMsg = {}; grpSync = null; }
+function stop(){ remindClose(); cardClose(); annPvClose(); annCfg = null; annLoaded = false; annEdit = null; annMsg = null; seen = null; visits = null; plcMark = Infinity; seenBusy = false; nolog = {}; nologMsg = ''; unsubs.forEach(u => u()); unsubs = []; Object.keys(hwUnsubs).forEach(id => hwUnsubs[id]()); hwUnsubs = {}; hw = {}; Object.keys(svUnsubs).forEach(id => svUnsubs[id]()); svUnsubs = {}; sv = {}; surveys = {}; svRounds = {}; svResps = []; svTr = {}; svTrMsg = ''; svEdit = null; svPub = null; svView = null; svMsg = null; svAdj = null; svMerge = null; pool = {}; poolLoaded = false; admins = {}; reqs = {}; lists = {}; marks = {}; bbPosts = []; bbWall = []; bbDm = []; placements = []; goals = {}; notes = {}; noteDraft = {}; members = {}; membersLoaded = false; membersErr = false; dmSeen = {}; groupsCfg = null; groupsLoaded = false; grpDraft = { name: '', add: {}, rename: {} }; grpMsg = {}; grpSync = null; }
 function start(){
   stop(); students = {}; roster = {}; studentsLoaded = rosterLoaded = false; loadErr = '';
   const onErr = err => { console.error(err); loadErr = err && err.code === 'permission-denied' ? '沒有權限讀取：Firestore 規則還沒加 portal 那段（見 README）。' : '讀取失敗，請重新整理。'; render(); };
   unsubs.push(onSnapshot(collection(db, 'portal', uid, 'students'), snap => { students = {}; snap.forEach(d => students[d.id] = d.data()); studentsLoaded = true; if(remindDue){ remindDue = false; remindOpen(); } syncHw(); render(); syncMembers(); }, onErr));
+  unsubs.push(onSnapshot(doc(db, 'portal', uid, 'config', 'anns'), s => { annCfg = s.exists() ? s.data() : null; annLoaded = true; renderSoftA(); }, err => { console.error(err); annMsg = { text: '讀不到公告，請重新整理', ok: false }; renderSoftA(); }));
   unsubs.push(onSnapshot(doc(db, 'portal', uid, 'config', 'nolog'), s => { nolog = s.exists() ? (s.data().ids || {}) : {}; render(); }, err => console.error(err)));
   unsubs.push(onSnapshot(doc(db, 'portal', uid, 'config', 'seen'), s => {
     if(s.exists()) seen = s.data();
