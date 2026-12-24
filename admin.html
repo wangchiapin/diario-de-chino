@@ -216,7 +216,8 @@ td.em.closed{min-width:0}
   .stuT td.sp div+div::before{content:"（"}
   .stuT td.sp div+div::after{content:" 起）"}
   .stuT td.zh{margin-left:auto;padding-left:8px}
-  .stuT td.em,.stuT td.acts{width:100%}
+  .stuT td.em,.stuT td.acts,.stuT td.jyc{width:100%}
+  .stuT td.jyc .jycell::before{content:"旅程人物";font-size:13px;color:var(--sub)}
   .stuT td.em{font-size:13px;overflow-wrap:anywhere}
   .stuT td.em>.err:empty,.stuT td.em>.ok:empty{display:none}
   .stuT td.acts{display:flex;gap:6px;padding-top:6px}
@@ -265,6 +266,8 @@ details.mFold>summary::-webkit-details-marker{display:none}
   .hwrow[data-wid]>.hwSt .chip{margin:0;padding:1px 6px}
   .hwrow[data-wid]>.hwSt button{padding:2px 6px;font-size:12px;margin:0}
 }
+.jycell{display:flex;align-items:center;gap:6px}
+.jycell img{height:44px;width:auto}
 </style>
 </head>
 <body>
@@ -288,6 +291,7 @@ details.mFold>summary::-webkit-details-marker{display:none}
 <script src="portal-group.js"></script>
 <script src="portal-notify.js"></script>
 <script src="portal-card.js"></script>
+<script src="portal-journey.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -651,6 +655,12 @@ function grpMemberRows(sids){
       ${s.group ? emCell(id, r, m) : `<td class="em closed"><span class="emShow">${esc(r.email)}</span>${r.subEmail && r.subEmail !== r.email ? `<div class="small muted">訂閱簿：${esc(r.subEmail)}</div>` : ''}<div class="small ${m && !m.ok ? 'err' : 'ok'}">${esc(m ? m.text : '')}</div></td>`}
       <td class="acts">${s.group ? `${emBtns(id)}<button class="rowbtn mLink">連一對一</button><button class="rowbtn mDel">刪除</button>` : `<a class="rowbtn pv" href="index.html?preview=${encodeURIComponent(id)}" target="_blank" rel="noopener">預覽</a><button class="rowbtn mUnlink">取消連結</button>`}</td></tr>${s.group && linkOpen === id ? linkBoxHtml(id) : ''}`;
   }).join('');
+}
+/* 「我的旅程」人物：基本款（學生自己選男女）或指定的 Q 版 */
+function jyCharCell(r){
+  if(!r) return '<td class="jyc nosub"><span class="muted small">—</span></td>';
+  const c = jyCharClean(r.jyChar);
+  return `<td class="jyc"><div class="jycell">${c ? `<img src="${jyCharSrc(c)}" alt="">` : ''}<select class="jySel" aria-label="旅程人物" title="學生「我的旅程」裡的人物"><option value="">基本款</option>${JY_CHARS.map((x, i) => `<option value="${x}"${c === x ? ' selected' : ''}>Q版 ${i + 1}</option>`).join('')}</select></div></td>`;
 }
 /* 學生、群組兩個分頁共用的電子郵件欄和「編輯／預覽」按鈕 */
 function emCell(id, r, m){
@@ -2418,13 +2428,14 @@ function render(){
     html += recapAdminHtml(soloUse);   // 年度回顧放最上面
     html += `<div class="card"><div class="stuhead"><div><div class="hline"><h2>對照表(${solo.length}位在學)</h2></div>${nologMsg ? `<div class="small err">${esc(nologMsg)}</div>` : ''}
       <div class="muted small syncAt" style="margin-bottom:6px">日誌最後更新：${esc(fmtTime(lastSync))}${missingTz.length ? `；<span class="noTz">還沒設定所在地：${esc(missingTz.join('、'))}</span>` : ''}</div></div>${urlBtn}</div>
-      <table class="stuT"><thead><tr><th>學生</th><th>付費</th><th>已上</th><th>上了多久</th><th>中文字</th><th>登入用電子郵件</th><th></th></tr></thead><tbody>`;
+      <table class="stuT"><thead><tr><th>學生</th><th>付費</th><th>已上</th><th>上了多久</th><th>中文字</th><th>旅程人物</th><th>登入用電子郵件</th><th></th></tr></thead><tbody>`;
     soloUse.forEach(id => {
       const s = students[id], r = roster[id], m = rowMsg[id];
       html += `<tr data-id="${esc(id)}">
         <td class="nm"><b>${esc(s.name)}</b>${goals[id] && goals[id].text ? `<div class="small muted">🎯 ${esc(goals[id].text)}</div>` : ''}</td><td class="py${s.pay === 'package' && s.remaining < 0 ? ' err' : ''}">${esc(payText(s))}</td><td class="tg">${s.taught || 0} 堂</td>
         <td class="small sp${/^\d{4}-\d{2}-\d{2}$/.test(String(s.since || '')) ? '' : ' nosub'}" style="white-space:nowrap">${spanCell(s)}</td>
         <td class="zh${r ? '' : ' nosub'}">${r ? `<select class="zhSel" title="學生頁一打開時的中文字；學生自己改過就以他的為準"><option value="sc"${r.script !== 'tc' ? ' selected' : ''}>簡體</option><option value="tc"${r.script === 'tc' ? ' selected' : ''}>繁體</option></select>` : '<span class="muted small">—</span>'}</td>
+        ${jyCharCell(r)}
         ${emCell(id, r, m)}
         <td class="acts">${emBtns(id)}<button class="rowbtn nlSet" data-nl="${esc(id)}" title="還在上課但不會用學生日誌：收起來，不派作業、不寄信、不跳視窗">不用日誌</button></td></tr>`;
     });
@@ -2475,6 +2486,12 @@ function render(){
     if(tg) tg.onclick = () => {
       if(emOpen.has(id)){ emOpen.delete(id); delete drafts[id]; delete waDrafts[id]; delete rowMsg[id]; }
       else emOpen.add(id);
+      render();
+    };
+    const js = tr.querySelector('.jySel');
+    if(js) js.onchange = async () => {
+      try{ await updateDoc(doc(db, 'portal', uid, 'roster', id), { jyChar: js.value }); roster[id] = Object.assign({}, roster[id], { jyChar: js.value }); rowMsg[id] = { text: '✓ 旅程人物已存', ok: true }; }
+      catch(err){ console.error(err); rowMsg[id] = { text: '儲存失敗，請再試一次', ok: false }; }
       render();
     };
     const zs = tr.querySelector('.zhSel');
