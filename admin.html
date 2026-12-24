@@ -317,6 +317,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 let reqs = {}, reqSel = {}, reqMsg = {};
 let bbPosts = [], bbWall = [], bbDm = [], members = {}, membersLoaded = false, membersErr = false, memSyncing = false, dmSeen = {}, bbTab = 'board', bbOpened = {}, bbDraft = { board: '', reply: {} }, bbMsg = null;   // 公布欄、公開留言、私訊、學生名單鏡像
 let goals = {};   // 學生自己寫的學習目標（goals/{sid}），後台只看不改
+let visits = null;   // 學生頁記的最後使用時間（visits/{sid}）；讀不到（規則還沒貼）時是 null，就不顯示
 let placements = [], notes = {}, noteDraft = {}, noteMsg = '';   // placements：能力分級測驗結果；notes：老師專用的學生備註（學生讀不到）
 let gmap = {};   // 老師手動分的語法點冊別：標題 → 冊（0＝不分類），存在 config/gmap
 let vocFix = { open: false, text: '', prev: null };   // 補齊翻譯面板：貼上的內容、預覽結果
@@ -638,13 +639,14 @@ function linkBoxHtml(id){
 }
 /* 群組成員表：欄位和按鈕跟學生分頁一樣，平常一人一行，按「編輯」才展開。訂閱資訊是同步來的；WhatsApp 點了直接開對話 */
 const GRP_HEAD = '<thead><tr><th>學生</th><th>方案</th><th>最後有效日</th><th>中文字</th><th>登入用電子郵件</th><th></th></tr></thead>';
+const visitHtml = sid => !visits ? '' : `<div class="small muted gVisit">${visits[sid] && visits[sid].at ? '最後使用：' + esc(fmtTime(visits[sid].at)) : '還沒有使用紀錄'}</div>`;
 function grpMemberRows(sids){
   return sids.map(id => {
     const s = students[id], r = roster[id], m = rowMsg[id];
     const v = grpSubView(r, grpToday()), t = GRP_SUB_TEXT.tc, wa = v ? String(v.wa).replace(/\D/g, '') : '';
     const info = v ? [v.level && t[v.level], v.plan && t[v.plan]].filter(Boolean).join('・') : '';
     return `<tr data-id="${esc(id)}">
-      <td class="nm"><b>${esc(s.name)}</b>${s.group ? '' : ' <span class="small muted tag11">一對一</span>'}${!s.group && s.archived ? `<div class="small muted">${grpSubActive(r, grpToday()) ? '一對一已停課（舊資料他還看得到）' : '兩邊都停了（他只看得到舊資料）'}</div>` : ''}${wa ? `<div class="small"><a class="gWa" href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp<span class="waNum"> ${esc(v.wa)}</span></a></div>` : ''}</td>
+      <td class="nm"><b>${esc(s.name)}</b>${s.group ? '' : ' <span class="small muted tag11">一對一</span>'}${visitHtml(id)}${!s.group && s.archived ? `<div class="small muted">${grpSubActive(r, grpToday()) ? '一對一已停課（舊資料他還看得到）' : '兩邊都停了（他只看得到舊資料）'}</div>` : ''}${wa ? `<div class="small"><a class="gWa" href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp<span class="waNum"> ${esc(v.wa)}</span></a></div>` : ''}</td>
       <td class="small py${info ? '' : ' nosub'}" style="white-space:nowrap">${esc(info || '—')}</td>
       <td class="small dt${v ? '' : ' nosub'}" style="white-space:nowrap">${v ? `<span class="mlb">最後有效日 </span>${esc(v.last)}<div class="muted${v.days > 0 ? '' : ' err'}">${v.days > 0 ? '剩 ' + v.days + ' 天' : '已到期'}</div>` : '—'}</td>
       <td class="zh${r ? '' : ' nosub'}">${r ? `<select class="zhSel" title="學生頁一打開時的中文字；學生自己改過就以他的為準"><option value="sc"${r.script !== 'tc' ? ' selected' : ''}>簡體</option><option value="tc"${r.script === 'tc' ? ' selected' : ''}>繁體</option></select>` : '<span class="muted small">—</span>'}</td>
@@ -798,6 +800,7 @@ async function grpDelMember(sid){
     for(const m of bbDm.filter(x => x.sid === sid)) await deleteDoc(doc(db, 'portal', uid, 'dm', m.id));
     for(const c of ['lists', 'marks', 'notes', 'goals', 'roster']) await deleteDoc(doc(db, 'portal', uid, c, sid));
     try{ await deleteDoc(doc(db, 'portal', uid, 'journey', sid)); }catch(e){ console.warn(e); }   // 旅程紀錄（規則第十五批還沒貼時刪不到，不擋刪除）
+    await deleteDoc(doc(db, 'portal', uid, 'visits', sid)).catch(() => {});   // 規則還沒貼也不能擋住刪除
     delete roster[sid]; delete drafts[sid]; delete rowMsg[sid];
     const gid = s.group;
     await deleteDoc(doc(db, 'portal', uid, 'students', sid));
@@ -2606,7 +2609,7 @@ function remindOpen(){
   b.onclick = e => { if(e.target === b || e.target.id === 'remindX') remindClose(); };
   document.body.appendChild(b);
 }
-function stop(){ remindClose(); cardClose(); seen = null; plcMark = Infinity; seenBusy = false; nolog = {}; nologMsg = ''; unsubs.forEach(u => u()); unsubs = []; Object.keys(hwUnsubs).forEach(id => hwUnsubs[id]()); hwUnsubs = {}; hw = {}; Object.keys(svUnsubs).forEach(id => svUnsubs[id]()); svUnsubs = {}; sv = {}; surveys = {}; svRounds = {}; svResps = []; svTr = {}; svTrMsg = ''; svEdit = null; svPub = null; svView = null; svMsg = null; svAdj = null; svMerge = null; pool = {}; poolLoaded = false; admins = {}; reqs = {}; lists = {}; marks = {}; bbPosts = []; bbWall = []; bbDm = []; placements = []; goals = {}; notes = {}; noteDraft = {}; members = {}; membersLoaded = false; membersErr = false; dmSeen = {}; groupsCfg = null; groupsLoaded = false; grpDraft = { name: '', add: {}, rename: {} }; grpMsg = {}; grpSync = null; }
+function stop(){ remindClose(); cardClose(); seen = null; visits = null; plcMark = Infinity; seenBusy = false; nolog = {}; nologMsg = ''; unsubs.forEach(u => u()); unsubs = []; Object.keys(hwUnsubs).forEach(id => hwUnsubs[id]()); hwUnsubs = {}; hw = {}; Object.keys(svUnsubs).forEach(id => svUnsubs[id]()); svUnsubs = {}; sv = {}; surveys = {}; svRounds = {}; svResps = []; svTr = {}; svTrMsg = ''; svEdit = null; svPub = null; svView = null; svMsg = null; svAdj = null; svMerge = null; pool = {}; poolLoaded = false; admins = {}; reqs = {}; lists = {}; marks = {}; bbPosts = []; bbWall = []; bbDm = []; placements = []; goals = {}; notes = {}; noteDraft = {}; members = {}; membersLoaded = false; membersErr = false; dmSeen = {}; groupsCfg = null; groupsLoaded = false; grpDraft = { name: '', add: {}, rename: {} }; grpMsg = {}; grpSync = null; }
 function start(){
   stop(); students = {}; roster = {}; studentsLoaded = rosterLoaded = false; loadErr = '';
   const onErr = err => { console.error(err); loadErr = err && err.code === 'permission-denied' ? '沒有權限讀取：Firestore 規則還沒加 portal 那段（見 README）。' : '讀取失敗，請重新整理。'; render(); };
@@ -2633,6 +2636,7 @@ function start(){
   unsubs.push(onSnapshot(collection(db, 'portal', uid, 'svResp'), snap => { svResps = snap.docs.map(d => Object.assign({ id: d.id }, d.data())); render(); }, err => console.error(err)));
   unsubs.push(onSnapshot(collection(db, 'portal', uid, 'placements'), snap => { placements = snap.docs.map(d => Object.assign({ id: d.id }, d.data())); render(); }, err => console.error(err)));
   unsubs.push(onSnapshot(collection(db, 'portal', uid, 'goals'), snap => { goals = {}; snap.forEach(d => goals[d.id] = d.data()); render(); }, err => console.error(err)));
+  unsubs.push(onSnapshot(collection(db, 'portal', uid, 'visits'), snap => { visits = {}; snap.forEach(d => visits[d.id] = d.data()); render(); }, err => console.error(err)));
   unsubs.push(onSnapshot(collection(db, 'portal', uid, 'notes'), snap => { notes = {}; snap.forEach(d => notes[d.id] = d.data()); render(); }, err => console.error(err)));
   unsubs.push(onSnapshot(doc(db, 'portal', uid, 'config', 'gmap'), d => { gmap = d.exists() ? (d.data().map || {}) : {}; render(); }, err => console.error(err)));
   unsubs.push(onSnapshot(collection(db, 'portal', uid, 'lists'), snap => { lists = {}; snap.forEach(d => lists[d.id] = d.data()); render(); }, err => console.error(err)));

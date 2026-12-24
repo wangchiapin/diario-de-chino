@@ -3339,6 +3339,35 @@ def goal_tests(browser, base):
     check('後台：平常日自動 → 顯示沒有節慶、原本的樣子', '沒有節慶' in page.inner_text('[data-p=set]'))
     check('沒有錯誤訊息', not errs, errs); ctx.close()
 
+def visit_tests(browser, base):
+    print('\n最後使用時間')
+    P = 'portal/%s/' % TID
+    def login(page):
+        page.goto(base + 'index.html?t=' + TID); page.wait_for_timeout(300)
+        page.fill('#em', 'pedro@example.com'); page.fill('#pw', 'secret1'); page.click('#btnAuth'); page.wait_for_timeout(600)
+    ctx, page, errs = new_page(browser, base_state())
+    login(page)
+    v = page.evaluate("window.__fb.store['%svisits/s1'] || null" % P)
+    check('學生打開頁面：寫進 visits/s1，只有 v、at', v and sorted(v.keys()) == ['at', 'v'] and v['at'] > 0, v)
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+    ctx, page, errs = new_page(browser, base_state())
+    page.add_init_script("window.__fb.denySet = ['/visits/'];")
+    login(page)
+    check('規則還沒貼（寫不進去）：學生頁照常打開', page.locator('.hello').count() == 1 and not errs, errs); ctx.close()
+    teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True}}
+    store = {P + 'config/groups': {'v': 1, 'list': {'g_1': {'name': '中文健身房', 'on': {}, 'createdAt': 1}}},
+             P + 'students/grp_a': {'v': 1, 'group': 'g_1', 'name': 'Ana', 'archived': False, 'lessons': []},
+             P + 'students/grp_b': {'v': 1, 'group': 'g_1', 'name': 'Bea', 'archived': False, 'lessons': []},
+             P + 'visits/grp_a': {'v': 1, 'at': 1700000000000}}
+    ctx, page, errs = new_page(browser, base_state(store, teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com'; try{ localStorage.setItem('dc.adminTab', 'grp'); }catch(e){}")
+    page.goto(base + 'admin.html'); page.wait_for_timeout(700)
+    a = page.inner_text('tr[data-id=grp_a]'); b = page.inner_text('tr[data-id=grp_b]')
+    check('後台：用過的人顯示最後使用時間', '最後使用：11/' in a, a)
+    check('後台：沒紀錄的人顯示「還沒有使用紀錄」', '還沒有使用紀錄' in b, b)
+    page.screenshot(path='/tmp/shot_visit.png', full_page=True)
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+
 def link_tests(browser, base):
     print('\n群組成員連一對一')
     teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True},
@@ -3942,6 +3971,7 @@ with sync_playwright() as p:
     subcard_tests(browser, base)
     preview_tests(browser, base)
     goal_tests(browser, base)
+    visit_tests(browser, base)
     lsum_tests(browser, base)
     card_tests(browser, base); remind_tests(browser, base); notify_tests(browser, base)
     hw_admin_tests(browser, base)
