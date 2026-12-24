@@ -1248,6 +1248,13 @@ test('公告：期間、對象、看過、挑最新', () => {
   assert.strictEqual(pick([A({ freq: 'daily' })], { seen: { a: '2026-12-24' } }), undefined);
   assert.strictEqual(pick([A(), A({ id: 'b', start: '2026-12-20' })]), 'b');
 });
+test('公告：特殊公告每次都算、新的排前面、不進一般公告', () => {
+  const A = (o) => Object.assign({ id: 'a', start: '2026-12-01', to: { all: true }, freq: 'once', must: true }, o);
+  const cfg = { list: [A(), A({ id: 'b', start: '2026-12-20' }), A({ id: 'c', on: false }), A({ id: 'd', to: { sids: ['s9'] } })] };
+  const ctx = { sid: 's1', gids: [], today: '2026-12-24', seen: { a: '2026-12-24', b: '2026-12-24' } };
+  assert.strictEqual(C('annMust')(cfg, ctx).map(a => a.id).join(), 'b,a');
+  assert.strictEqual(C('annPick')(cfg, Object.assign({}, ctx, { seen: {} })), null);
+});
 test('公告：語言退回、排版不吃 HTML、連結只收 https', () => {
   const a = { title: { es: 'Hola', en: '', zh: '你好' }, body: { zh: '內文' } };
   assert.strictEqual(C('annText')(a, 'title', 'en').text, 'Hola');

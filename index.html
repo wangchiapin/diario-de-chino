@@ -1364,16 +1364,16 @@ function nudShow(item){
 }
 /* 老師自己寫的公告：不受「彈跳視窗」開關影響（老師指定要發的）。關掉（按 X 或按鈕）才算看過；老師預覽不記。 */
 const annSeen = () => { try{ return JSON.parse(LS.get('dc.ann.' + studentId) || '{}') || {}; }catch(e){ return {}; } };
-function annShow(a, today){
+function annShow(a, today, next){
   nudClose();
   const box = document.createElement('div');
   box.className = 'nud'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
   box.innerHTML = `<div class="nudc ann"><button class="nudx" id="nudX" aria-label="${escRaw(T('nudClose').split(UIM).join(''))}">×</button><div class="nudk">${esc(T('nudAnn'))}</div>${annHtml(a, lang, zhConv)}</div>`;
   document.body.appendChild(box); nudBox = box;
   const done = () => { if(PREVIEW) return; const s = annSeen(); s[a.id] = today; LS.set('dc.ann.' + studentId, JSON.stringify(s)); };
-  $('nudX').onclick = () => { done(); nudClose(); };
+  $('nudX').onclick = () => { done(); nudClose(); if(next) next(); };
   const b = box.querySelector('.annbtn');
-  if(b) b.addEventListener('click', () => { done(); nudClose(); });
+  if(b) b.addEventListener('click', () => { done(); nudClose(); if(next) next(); });
 }
 function nudReminderCtx(){
   const tz = effectiveTz(), now = Date.now(), todayLocal = pcLocalParts(now, tz).date;
@@ -1386,11 +1386,18 @@ async function nudMaybeStart(){
   if(nudEntered || !rosterReady || !docLoaded || !hwLoaded || !studentDoc || hwOpen || (studentDoc.archived && !alum())) return;
   nudEntered = true;
   await nudLoadCfg();
-  if(nudSkip) return;
   nudTimer = setInterval(nudTick, window.__nudEvery || 5 * 60 * 1000);
   // 有公告就先跳公告，這次不跳練習題／鼓勵／提醒
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
-  const ann = annPick(annCfg, { sid: studentId, gids: [gid(), rosterData && rosterData.subGroup].filter(Boolean), today, seen: annSeen() });
+  const who = { sid: studentId, gids: [gid(), rosterData && rosterData.subGroup].filter(Boolean), today, seen: annSeen() };
+  // 特殊公告：每次打開都跳（「不用日誌」的學生也跳），有好幾則就關一則接下一則
+  const must = annMust(annCfg, who);
+  if(must.length){
+    const showMust = i => { if(must[i] && !hwOpen) annShow(must[i], today, () => showMust(i + 1)); };
+    showMust(0); return;
+  }
+  if(nudSkip) return;
+  const ann = annPick(annCfg, who);
   if(ann){ if(!hwOpen) annShow(ann, today); return; }
   if(!nudOn()) return;
   const todayLocal = pcLocalParts(Date.now(), effectiveTz()).date;
@@ -1400,7 +1407,7 @@ async function nudMaybeStart(){
 }
 function nudTick(){
   if(rcBox) return;
-  if(document.hidden || nudBox || hwOpen || !nudOn() || !auth.currentUser) return;
+  if(document.hidden || nudBox || hwOpen || nudSkip || !nudOn() || !auth.currentUser) return;
   const q = nudMakeQuestion(nudPoolNow(), lang, Math.random);
   if(q) nudShow(q);
 }

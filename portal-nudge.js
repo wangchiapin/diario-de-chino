@@ -273,7 +273,8 @@ function nudOnEnter(opts, rnd) {
 
 /* ───────── 老師自己寫的公告（config/anns 的 list） ─────────
    一則：{ id, name, on, start, end, to:{all, gids:[], sids:[]}, freq:'once'|'daily',
-           title:{es,en,zh}, body:{es,en,zh}, btn:{es,en,zh}, url }
+           title:{es,en,zh}, body:{es,en,zh}, btn:{es,en,zh}, url, must }
+   must＝特殊公告：期間內每次打開日誌都跳，不看 seen 和 freq
    seen：這台裝置看過的 { 公告代號: 'YYYY-MM-DD' } */
 function annList(cfg) { return cfg && Array.isArray(cfg.list) ? cfg.list.filter(function (a) { return a && a.id; }) : []; }
 function annLive(a, today) { return a.on !== false && !!a.start && a.start <= today && (!a.end || today <= a.end); }
@@ -283,11 +284,16 @@ function annFor(a, sid, gids) {
   if ((to.sids || []).indexOf(sid) > -1) return true;
   return (to.gids || []).some(function (g) { return (gids || []).indexOf(g) > -1; });
 }
-/* 現在要跳哪一則：期間內、有發給他、還沒看過（每天一次＝今天還沒看過）；好幾則時挑開始日期最新的（同一天挑清單後面的） */
+/* 這次打開要跳的特殊公告：全部都要跳到，開始日期新的排前面（同一天清單後面的先） */
+function annMust(cfg, ctx) {
+  return annList(cfg).filter(function (a) { return a.must && annLive(a, ctx.today) && annFor(a, ctx.sid, ctx.gids); })
+    .reverse().sort(function (a, b) { return a.start < b.start ? 1 : a.start > b.start ? -1 : 0; });
+}
+/* 沒有特殊公告時，一般公告要跳哪一則：期間內、有發給他、還沒看過（每天一次＝今天還沒看過）；好幾則時挑開始日期最新的（同一天挑清單後面的） */
 function annPick(cfg, ctx) {
   var seen = ctx.seen || {};
   return annList(cfg).filter(function (a) {
-    if (!annLive(a, ctx.today) || !annFor(a, ctx.sid, ctx.gids)) return false;
+    if (a.must || !annLive(a, ctx.today) || !annFor(a, ctx.sid, ctx.gids)) return false;
     var s = seen[a.id];
     return a.freq === 'daily' ? s !== ctx.today : !s;
   }).reduce(function (best, a) { return !best || a.start >= best.start ? a : best; }, null);

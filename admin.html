@@ -904,7 +904,7 @@ function bindGrpSet(root){
 
 /* ───────── 我的彈跳公告 ───────── */
 const ANN_LANGS = [['es', '西文'], ['en', '英文'], ['zh', '中文']];
-const annBlank = () => ({ id: 'a' + Date.now().toString(36), name: '', on: true, start: todayTw(), end: '', to: { all: true, gids: [], sids: [] }, freq: 'once',
+const annBlank = () => ({ id: 'a' + Date.now().toString(36), name: '', on: true, start: todayTw(), end: '', to: { all: true, gids: [], sids: [] }, freq: 'once', must: false,
   title: { es: '', en: '', zh: '' }, body: { es: '', en: '', zh: '' }, btn: { es: '', en: '', zh: '' }, url: '' });
 /* 編輯用的複本，缺的欄位補齊 */
 const annCopy = a => { const b = annBlank(), c = JSON.parse(JSON.stringify(a)); ['to', 'title', 'body', 'btn'].forEach(k => c[k] = Object.assign(b[k], c[k] || {})); return Object.assign(b, c); };
@@ -940,8 +940,10 @@ function annFormHtml(using){
       ${a.to.all ? '' : `${gs.length ? `<div class="small muted">群組（之後加入的人也看得到）</div><div class="picks">${gs.map(g => chk('gids', g.id, g.name)).join('')}</div>` : ''}
         <div class="small muted">學生</div><div class="picks">${stu.map(id => chk('sids', id, students[id].name)).join('') || '<span class="muted small">沒有可以選的學生</span>'}</div>`}</div>
     <div class="annsec"><b>多久跳一次</b>
+      <label class="annr"><input type="checkbox" data-amust ${a.must ? 'checked' : ''}> ⭐ 特殊公告（一定跳）</label>
+      ${a.must ? '<div class="muted small">期間內，學生每次打開日誌都跳一次，排在所有公告最前面；「不用日誌」的學生也看得到。</div>' : `
       <label class="annr"><input type="radio" name="annFreq" value="once" ${a.freq !== 'daily' ? 'checked' : ''}> 每人看一次</label>
-      <label class="annr"><input type="radio" name="annFreq" value="daily" ${a.freq === 'daily' ? 'checked' : ''}> 每天一次</label></div>
+      <label class="annr"><input type="radio" name="annFreq" value="daily" ${a.freq === 'daily' ? 'checked' : ''}> 每天一次</label>`}</div>
     <div class="annsec"><b>內容</b><div class="muted small">空一行分段；**文字** 會變粗體。學生的語言沒填，就顯示西文。</div>
       ${lf(ANN_LANGS[0])}
       <details class="nd" id="annMore" ${more || annMoreOpen ? 'open' : ''}><summary>英文、中文（可以不填，中文只打一次，繁簡自動轉）</summary>${lf(ANN_LANGS[1])}${lf(ANN_LANGS[2])}</details>
@@ -956,12 +958,12 @@ function annAdminHtml(using){
   let body;
   if(!annLoaded) body = '<div class="muted">載入中…</div>';
   else if(annEdit) body = annFormHtml(using);
-  else body = list.map(a => `<div class="annitem" data-aid="${esc(a.id)}"><div><b>${esc(a.name)}</b>　<span class="small">${annState(a)}</span></div>
-      <div class="muted small">${esc(a.start)} ～ ${esc(a.end || '不限')}｜${a.freq === 'daily' ? '每天一次' : '每人一次'}｜給：${esc(annWho(a))}</div>
+  else body = list.map(a => `<div class="annitem" data-aid="${esc(a.id)}"><div><b>${a.must ? '⭐ ' : ''}${esc(a.name)}</b>　<span class="small">${annState(a)}</span></div>
+      <div class="muted small">${esc(a.start)} ～ ${esc(a.end || '不限')}｜${a.must ? '每次打開都跳' : a.freq === 'daily' ? '每天一次' : '每人一次'}｜給：${esc(annWho(a))}</div>
       <div class="row annbtns"><button class="tiny quiet" data-ann="pv">預覽</button><button class="tiny quiet" data-ann="edit">編輯</button><button class="tiny quiet" data-ann="copy">複製</button><button class="tiny quiet" data-ann="toggle">${a.on === false ? '啟用' : '停用'}</button><button class="tiny quiet" data-ann="del">刪除</button></div></div>`).join('')
     || '<div class="muted small">還沒有公告。</div>';
   return `<div class="card" id="annCard"><div class="row annhead"><h2>我的彈跳公告</h2>${annLoaded && !annEdit ? '<button class="tiny" data-ann="new">＋ 新增</button>' : ''}</div>
-    ${helpBox('ann1', '學生進頁面時會跳出公告，那一次就不跳練習題。關掉「彈跳視窗」的學生也看得到你指定給他的公告；標「不用日誌」的看不到。<br>「每人看一次」記在學生的手機或電腦上，換裝置會再看到一次。改內容不會讓看過的人重看，要重看請按「複製」，改好後啟用。<br>同時有好幾則時，一次只跳一則（開始日期新的先）。<br><b>不要寫學費、個人狀況等私事</b>：就算只發給一位學生，其他登入的人在技術上仍讀得到。私事請用私訊。')}
+    ${helpBox('ann1', '學生進頁面時會跳出公告，那一次就不跳練習題。關掉「彈跳視窗」的學生也看得到你指定給他的公告；標「不用日誌」的看不到（特殊公告除外）。<br><b>⭐ 特殊公告</b>：期間內每次打開日誌都跳；有好幾則就關一則接下一則，一般公告下次再跳。<br>「每人看一次」記在學生的手機或電腦上，換裝置會再看到一次。改內容不會讓看過的人重看，要重看請按「複製」，改好後啟用。<br>同時有好幾則時，一次只跳一則（開始日期新的先）。<br><b>不要寫學費、個人狀況等私事</b>：就算只發給一位學生，其他登入的人在技術上仍讀得到。私事請用私訊。')}
     ${msg}${body}</div>`;
 }
 function annPvClose(){ if(annPv){ annPv.remove(); annPv = null; } }
@@ -1014,6 +1016,7 @@ function bindAnn(root, using){
       const [k, l] = el.dataset.af.split('.'); if(l) annEdit[k][l] = el.value; else annEdit[k] = el.value;
     }));
     card.querySelectorAll('[name=annAll]').forEach(el => el.onchange = () => { annEdit.to.all = el.value === '1'; render(); });
+    const mu = card.querySelector('[data-amust]'); if(mu) mu.onchange = () => { annEdit.must = mu.checked; render(); };
     card.querySelectorAll('[name=annFreq]').forEach(el => el.onchange = () => { annEdit.freq = el.value; });
     card.querySelectorAll('[data-ato]').forEach(el => el.onchange = () => {
       const k = el.dataset.ato, set = annEdit.to[k].filter(x => x !== el.value); if(el.checked) set.push(el.value); annEdit.to[k] = set;
