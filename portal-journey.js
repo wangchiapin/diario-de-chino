@@ -119,17 +119,39 @@ var JY_LOOKS = [
   { id: 'boy', skin: '#d9a577', hairc: '#20150f', shirt: '#5f7fb0', long: false }
 ];
 function jyAvatarClean(a) { return { g: a && a.g === 1 ? 1 : 0 }; }
-/* 以腳底中心為 (0,0) 的 SVG 群組 */
-function jyAvatarG(av) {
-  var a = JY_LOOKS[jyAvatarClean(av).g], skin = a.skin, hc = a.hairc, o = '<ellipse cy="2" rx="24" ry="7" fill="#0003"/>';
-  if (a.long) o += '<path d="M-31-62Q-36-100 0-100Q36-100 31-62L33-26Q0-16-33-26Z" fill="' + hc + '"/>';
-  o += '<rect x="-13" y="-14" width="10" height="16" rx="4" fill="' + skin + '"/><rect x="3" y="-14" width="10" height="16" rx="4" fill="' + skin + '"/>' +
-    '<rect x="-18" y="-40" width="36" height="30" rx="12" fill="' + a.shirt + '"/><circle cy="-66" r="28" fill="' + skin + '"/>' +
-    '<path d="M-29-64Q-32-98 0-96Q32-98 29-64Q18-82 4-84Q-10-70-29-64Z" fill="' + hc + '"/>' +
-    '<circle cx="-10" cy="-62" r="3.6" fill="#2b221c"/><circle cx="10" cy="-62" r="3.6" fill="#2b221c"/><path d="M-6-51Q0-45 6-51" stroke="#2b221c" stroke-width="2.4" fill="none" stroke-linecap="round"/>';
-  return o;
+/* 老師指定的 Q 版人物（roster 的 jyChar 欄位），圖是 journey-img/char-代號-姿勢.webp。代號和檔名不放學生名字 */
+var JY_CHARS = ['c1', 'c2', 'c3', 'c4'];
+var JY_POSES = ['front', 'cheer', 'back'];   // 正面微笑、歡呼、背面
+function jyCharClean(c) { return JY_CHARS.indexOf(c) >= 0 ? c : ''; }
+function jyCharSrc(c, pose) { return 'journey-img/char-' + c + '-' + (JY_POSES.indexOf(pose) >= 0 ? pose : 'front') + '.webp'; }
+/* 以腳底中心為 (0,0) 的 SVG 群組。有指定 Q 版人物就用圖，沒有就畫基本款 */
+function jyAvatarG(av, pose, chr) {
+  var o = '<ellipse cy="2" rx="24" ry="7" fill="#0003"/>';
+  if (jyCharClean(chr)) return o + '<image href="' + jyCharSrc(chr, pose) + '" x="-40" y="-112" width="80" height="116" preserveAspectRatio="xMidYMax meet"/>';
+  var a = JY_LOOKS[jyAvatarClean(av).g], skin = a.skin, hc = a.hairc, back = pose === 'back';
+  var arm = function (d) { return '<path d="' + d + '" fill="none" stroke="' + skin + '" stroke-width="8" stroke-linecap="round"/>'; };
+  if (a.long && !back) o += '<path d="M-31-62Q-36-100 0-100Q36-100 31-62L33-26Q0-16-33-26Z" fill="' + hc + '"/>';
+  o += '<rect x="-13" y="-14" width="10" height="16" rx="4" fill="' + skin + '"/><rect x="3" y="-14" width="10" height="16" rx="4" fill="' + skin + '"/>';
+  if (pose === 'cheer') o += arm('M-14-32L-34-56') + arm('M14-32L34-56');
+  o += '<rect x="-18" y="-40" width="36" height="30" rx="12" fill="' + a.shirt + '"/><circle cy="-66" r="28" fill="' + skin + '"/>';
+  if (back) return o + (a.long ? '<path d="M-31-62Q-36-100 0-100Q36-100 31-62L30-38Q0-28-30-38Z" fill="' + hc + '"/>'
+    : '<path d="M-29-66Q-30-98 0-97Q30-98 29-66Q28-48 14-45L-14-45Q-28-48-29-66Z" fill="' + hc + '"/>');
+  o += '<path d="M-29-64Q-32-98 0-96Q32-98 29-64Q18-82 4-84Q-10-70-29-64Z" fill="' + hc + '"/>' +
+    '<circle cx="-10" cy="-62" r="3.6" fill="#2b221c"/><circle cx="10" cy="-62" r="3.6" fill="#2b221c"/>';
+  return o + (pose === 'cheer' ? '<path d="M-8-52Q0-38 8-52Z" fill="#2b221c"/>' : '<path d="M-6-51Q0-45 6-51" stroke="#2b221c" stroke-width="2.4" fill="none" stroke-linecap="round"/>');
 }
-function jyAvatarSvg(av, h) { return '<svg class="jyav" viewBox="-40 -118 80 128" height="' + h + '" aria-hidden="true">' + jyAvatarG(av) + '</svg>'; }
+function jyAvatarSvg(av, h, pose, chr) { return '<svg class="jyav" viewBox="-40 -118 80 128" height="' + h + '" aria-hidden="true">' + jyAvatarG(av, pose, chr) + '</svg>'; }
+/* 沿折線 pts=[[x,y],…] 走了 t（0–1）時的位置 */
+function jyAlong(pts, t) {
+  var len = [], sum = 0, i;
+  for (i = 1; i < pts.length; i++) { len.push(Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); sum += len[i - 1]; }
+  var left = Math.max(0, Math.min(1, t)) * sum;
+  for (i = 0; i < len.length; i++) {
+    if (left <= len[i] && len[i]) { var f = left / len[i]; return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f]; }
+    left -= len[i];
+  }
+  return pts[pts.length - 1].slice();
+}
 
 /* ───── 地圖 ───── */
 var JY_GAP = 170, JY_W = 390;
@@ -155,7 +177,7 @@ function jyTree(x, y) { return '<g transform="translate(' + x + ',' + y + ')"><e
 function jyChest(x, y, open) {
   return '<g transform="translate(' + x + ',' + y + ')"><image href="' + (open ? 'journey-img/chest-open.webp' : 'journey-img/chest.webp') + '" x="-27" y="-40" width="54" height="44"/></g>';
 }
-/* o = { score, avatar, name, goal, opened:[開過的站號] }。回傳 SVG；人物外面包 id="jyMe"，寶箱帶 data-chest="站號"（只有到過的能按）；沒開的會發亮，開過的是打開的樣子 */
+/* o = { score, avatar, chr, name, goal, opened:[開過的站號] }。回傳 SVG；人物外面包 id="jyMe"，寶箱帶 data-chest="站號"（只有到過的能按）；沒開的會發亮，開過的是打開的樣子 */
 function jyMapSvg(o) {
   var sc = o.score, st = sc.station, lo = Math.max(0, st - 8), hi = st + 3, H = (hi - lo) * JY_GAP + 230;
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
@@ -181,7 +203,10 @@ function jyMapSvg(o) {
   // 人物在本站和下一站中間，依分數比例；剛到站時站在寶箱旁邊一點
   var f = 0.12 + 0.76 * (sc.into / JY_STEP), x = jyX(st) + (jyX(st + 1) - jyX(st)) * f, yy = Y(st) - JY_GAP * f;
   var nm = String(o.name || '').slice(0, 14);
-  s += '<g id="jyMe" transform="translate(' + x.toFixed(1) + ',' + yy.toFixed(1) + ')">' + jyAvatarG(o.avatar) +
+  // 打開時的走路路線：從上一站經過本站走到現在的位置
+  var walk = (st > lo ? [[jyX(st - 1), Y(st - 1)]] : []).concat([[jyX(st), Y(st)], [+x.toFixed(1), +yy.toFixed(1)]]);
+  s += '<g id="jyMe" transform="translate(' + x.toFixed(1) + ',' + yy.toFixed(1) + ')" data-walk="' + JSON.stringify(walk) + '">' +
+    '<g class="jyfront">' + jyAvatarG(o.avatar, 'front', o.chr) + '</g><g class="jyback" style="display:none">' + jyAvatarG(o.avatar, 'back', o.chr) + '</g>' +
     (nm ? '<rect x="-40" y="7" width="80" height="18" rx="9" fill="#fff"/><text y="20" font-size="11" text-anchor="middle" fill="#3b372f">' + esc(nm) + '</text>' : '') + '</g>';
   return s + '</svg>';
 }

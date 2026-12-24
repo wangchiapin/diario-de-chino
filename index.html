@@ -308,6 +308,7 @@ button.link{background:none;border:0;color:var(--accent);font:inherit;font-size:
 .jybadge{display:inline-block;background:var(--accent-soft);border-radius:12px;padding:2px 10px;margin:4px 6px 0 0;font-size:14px}
 .jypop{position:fixed;left:16px;right:16px;bottom:24px;max-width:528px;margin:0 auto;z-index:40;box-shadow:0 6px 24px #0004;text-align:center}
 .jypop .zh{font-size:28px}
+.jywin{display:flex;align-items:center;justify-content:center;gap:14px}
 .jytab{position:fixed;right:0;top:34%;z-index:25;width:36px;padding:8px 2px 10px;display:flex;flex-direction:column;align-items:center;gap:6px;border:none;border-radius:12px 0 0 12px;background:var(--done);color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer;box-shadow:-2px 2px 10px rgba(60,40,30,.2)}
 .jytab svg{width:28px;height:auto;background:#fff;border-radius:8px}
 .jytab .t{writing-mode:vertical-rl;letter-spacing:2px;line-height:1.2}
@@ -903,9 +904,10 @@ function renderHome(root){
 }
 
 /* ───────── 我的旅程（分數、地圖、Q 版人物）：只給一對一學生 ───────── */
-let journeyOpen = false, jyDoc = null, jyState = '', jyWallMine = [], jyChestN = 0, jyNew = false, jyBook = false, jyEdit = false, jyHow = false, jyMsg = '', jyScrollPending = false, jyTopPending = false, jySlide = false, jyPulseT = 0;
+let jyWalkT = 0, jyWalkRaf = 0, journeyOpen = false, jyDoc = null, jyState = '', jyWallMine = [], jyChestN = 0, jyNew = false, jyBook = false, jyEdit = false, jyHow = false, jyMsg = '', jyScrollPending = false, jyTopPending = false, jySlide = false, jyPulseT = 0;
 const JT = (k, p) => uiS(jyT(lang, k, p));
-function jyReset(){ journeyOpen = false; jyDoc = null; jyState = ''; jyWallMine = []; jyChestN = 0; jyBook = false; jyEdit = false; jyHow = false; jyMsg = ''; }
+const jyChr = () => jyCharClean(rosterData && rosterData.jyChar);   // 老師指定的 Q 版人物
+function jyReset(){ jyWalkT = 0; journeyOpen = false; jyDoc = null; jyState = ''; jyWallMine = []; jyChestN = 0; jyBook = false; jyEdit = false; jyHow = false; jyMsg = ''; }
 // 規則還沒貼（讀不到）就整個不顯示，其他功能照常
 async function loadJourney(){
   if(jyState || !studentDoc || gid() || !studentId) return;
@@ -956,17 +958,29 @@ function jySideHtml(){
   const gone = (Date.now() - jyPulseT) / 1000, hop = dot && gone < 6;
   return `<div class="jyside">${journeyOpen
     ? `<div class="jyveil" id="jyVeil"></div><div class="jydrawer${jySlide ? ' slide' : ''}" id="jyDrawer" role="dialog" aria-label="${esc(JT('title'))}"></div>`
-    : `<button class="jytab${hop ? ' hop' : ''}" id="jyGo"${hop ? ` style="animation-delay:-${gone.toFixed(2)}s"` : ''} aria-label="${esc(JT('title'))} · ${esc(JT('station', { n: st.station }))}">${jyAvatarSvg(jyDoc.avatar, 34)}<span class="t">${esc(JT('title'))}</span><span class="n">${st.station}</span>${dot ? '<i class="dot"></i>' : ''}</button>`}</div>`;
+    : `<button class="jytab${hop ? ' hop' : ''}" id="jyGo"${hop ? ` style="animation-delay:-${gone.toFixed(2)}s"` : ''} aria-label="${esc(JT('title'))} · ${esc(JT('station', { n: st.station }))}">${jyAvatarSvg(jyDoc.avatar, 34, 'front', jyChr())}<span class="t">${esc(JT('title'))}</span><span class="n">${st.station}</span>${dot ? '<i class="dot"></i>' : ''}</button>`}</div>`;
 }
 function jyClose(){ journeyOpen = false; jyChestN = 0; render(); }
 function bindJySide(root, keep){
-  const b = root.querySelector('#jyGo'); if(b) b.onclick = () => { journeyOpen = true; jySlide = true; jyChestN = 0; jyBook = false; jyEdit = false; jyHow = false; jyScrollPending = true; render(); };
+  const b = root.querySelector('#jyGo'); if(b) b.onclick = () => { journeyOpen = true; jySlide = true; jyChestN = 0; jyBook = false; jyEdit = false; jyHow = false; jyScrollPending = true; jyWalkT = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : Date.now(); render(); };
   const d = root.querySelector('#jyDrawer'); if(!d) return;
   root.querySelector('#jyVeil').onclick = jyClose;
   renderJourney(d); jySlide = false;
   if(jyScrollPending){ jyScrollPending = false; const me = d.querySelector('#jyMe'); if(me) d.scrollTop += me.getBoundingClientRect().top - d.getBoundingClientRect().top - d.clientHeight / 2; }
   else d.scrollTop = jyTopPending ? 0 : keep;
   jyTopPending = false;
+  jyWalk();
+}
+/* 打開旅程時：背面沿路走到目前位置，走到了轉身。畫面中途重畫也接著走 */
+const JY_WALK_MS = 1800;
+function jyWalk(){
+  cancelAnimationFrame(jyWalkRaf);
+  const me = document.querySelector('#jyDrawer #jyMe'); if(!me || !jyWalkT) return;
+  const t = (Date.now() - jyWalkT) / JY_WALK_MS, p = jyAlong(JSON.parse(me.dataset.walk), t), done = t >= 1;
+  me.setAttribute('transform', `translate(${p[0].toFixed(1)},${p[1].toFixed(1)})`);
+  me.querySelector('.jyfront').style.display = done ? '' : 'none';
+  me.querySelector('.jyback').style.display = done ? 'none' : '';
+  if(done) jyWalkT = 0; else jyWalkRaf = requestAnimationFrame(jyWalk);
 }
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && journeyOpen) jyClose(); });
 function jyEditorHtml(){
@@ -979,15 +993,15 @@ function renderJourney(root){
   const ph = jyChestN ? jyCheer(jyChestN) : null, left = jyUnopened(s.station, jyDoc.chests);
   const album = jyAlbum(jyDoc.chests), medal = jyChestN ? jyBadge(jyChestN) : null;
   let py = ''; if(ph){ try{ py = ptWord(ph[0]) || ''; }catch(e){} if(!/[a-z]/i.test(py)) py = ''; }
-  root.innerHTML = `<div class="card jyhead"><b>${esc(JT('title'))}</b><button class="btn quiet" id="jyMeBtn">${esc(JT('me'))}</button><button class="btn quiet" id="jyBack" aria-label="${esc(JT('back'))}">✕</button></div>
-    ${jyEdit ? jyEditorHtml() : ''}${jyMsg ? `<div class="msg err">${esc(jyMsg)}</div>` : ''}
+  root.innerHTML = `<div class="card jyhead"><b>${esc(JT('title'))}</b>${jyChr() ? '' : `<button class="btn quiet" id="jyMeBtn">${esc(JT('me'))}</button>`}<button class="btn quiet" id="jyBack" aria-label="${esc(JT('back'))}">✕</button></div>
+    ${jyEdit && !jyChr() ? jyEditorHtml() : ''}${jyMsg ? `<div class="msg err">${esc(jyMsg)}</div>` : ''}
     <div class="card jytip"><img src="recap-img/cheer.webp" alt=""><div class="tx"><div class="jyrow"><b>${esc(JT('station', { n: s.station }))}</b><b>${esc(JT('pts', { n: s.total }))}</b></div><div class="muted">${esc(JT('left', { n: s.left, k: s.station + 1 }))}</div><div><b>⭐ ${esc(JT('power'))} ${jyDoc.chests.length}</b></div>${goalText ? `<div>🎯 ${esc(JT('goal'))}: ${escRaw(goalText)}</div>` : ''}</div></div>
     ${left.length ? `<button class="btn" id="jyNext" style="width:100%;margin-bottom:12px">🎁 ${esc(JT('chestsLeft', { n: left.length }))}</button>` : ''}
     <div class="card"><button class="link" id="jyBookBtn" aria-expanded="${jyBook}">🏅 ${esc(JT('album'))} ${album.filter(a => a.got).length}/${album.length} ${jyBook ? '▴' : '▾'}</button>${jyBook ? `<div class="jyalbum">${album.map((a, i) => jyBadgeHtml(i, a.got, a.gold)).join('')}</div>` : ''}</div>
-    ${jyMapSvg({ score: s, avatar: jyDoc.avatar, name: studentDoc.name, opened: jyDoc.chests })}
+    ${jyMapSvg({ score: s, avatar: jyDoc.avatar, chr: jyChr(), name: studentDoc.name, opened: jyDoc.chests })}
     ${badges.length ? `<div class="card"><h2>${esc(JT('badges'))}</h2>${badges.map(b => `<span class="jybadge">🏅 ${esc(JT(b[0], { n: b[1] }))}</span>`).join('')}</div>` : ''}
     <div class="card"><button class="link" id="jyHowBtn" aria-expanded="${jyHow}">${esc(JT('how'))} ${jyHow ? '▴' : '▾'}</button>${jyHow ? Object.keys(JY_PTS).map(k => `<div class="jyrow"><span>${esc(JT(k, { m: JY_REVIEW_MIN }))}</span><b>+${JY_PTS[k]}</b></div>`).join('') : ''}</div>
-    ${ph ? `<div class="card jypop" role="dialog">${jyNew ? `<div><b>⭐ ${esc(JT('plus'))}</b></div>` : ''}${jyBadgeHtml(medal.i, true, medal.gold)}<div class="zh">${esc(zhConv(ph[0]))}</div><div class="muted">${escRaw(py)}</div><div>${escRaw(lang === 'en' ? ph[2] : ph[1])}</div><div style="margin-top:10px">${canSpeak() ? `<button class="btn quiet" id="jySay">🔊</button> ` : ''}<button class="btn" id="jyShut">${esc(JT('close'))}</button></div></div>` : ''}`;
+    ${ph ? `<div class="card jypop" role="dialog">${jyNew ? `<div><b>⭐ ${esc(JT('plus'))}</b></div>` : ''}<div class="jywin">${jyAvatarSvg(jyDoc.avatar, 118, 'cheer', jyChr())}${jyBadgeHtml(medal.i, true, medal.gold)}</div><div class="zh">${esc(zhConv(ph[0]))}</div><div class="muted">${escRaw(py)}</div><div>${escRaw(lang === 'en' ? ph[2] : ph[1])}</div><div style="margin-top:10px">${canSpeak() ? `<button class="btn quiet" id="jySay">🔊</button> ` : ''}<button class="btn" id="jyShut">${esc(JT('close'))}</button></div></div>` : ''}`;
   const on = (id, f) => { const e = root.querySelector('#' + id); if(e) e.onclick = f; };
   on('jyBack', jyClose);
   on('jyMeBtn', () => { jyEdit = !jyEdit; jyTopPending = true; render(); });

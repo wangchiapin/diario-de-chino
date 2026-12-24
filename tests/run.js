@@ -1218,6 +1218,12 @@ test('人物設定：不合理的值改回預設；四種語言文字齊全', ()
   assert.strictEqual(J(C('jyAvatarClean')({ skin: 99, hair: 2 })), J({ g: 0 }));   // 舊的造型設定一律當女生
   assert.strictEqual(J(C('jyAvatarClean')({ g: 1 })), J({ g: 1 }));
   assert.strictEqual(J(C('jyAvatarClean')({ g: '1' })), J({ g: 0 }));
+  assert.strictEqual(C('jyCharClean')('c2'), 'c2');
+  assert.strictEqual(C('jyCharClean')('c9'), '');
+  assert.strictEqual(C('jyCharSrc')('c1', 'xx'), 'journey-img/char-c1-front.webp');
+  assert.strictEqual(J(C('jyAlong')([[0, 0], [0, 10], [10, 10]], 0.75)), J([5, 10]));
+  assert.strictEqual(J(C('jyAlong')([[0, 0], [0, 10]], 2)), J([0, 10]));
+  assert.strictEqual(J(C('jyAlong')([[3, 4], [3, 4]], 0.5)), J([3, 4]));
   const keys = Object.keys(ctx.JY_I18N.es).sort();
   ['en', 'tc', 'sc'].forEach(l => assert.strictEqual(J(Object.keys(ctx.JY_I18N[l]).sort()), J(keys)));
 });
