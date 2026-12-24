@@ -20,6 +20,7 @@ vm.runInContext(fs.readFileSync(path.join(root, 'portal-card.js'), 'utf8'), ctx)
 vm.runInContext(fs.readFileSync(path.join(root, 'portal-survey.js'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'portal-pinyin.js'), 'utf8') + ';this.symToZhuyin = symToZhuyin;', ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'portal-theme.js'), 'utf8'), ctx);
+vm.runInContext(fs.readFileSync(path.join(root, 'portal-journey.js'), 'utf8'), ctx);
 const C = name => ctx[name];
 const J = x => JSON.stringify(JSON.parse(JSON.stringify(x)));
 
@@ -1196,6 +1197,29 @@ test('抽字：沒抽過的優先，不夠才補最久以前的；不會重複',
 test('例句：只挑含這個字的，不重複', () => {
   const e = { zh: '因為下雨了。' }, sums = [{ points: [{ ex: [e, { zh: '我吃飯。' }] }] }, { points: [{ ex: [e] }] }];
   assert.strictEqual(C('cardExamples')(sums, '下雨').length, 1);
+});
+
+console.log('\n我的旅程');
+test('分數：上課、作業、複習、測驗、問卷、留言；每 50 分一站', () => {
+  const d = Date.parse('2026-12-21T10:00:00+08:00');   // 週一
+  const r = C('jyScore')({ taught: 3, hw: { a: { status: 'submitted' }, b: { status: 'graded' }, c: { status: 'todo' } }, sv: { q: { status: 'submitted' } },
+    days: ['2026-12-01', '2026-12-01', '2026-12-02'], tests: [{ ts: d }, { ts: d + 1000 }], wall: [{ ts: d }, { ts: d + 6 * 86400000 }, { ts: d + 7 * 86400000 }] });
+  assert.strictEqual(r.total, 30 + 20 + 6 + 10 + 5 + 4);
+  assert.deepStrictEqual([r.station, r.into, r.left], [1, 25, 25]);
+});
+test('里程碑', () => {
+  assert.strictEqual(J(C('jyBadges')(60, '2026-06-24', '2026-12-23')), J([['lessons', 10], ['lessons', 50]]));
+  assert.strictEqual(J(C('jyBadges')(0, '2025-12-23', '2026-12-23')), J([['years', 1]]));
+});
+test('人物設定：不合理的值改回預設；四種語言文字齊全', () => {
+  assert.strictEqual(J(C('jyBadge')(20)), J({ i: 19, gold: false }));
+  assert.strictEqual(J(C('jyBadge')(21)), J({ i: 0, gold: true }));
+  assert.strictEqual(J(C('jyAlbum')([2, 22]).slice(0, 3)), J([{ got: false, gold: false }, { got: true, gold: true }, { got: false, gold: false }]));
+  assert.strictEqual(J(C('jyAvatarClean')({ skin: 99, hair: 2 })), J({ g: 0 }));   // 舊的造型設定一律當女生
+  assert.strictEqual(J(C('jyAvatarClean')({ g: 1 })), J({ g: 1 }));
+  assert.strictEqual(J(C('jyAvatarClean')({ g: '1' })), J({ g: 0 }));
+  const keys = Object.keys(ctx.JY_I18N.es).sort();
+  ['en', 'tc', 'sc'].forEach(l => assert.strictEqual(J(Object.keys(ctx.JY_I18N[l]).sort()), J(keys)));
 });
 
 console.log('\n' + (failed ? '有 ' + failed + ' 項沒通過（通過 ' + passed + ' 項）' : '全部通過（' + passed + ' 項）') + '\n');
