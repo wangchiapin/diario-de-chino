@@ -118,7 +118,10 @@ var JY_LOOKS = [
   { id: 'girl', skin: '#efc39b', hairc: '#4a2f1e', shirt: '#d9695f', long: true },
   { id: 'boy', skin: '#d9a577', hairc: '#20150f', shirt: '#5f7fb0', long: false }
 ];
-function jyAvatarClean(a) { return { g: a && a.g === 1 ? 1 : 0 }; }
+// own=true：學生自己選過。舊資料沒有 own，但存的是男生就一定是自己選的（預設是女生）
+function jyAvatarClean(a) { var g = a && a.g === 1 ? 1 : 0; return g === 1 || (a && a.own === true) ? { g: g, own: true } : { g: g }; }
+/* 實際顯示的基本款：學生選過就用他的，沒選過用老師在後台設的性別（roster 的 jyChar 是 'girl'／'boy'） */
+function jyLook(av, chr) { var a = jyAvatarClean(av); return !a.own && (chr === 'girl' || chr === 'boy') ? { g: chr === 'boy' ? 1 : 0 } : a; }
 /* 老師指定的 Q 版人物（roster 的 jyChar 欄位），圖是 journey-img/char-代號-姿勢.webp。代號和檔名不放學生名字 */
 var JY_CHARS = ['c1', 'c2', 'c3', 'c4', 'c5'];
 var JY_POSES = ['front', 'cheer', 'back'];   // 正面微笑、歡呼、背面

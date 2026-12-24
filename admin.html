@@ -268,6 +268,7 @@ details.mFold>summary::-webkit-details-marker{display:none}
 }
 .jycell{display:flex;align-items:center;gap:6px}
 .jycell img{height:44px;width:auto}
+.jycell svg{flex:none;width:28px;height:44px}
 </style>
 </head>
 <body>
@@ -658,11 +659,12 @@ function grpMemberRows(sids){
       <td class="acts">${s.group ? `${emBtns(id)}<button class="rowbtn mLink">連一對一</button><button class="rowbtn mDel">刪除</button>` : `<a class="rowbtn pv" href="index.html?preview=${encodeURIComponent(id)}" target="_blank" rel="noopener">預覽</a><button class="rowbtn mUnlink">取消連結</button>`}</td></tr>${s.group && linkOpen === id ? linkBoxHtml(id) : ''}`;
   }).join('');
 }
-/* 「我的旅程」人物：基本款（學生自己選男女）或指定的 Q 版 */
+/* 「我的旅程」人物：基本款的男女（學生之後自己改過就以他的為準）或指定的 Q 版 */
 function jyCharCell(r){
   if(!r) return '<td class="jyc nosub"><span class="muted small">—</span></td>';
   const c = jyCharClean(r.jyChar);
-  return `<td class="jyc"><div class="jycell">${c ? `<img src="${jyCharSrc(c)}" alt="">` : ''}<select class="jySel" aria-label="旅程人物" title="學生「我的旅程」裡的人物"><option value="">基本款</option>${JY_CHARS.map((x, i) => `<option value="${x}"${c === x ? ' selected' : ''}>Q版 ${i + 1}</option>`).join('')}</select></div></td>`;
+  const g = r.jyChar === 'girl' ? 0 : r.jyChar === 'boy' ? 1 : -1;
+  return `<td class="jyc"><div class="jycell">${c ? `<img src="${jyCharSrc(c)}" alt="">` : g >= 0 ? jyAvatarSvg({ g }, 44) : ''}<select class="jySel" aria-label="旅程人物" title="學生「我的旅程」裡的人物；基本款的男女，學生自己改過就以他的為準"><option value="">未指定</option>${[['girl', '基本款・女生'], ['boy', '基本款・男生']].map(([v, t]) => `<option value="${v}"${r.jyChar === v ? ' selected' : ''}>${t}</option>`).join('')}${JY_CHARS.map((x, i) => `<option value="${x}"${c === x ? ' selected' : ''}>Q版 ${i + 1}</option>`).join('')}</select></div></td>`;
 }
 /* 學生、群組兩個分頁共用的電子郵件欄和「編輯／預覽」按鈕 */
 function emCell(id, r, m){

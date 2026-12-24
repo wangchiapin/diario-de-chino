@@ -262,7 +262,7 @@ def journey_tests(browser, base):
     for g in (1, 0, 1):
         if page.locator('[data-jg]').count() == 0: page.click('#jyMeBtn')
         page.click('[data-jg="%d"]' % g); page.wait_for_timeout(100)
-        check('選%s有存到雲端、選單收起來' % ('女生', '男生')[g], page.evaluate("window.__fb.store[%r]['avatar']" % J) == {'g': g} and page.locator('[data-jg]').count() == 0)
+        check('選%s有存到雲端、選單收起來' % ('女生', '男生')[g], page.evaluate("window.__fb.store[%r]['avatar']" % J) == {'g': g, 'own': True} and page.locator('[data-jg]').count() == 0)
     check('存的欄位沒變', sorted(page.evaluate("Object.keys(window.__fb.store[%r])" % J)) == ['avatar', 'chests', 'days', 'updatedAt', 'v'])
     for code, word in [('es', 'Mi camino'), ('en', 'My journey'), ('sc', '我的旅程')]:
         page.click('#jyBack'); page.click('#langBar button[data-l=%s]' % code); page.wait_for_timeout(150); page.click('#jyGo'); page.wait_for_timeout(350)
@@ -311,12 +311,26 @@ def journey_tests(browser, base):
     page.goto(base + 'admin.html'); page.wait_for_timeout(300)
     page.fill('#em', 't@example.com'); page.fill('#pw', 'secret1'); page.click('#go'); page.wait_for_timeout(600)
     sel = 'tr[data-id=s1] .jySel'; R = 'portal/%s/roster/s1' % TID
-    check('後台：旅程人物選單有基本款和五個 Q 版', page.locator(sel + ' option').count() == 6 and page.input_value(sel) == '')
+    check('後台：旅程人物選單有未指定、女生、男生和五個 Q 版', page.locator(sel + ' option').count() == 8 and page.input_value(sel) == '')
     page.select_option(sel, 'c3'); page.wait_for_timeout(200)
     check('後台：選了 Q 版有存、有縮圖，其他資料還在', page.evaluate("window.__fb.store[%r]" % R).get('jyChar') == 'c3' and page.evaluate("window.__fb.store[%r]['email']" % R) == 'pedro@example.com' and page.get_attribute('tr[data-id=s1] .jycell img', 'src') == 'journey-img/char-c3-front.webp')
     page.select_option(sel, ''); page.wait_for_timeout(200)
     check('後台：可以改回基本款', page.evaluate("window.__fb.store[%r]['jyChar']" % R) == '' and page.locator('tr[data-id=s1] .jycell img').count() == 0)
+    page.select_option(sel, 'boy'); page.wait_for_timeout(200)
+    check('後台：可以先設成男生，有存、有小圖', page.evaluate("window.__fb.store[%r]['jyChar']" % R) == 'boy' and page.locator('tr[data-id=s1] .jycell svg.jyav').count() == 1 and page.input_value(sel) == 'boy')
     check('後台沒有錯誤訊息', not errs, errs); ctx.close()
+    # 老師先設性別：學生沒選過就照老師的，選過就照自己的
+    for av, want, name in [(None, 1, '沒選過：照老師設的男生'), ({'g': 0}, 1, '舊資料的預設女生：照老師設的男生'), ({'g': 0, 'own': True}, 0, '自己選過女生：照學生的')]:
+        extra = {'portal/%s/roster/s1' % TID: {'email': 'pedro@example.com', 'name': 'Pedro', 'nudge': {'on': False}, 'jyChar': 'boy'}}
+        if av: extra[J] = {'v': 1, 'avatar': av, 'days': [], 'chests': [], 'updatedAt': 1}
+        ctx, page, errs = new_page(browser, base_state(extra))
+        page.add_init_script("localStorage.setItem('dc.lang','tc');"); login(page)
+        page.click('#jyGo'); page.wait_for_timeout(350); page.click('#jyMeBtn')
+        check(name, page.locator('[data-jg="%d"].on' % want).count() == 1 and not errs, errs)
+        if not av:
+            page.click('[data-jg="0"]'); page.wait_for_timeout(150); page.click('#jyMeBtn')
+            check('學生改成女生後，以自己的為準', page.locator('[data-jg="0"].on').count() == 1 and page.evaluate("window.__fb.store[%r]['avatar']" % J) == {'g': 0, 'own': True})
+        ctx.close()
     ctx, page, errs = new_page(browser, base_state())
     page.add_init_script("window.__fb.denyGet = ['/journey/'];"); login(page)
     check('規則還沒貼：整個不顯示，首頁照常', page.locator('#jyGo').count() == 0 and 'Pedro' in page.inner_text('#app') and not errs, errs); ctx.close()

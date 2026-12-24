@@ -1216,7 +1216,11 @@ test('人物設定：不合理的值改回預設；四種語言文字齊全', ()
   assert.strictEqual(J(C('jyBadge')(21)), J({ i: 0, gold: true }));
   assert.strictEqual(J(C('jyAlbum')([2, 22]).slice(0, 3)), J([{ got: false, gold: false }, { got: true, gold: true }, { got: false, gold: false }]));
   assert.strictEqual(J(C('jyAvatarClean')({ skin: 99, hair: 2 })), J({ g: 0 }));   // 舊的造型設定一律當女生
-  assert.strictEqual(J(C('jyAvatarClean')({ g: 1 })), J({ g: 1 }));
+  assert.strictEqual(J(C('jyAvatarClean')({ g: 1 })), J({ g: 1, own: true }));
+  assert.strictEqual(J(C('jyLook')({ g: 0 }, 'boy')), J({ g: 1 }));
+  assert.strictEqual(J(C('jyLook')({ g: 0, own: true }, 'boy')), J({ g: 0, own: true }));
+  assert.strictEqual(J(C('jyLook')({ g: 1 }, 'girl')), J({ g: 1, own: true }));
+  assert.strictEqual(J(C('jyLook')(null, '')), J({ g: 0 }));
   assert.strictEqual(J(C('jyAvatarClean')({ g: '1' })), J({ g: 0 }));
   assert.strictEqual(C('jyCharClean')('c2'), 'c2');
   assert.strictEqual(C('jyCharClean')('c9'), '');

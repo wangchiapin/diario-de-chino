@@ -907,6 +907,7 @@ function renderHome(root){
 let jyFrom = null, jyWalkT = 0, jyWalkRaf = 0, journeyOpen = false, jyDoc = null, jyState = '', jyWallMine = [], jyChestN = 0, jyNew = false, jyBook = false, jyEdit = false, jyHow = false, jyMsg = '', jyScrollPending = false, jyTopPending = false, jySlide = false, jyPulseT = 0;
 const JT = (k, p) => uiS(jyT(lang, k, p));
 const jyChr = () => jyCharClean(rosterData && rosterData.jyChar);   // 老師指定的 Q 版人物
+const jyAv = () => jyLook(jyDoc.avatar, rosterData && rosterData.jyChar);   // 基本款的男女
 function jyReset(){ jyWalkT = 0; journeyOpen = false; jyDoc = null; jyState = ''; jyWallMine = []; jyChestN = 0; jyBook = false; jyEdit = false; jyHow = false; jyMsg = ''; }
 // 規則還沒貼（讀不到）就整個不顯示，其他功能照常
 async function loadJourney(){
@@ -958,7 +959,7 @@ function jySideHtml(){
   const gone = (Date.now() - jyPulseT) / 1000, hop = dot && gone < 6;
   return `<div class="jyside">${journeyOpen
     ? `<div class="jyveil" id="jyVeil"></div><div class="jydrawer${jySlide ? ' slide' : ''}" id="jyDrawer" role="dialog" aria-label="${esc(JT('title'))}"></div>`
-    : `<button class="jytab${hop ? ' hop' : ''}" id="jyGo"${hop ? ` style="animation-delay:-${gone.toFixed(2)}s"` : ''} aria-label="${esc(JT('title'))} · ${esc(JT('station', { n: st.station }))}">${jyAvatarSvg(jyDoc.avatar, 34, 'front', jyChr())}<span class="t">${esc(JT('title'))}</span><span class="n">${st.station}</span>${dot ? '<i class="dot"></i>' : ''}</button>`}</div>`;
+    : `<button class="jytab${hop ? ' hop' : ''}" id="jyGo"${hop ? ` style="animation-delay:-${gone.toFixed(2)}s"` : ''} aria-label="${esc(JT('title'))} · ${esc(JT('station', { n: st.station }))}">${jyAvatarSvg(jyAv(), 34, 'front', jyChr())}<span class="t">${esc(JT('title'))}</span><span class="n">${st.station}</span>${dot ? '<i class="dot"></i>' : ''}</button>`}</div>`;
 }
 function jyClose(){ journeyOpen = false; jyChestN = 0; render(); }
 function bindJySide(root, keep){
@@ -985,7 +986,7 @@ function jyWalk(){
 }
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && journeyOpen) jyClose(); });
 function jyEditorHtml(){
-  const g = jyDoc.avatar.g;
+  const g = jyAv().g;
   return `<div class="card"><div class="jyopt">${JY_LOOKS.map((l, i) => `<button data-jg="${i}" class="${g === i ? 'on' : ''}" aria-pressed="${g === i}">${jyAvatarSvg({ g: i }, 100)}<span>${esc(JT(l.id))}</span></button>`).join('')}</div></div>`;
 }
 function renderJourney(root){
@@ -1000,10 +1001,10 @@ function renderJourney(root){
     <div class="card jytip"><img src="recap-img/cheer.webp" alt=""><div class="tx"><div class="jyrow"><b>${esc(JT('station', { n: s.station }))}</b><b>${esc(JT('pts', { n: s.total }))}</b></div><div class="muted">${esc(JT('left', { n: s.left, k: s.station + 1 }))}</div><div><b>⭐ ${esc(JT('power'))} ${jyDoc.chests.length}</b></div>${goalText ? `<div>🎯 ${esc(JT('goal'))}: ${escRaw(goalText)}</div>` : ''}</div></div>
     ${left.length ? `<button class="btn" id="jyNext" style="width:100%;margin-bottom:12px">🎁 ${esc(JT('chestsLeft', { n: left.length }))}</button>` : ''}
     <div class="card"><button class="link" id="jyBookBtn" aria-expanded="${jyBook}">🏅 ${esc(JT('album'))} ${album.filter(a => a.got).length}/${album.length} ${jyBook ? '▴' : '▾'}</button>${jyBook ? `<div class="jyalbum">${album.map((a, i) => jyBadgeHtml(i, a.got, a.gold)).join('')}</div>` : ''}</div>
-    ${jyMapSvg({ score: s, from: jyFrom, avatar: jyDoc.avatar, chr: jyChr(), name: studentDoc.name, opened: jyDoc.chests })}
+    ${jyMapSvg({ score: s, from: jyFrom, avatar: jyAv(), chr: jyChr(), name: studentDoc.name, opened: jyDoc.chests })}
     ${badges.length ? `<div class="card"><h2>${esc(JT('badges'))}</h2>${badges.map(b => `<span class="jybadge">🏅 ${esc(JT(b[0], { n: b[1] }))}</span>`).join('')}</div>` : ''}
     <div class="card"><button class="link" id="jyHowBtn" aria-expanded="${jyHow}">${esc(JT('how'))} ${jyHow ? '▴' : '▾'}</button>${jyHow ? Object.keys(JY_PTS).map(k => `<div class="jyrow"><span>${esc(JT(k, { m: JY_REVIEW_MIN }))}</span><b>+${JY_PTS[k]}</b></div>`).join('') : ''}</div>
-    ${ph ? `<div class="card jypop" role="dialog">${jyNew ? `<div><b>⭐ ${esc(JT('plus'))}</b></div>` : ''}<div class="jywin">${jyAvatarSvg(jyDoc.avatar, 118, 'cheer', jyChr())}${jyBadgeHtml(medal.i, true, medal.gold)}</div><div class="zh">${esc(zhConv(ph[0]))}</div><div class="muted">${escRaw(py)}</div><div>${escRaw(lang === 'en' ? ph[2] : ph[1])}</div><div style="margin-top:10px">${canSpeak() ? `<button class="btn quiet" id="jySay">🔊</button> ` : ''}<button class="btn" id="jyShut">${esc(JT('close'))}</button></div></div>` : ''}`;
+    ${ph ? `<div class="card jypop" role="dialog">${jyNew ? `<div><b>⭐ ${esc(JT('plus'))}</b></div>` : ''}<div class="jywin">${jyAvatarSvg(jyAv(), 118, 'cheer', jyChr())}${jyBadgeHtml(medal.i, true, medal.gold)}</div><div class="zh">${esc(zhConv(ph[0]))}</div><div class="muted">${escRaw(py)}</div><div>${escRaw(lang === 'en' ? ph[2] : ph[1])}</div><div style="margin-top:10px">${canSpeak() ? `<button class="btn quiet" id="jySay">🔊</button> ` : ''}<button class="btn" id="jyShut">${esc(JT('close'))}</button></div></div>` : ''}`;
   const on = (id, f) => { const e = root.querySelector('#' + id); if(e) e.onclick = f; };
   on('jyBack', jyClose);
   on('jyMeBtn', () => { jyEdit = !jyEdit; jyTopPending = true; render(); });
@@ -1013,7 +1014,7 @@ function renderJourney(root){
   on('jySay', () => speakZh(ph[0]));
   on('jyNext', () => jyOpenChest(left[0]));
   root.querySelectorAll('[data-chest]').forEach(g => { const f = () => jyOpenChest(+g.dataset.chest); g.onclick = f; g.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); f(); } }; });
-  root.querySelectorAll('[data-jg]').forEach(b => b.onclick = () => { if(!PREVIEW){ jyDoc.avatar = { g: +b.dataset.jg }; jySave(); } jyEdit = false; jyScrollPending = true; render(); });
+  root.querySelectorAll('[data-jg]').forEach(b => b.onclick = () => { if(!PREVIEW){ jyDoc.avatar = { g: +b.dataset.jg, own: true }; jySave(); } jyEdit = false; jyScrollPending = true; render(); });
 }
 
 /* ───────── 學習分頁：上課紀錄、已學清單、複習、能力、教材 ───────── */
