@@ -1097,7 +1097,7 @@ function placeSave(rec){
 function placeHistHtml(){
   if(!placeHist || !placeHist.length) return '';
   const rows = placeAll ? placeHist : placeHist.slice(0, 3);
-  return `<div class="card abhist"><h2>${esc(LT('abTestHist'))}</h2>${rows.map(r => `<div class="row"><span>${r.reached ? 'TOCFL ' + esc(r.tocfl) + ' · ' : ''}${r.right}/${r.total}<span class="muted hsub"> · ${esc(fmtMs(r.ts))}</span></span><b>${esc(r.reached ? r.cefr : '<A1')}</b></div>`).join('')}${placeHist.length > 3 ? `<button class="btn quiet" id="plAll" style="margin-top:6px;padding:4px 14px;font-size:13px">${esc(placeAll ? LT('abHistLess') : LT('abHistAll', { n: placeHist.length }))}</button>` : ''}</div>`;
+  return `<div class="card abhist"><h2>${esc(LT('abTestHist'))}</h2>${rows.map(r => `<div class="row"><span>${r.reached && r.tocfl !== '—' ? 'TOCFL ' + esc(r.tocfl) + ' · ' : ''}${r.right}/${r.total}<span class="muted hsub"> · ${esc(fmtMs(r.ts))}</span></span><b>${esc(r.reached ? r.cefr : '<A1')}</b></div>`).join('')}${placeHist.length > 3 ? `<button class="btn quiet" id="plAll" style="margin-top:6px;padding:4px 14px;font-size:13px">${esc(placeAll ? LT('abHistLess') : LT('abHistAll', { n: placeHist.length }))}</button>` : ''}</div>`;
 }
 function renderPlacement(root){
   if(root.querySelector('#plBox')) return;   // 測驗進行中：背景更新不要把它重畫
@@ -1119,7 +1119,7 @@ function levelsHtml(tot){
     return `<div class="card center muted">${esc(T('loading'))}</div>`;
   }
   const L = learnLevels(tot.words, window.LEVELS_DATA, 0.75, 30, listDoc && listDoc.start);
-  const sets = [['TOCFL', L.tocfl, i => LT('abLvName', { n: i })], ['HSK 3.0（2021）', L.hsk, i => LT('abLvName', { n: i === 7 ? '7-9' : i })], ['CEFR', L.cefr, i => i]];
+  const sets = [['TOCFL', L.tocfl, i => i === 1 ? LT('abLvPre') : LT('abLvName', { n: i - 1 })], ['HSK 3.0（2021）', L.hsk, i => LT('abLvName', { n: i === 7 ? '7-9' : i })], ['CEFR', L.cefr, i => i]];
   const cards = gramHtml(tot) + sets.map(([name, r, nm]) => {
     const lv = r.levels, top = r.reached ? esc(nm(r.reached === undefined ? 0 : (name === 'CEFR' ? lv[r.reached - 1].lv : r.reached))) : esc(LT('abNone'));
     const head = !r.enough ? `<div class="muted">${esc(LT('abFew'))}</div>` : `<div class="row"><span>${esc(LT('abReached'))}</span><b>${top}</b></div>${r.learning ? `<div class="row"><span>${esc(LT('abLearning'))}</span><b>${esc(nm(name === 'CEFR' ? lv[r.learning - 1].lv : r.learning))}</b></div>` : ''}`;

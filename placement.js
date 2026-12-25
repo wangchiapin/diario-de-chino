@@ -1,12 +1,15 @@
 /* =====================================================================
    Diario de chino · 能力分級測驗（參考用，不是考試成績）
-   題庫：placement-bank.js（window.PLACEMENT_BANK）。等級 1–6 ＝ A1–C2 ＝ TOCFL 第 1–6 級。
-   兩個版本：快速版（約 20 題、兩階段：先 8 題粗估，再 12 題集中考邊界附近）、完整版（約 50 題，每級 8 題）。
+   題庫：placement-bank.js（window.PLACEMENT_BANK）。題庫的 lv 1–6 是照八千詞的分級：1＝準備級（Pre-A1）、
+   2＝入門（A1，TOCFL 1）、3＝基礎（A2，TOCFL 2）、4＝進階（B1，TOCFL 3）、5＝高階（B2，TOCFL 4）、6＝流利（C1，TOCFL 5）。
+   2026-12-25 以前的紀錄把 lv 1–6 標成 A1–C2（高了一級），舊紀錄保留當時的寫法，不換算。
+   兩個版本：快速版（約 20 題、兩階段：先 8 題粗估，再 12 題集中考邊界附近；邊界還沒確定就每次往下或往上補考 4 題）、完整版（約 50 題，每級 8 題）。
    「不知道」不扣分的意思是：不算猜對，也不鼓勵瞎猜（照答錯算進正確率，但學生不會被提示答錯）。
    畫面一律用西文；學生頁和獨立網頁共用這支：plRender(容器, { mode, name, needName, onDone, onExit })
    ===================================================================== */
-var PL_CEFR = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
-var PL_PASS = 0.6;   // 一級的正確率達到這個比例才算「過」
+var PL_CEFR = ['Pre-A1', 'A1', 'A2', 'B1', 'B2', 'C1'];
+var PL_PASS = 0.7;   // 一級的正確率達到這個比例才算「過」（4 題要對 3 題、8 題要對 6 題）
+var PL_MIN = 4;      // 一級至少考過這麼多題才拿來判定；只有粗估那一兩題的等級，錯了也不會把人擋下來
 
 /* ---------- 出題（純函式，rnd 可以換成固定的亂數方便測試） ---------- */
 function plShuffle(a, rnd) {
@@ -66,21 +69,35 @@ function plStage2(bank, est, usedIds, rnd) {
   }
   return out;
 }
+/* 快速版補考：最低那級沒過就往下一級考，考過的全過就往上一級考；邊界確定了就回傳空陣列 */
+function plExtra(bank, ans, rnd) {
+  var s = plJudge(ans), lv = 0, used = {};
+  if (!s.lo) return [];
+  if (s.reached < s.lo) lv = s.lo - 1;
+  else if (s.reached === s.hi && s.hi < 6) lv = s.hi + 1;
+  if (!lv) return [];
+  ans.forEach(function (a) { used[a.id] = 1; });
+  return plShuffle(plPick(plPool(bank, lv, 'v'), 2, rnd, used).concat(plPick(plPool(bank, lv, 'g'), 2, rnd, used)), rnd);
+}
 /* ---------- 計分 ---------- */
-function plScore(ans) {
-  var by = {}, minL = 7;
-  ans.forEach(function (a) { var s = by[a.lv] || (by[a.lv] = { n: 0, c: 0 }); s.n++; if (a.ok) s.c++; if (a.lv < minL) minL = a.lv; });
-  var reached = 0;
-  for (var l = 1; l <= 6; l++) {
-    var s = by[l];
-    if (!s) { if (l < minL) { reached = l; continue; } break; }   // 沒考的更低級視為已過
-    if (s.c / s.n >= PL_PASS) reached = l; else break;
+/* 只看考滿 PL_MIN 題的等級：從最低的往上，連續過的最高一級就是 reached；更低、沒考滿的視為已過 */
+function plJudge(ans) {
+  var by = {}, lo = 0, hi = 0, reached = 0;
+  ans.forEach(function (a) { var s = by[a.lv] || (by[a.lv] = { n: 0, c: 0 }); s.n++; if (a.ok) s.c++; });
+  for (var l = 1; l <= 6; l++) { if (by[l] && by[l].n >= PL_MIN) { if (!lo) lo = l; hi = l; } }
+  if (lo) {
+    reached = lo - 1;
+    for (var k = lo; k <= hi; k++) { var b = by[k]; if (b && b.n >= PL_MIN && b.c / b.n >= PL_PASS) reached = k; else break; }
   }
-  var nx = by[reached + 1], next = !!(nx && nx.c / nx.n >= 0.4 && reached < 6);
+  return { by: by, lo: lo, hi: hi, reached: reached };
+}
+function plScore(ans) {
+  var j = plJudge(ans), by = j.by, reached = j.reached;
+  var nx = by[reached + 1], next = !!(reached > 1 && reached < 6 && nx && nx.n >= PL_MIN && nx.c / nx.n >= 0.5);
+  // cefr 最多 6 個字、tocfl 最多 5 個字（Firestore 規則的限制）
   var cefr = reached === 0 ? '<A1' : (next ? PL_CEFR[reached - 1] + '–' + PL_CEFR[reached] : PL_CEFR[reached - 1]);
-  if (reached === 0 && by[1] && by[1].c / by[1].n >= 0.4) cefr = 'A1';
+  var tocfl = reached < 2 ? '—' : (next ? (reached - 1) + '–' + reached : String(reached - 1));   // 準備級不算 TOCFL 1–6
   var total = ans.length, right = ans.filter(function (a) { return a.ok; }).length;
-  var tocfl = reached === 0 ? '—' : (next ? reached + '–' + (reached + 1) : String(reached));
   return { reached: reached, next: next, cefr: cefr, tocfl: tocfl, by: by, total: total, right: right };
 }
 
@@ -115,7 +132,7 @@ function plEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, functi
 function plTidyPy(p) { return String(p || '').replace(/ ([，。？！、；：,.?!;:])/g, '$1').replace(/＿＿/g, '＿＿'); }
 function plResultText(r, st) {
   var lvl = r.reached === 0 ? PL_T.below : r.cefr;
-  return 'Test de nivel (' + (st.mode === 'quick' ? 'rápido' : 'completo') + ') · Nivel aproximado: ' + lvl + (r.reached ? ' · TOCFL ' + r.tocfl : '') +
+  return 'Test de nivel (' + (st.mode === 'quick' ? 'rápido' : 'completo') + ') · Nivel aproximado: ' + lvl + (r.reached > 1 ? ' · TOCFL ' + r.tocfl : '') +
     ' · Aciertos: ' + r.right + '/' + r.total + ' · Pinyin: ' + (st.pyUsed ? 'sí' : 'no') + (st.name ? ' · ' + st.name : '');
 }
 function plCss() {
@@ -141,7 +158,7 @@ function plRender(root, opts) {
     st.queue = mode === 'quick' ? plStage1(bank, rnd) : plBuildFull(bank, rnd);
     draw();
   }
-  function total() { return st.mode === 'quick' ? 20 : st.queue.length; }
+  function total() { return st.mode === 'quick' ? Math.max(20, st.ans.length + st.queue.length - st.i) : st.queue.length; }
   function pyOn(lv) { return st.pyUser === null ? lv <= 2 : st.pyUser; }
   function tx(o, lv, big) {   // 中文：簡／繁，加上拼音
     if (o.e != null) return plEsc(plMean(o));
@@ -173,7 +190,7 @@ function plRender(root, opts) {
       var r = plScore(st.ans), lvl = r.reached === 0 ? PL_T.below : r.cefr;
       var rows = Object.keys(r.by).sort().map(function (l) { var s = r.by[l], pc = Math.round(s.c / s.n * 100); return '<div class="plrow"><span>' + PL_CEFR[l - 1] + '</span><span class="plm">' + s.c + '/' + s.n + '</span></div><div class="plbar"><i style="width:' + pc + '%"></i></div>'; }).join('');
       h += '<div class="plc"><div class="plm">' + PL_T.doneH + '</div><div class="plbig">' + plEsc(lvl) + '</div>' +
-        (r.reached ? '<div>' + PL_T.tocflL + ' ' + plEsc(r.tocfl) + '</div>' : '') +
+        (r.reached > 1 ? '<div>' + PL_T.tocflL + ' ' + plEsc(r.tocfl) + '</div>' : '') +
         '<div class="plm" style="margin-top:6px">' + PL_T.right + ': ' + r.right + '/' + r.total + '</div></div>' +
         '<div class="plc"><b>' + PL_T.byLevel + '</b>' + rows + '</div><div class="plm" style="margin:8px 2px">' + PL_T.note + '</div><div class="plrow" style="justify-content:flex-start">';
       if (opts.onDone) h += '<div class="plm" style="width:100%;color:' + (st.saveState === 'err' ? '#b3402a' : 'inherit') + '">' + (st.saveState === 'ok' ? PL_T.saved : st.saveState === 'err' ? PL_T.saveErr : PL_T.saving) + '</div>' + (st.saveState === 'err' ? '<button class="plbtn" id="plRetry">' + PL_T.retry + '</button>' : '');
@@ -202,7 +219,10 @@ function plRender(root, opts) {
         st.est = plEstimate(st.ans); st.stage = 2; st.i = 0;
         st.queue = plStage2(bank, st.est, st.ans.map(function (a) { return a.id; }), rnd);
         if (!st.queue.length) { st.phase = 'done'; }
-      } else st.phase = 'done';
+      } else {
+        var more = st.mode === 'quick' ? plExtra(bank, st.ans, rnd) : [];   // 邊界還沒確定：補考 4 題
+        if (more.length) { st.stage++; st.i = 0; st.queue = more; } else st.phase = 'done';
+      }
     }
     if (st.phase === 'done' && !st.rec) { st.rec = record(); if (opts.onDone) { st.saveState = 'busy'; Promise.resolve(opts.onDone(st.rec)).then(function () { st.saveState = 'ok'; draw(); }, function () { st.saveState = 'err'; draw(); }); } }
     draw();

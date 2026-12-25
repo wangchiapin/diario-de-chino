@@ -28,7 +28,7 @@ var LEARN_I18N = {
     abCmpT: 'Tabla de equivalencias', abCmpCefr: 'MCER', abCmpWords: 'Palabras (aprox.)', abCmpNote: 'Las equivalencias son aproximadas: cada examen mide de forma distinta y el TOCFL suele ser algo más exigente que el HSK en el mismo nivel.',
     abTestHist: 'Mis resultados del test', abHistAll: 'Ver todos ({n})', abHistLess: 'Mostrar menos',
     abStart: 'Punto de partida fijado por tu profesor: {l}.',
-    abLv: 'Nivel según tu vocabulario', abReached: 'Alcanzado', abLearning: 'Estudiando', abFew: 'Pocas palabras para estimar aún.', abNone: 'todavía ninguno', abRef: 'Es solo una referencia basada en las palabras que has estudiado, no el resultado de un examen.', abLvName: 'Nivel {n}', abOf: '{a} de {b}',
+    abLv: 'Nivel según tu vocabulario', abReached: 'Alcanzado', abLearning: 'Estudiando', abFew: 'Pocas palabras para estimar aún.', abNone: 'todavía ninguno', abRef: 'Es solo una referencia basada en las palabras que has estudiado, no el resultado de un examen.', abLvName: 'Nivel {n}', abLvPre: 'Preparatorio', abOf: '{a} de {b}',
     fEmpty: 'Todavía no hay materiales.', fOpen: 'Abrir',
     types: { fill: 'Completar', cloze: 'Párrafo', order: 'Ordenar', choice: 'Opción múltiple', fix: 'Corregir', translate: 'Traducir al chino', zh2es: 'Traducir al español', match: 'Unir', sentence: 'Crear frases' }
   },
@@ -48,7 +48,7 @@ var LEARN_I18N = {
     abCmpT: 'Level comparison', abCmpCefr: 'CEFR', abCmpWords: 'Words (approx.)', abCmpNote: 'Equivalences are approximate: each exam measures differently, and TOCFL tends to be a little harder than HSK at the same level.',
     abTestHist: 'My test results', abHistAll: 'Show all ({n})', abHistLess: 'Show less',
     abStart: 'Starting point set by your teacher: {l}.',
-    abLv: 'Level based on your vocabulary', abReached: 'Reached', abLearning: 'Studying', abFew: 'Too few words to estimate yet.', abNone: 'none yet', abRef: 'This is only a reference based on the words you have studied, not an exam result.', abLvName: 'Level {n}', abOf: '{a} of {b}',
+    abLv: 'Level based on your vocabulary', abReached: 'Reached', abLearning: 'Studying', abFew: 'Too few words to estimate yet.', abNone: 'none yet', abRef: 'This is only a reference based on the words you have studied, not an exam result.', abLvName: 'Level {n}', abLvPre: 'Novice', abOf: '{a} of {b}',
     fEmpty: 'No materials yet.', fOpen: 'Open',
     types: { fill: 'Fill in', cloze: 'Cloze', order: 'Word order', choice: 'Multiple choice', fix: 'Fix the error', translate: 'Translate into Chinese', zh2es: 'Translate into Spanish', match: 'Matching', sentence: 'Make sentences' }
   },
@@ -68,7 +68,7 @@ var LEARN_I18N = {
     abCmpT: '等級對照表', abCmpCefr: 'CEFR', abCmpWords: '字彙量（約）', abCmpNote: '對照只是大概：各考試測的內容不同，同樣等級下 TOCFL 通常比 HSK 稍難一點。',
     abTestHist: '我的測驗紀錄', abHistAll: '看全部（共 {n} 次）', abHistLess: '收合',
     abStart: '起點由老師設定：{l}。',
-    abLv: '單字量對照等級', abReached: '已達到', abLearning: '正在學', abFew: '學過的單字還太少，先不評估。', abNone: '還沒有', abRef: '這只是依你學過的單字做的參考，不是考試成績。', abLvName: '第{n}級', abOf: '{a}／{b}',
+    abLv: '單字量對照等級', abReached: '已達到', abLearning: '正在學', abFew: '學過的單字還太少，先不評估。', abNone: '還沒有', abRef: '這只是依你學過的單字做的參考，不是考試成績。', abLvName: '第{n}級', abLvPre: '準備級', abOf: '{a}／{b}',
     fEmpty: '還沒有教材。', fOpen: '打開',
     types: { fill: '填空', cloze: '段落填空', order: '排序', choice: '選擇', fix: '改錯', translate: '西翻中', zh2es: '中翻西', match: '配對', sentence: '造句' }
   },
@@ -88,7 +88,7 @@ var LEARN_I18N = {
     abCmpT: '等级对照表', abCmpCefr: 'CEFR', abCmpWords: '字汇量（约）', abCmpNote: '对照只是大概：各考试测的内容不同，同样等级下 TOCFL 通常比 HSK 稍难一点。',
     abTestHist: '我的测验纪录', abHistAll: '看全部（共 {n} 次）', abHistLess: '收合',
     abStart: '起点由老师设定：{l}。',
-    abLv: '单字量对照等级', abReached: '已达到', abLearning: '正在学', abFew: '学过的单字还太少，先不评估。', abNone: '还没有', abRef: '这只是依你学过的单字做的参考，不是考试成绩。', abLvName: '第{n}级', abOf: '{a}／{b}',
+    abLv: '单字量对照等级', abReached: '已达到', abLearning: '正在学', abFew: '学过的单字还太少，先不评估。', abNone: '还没有', abRef: '这只是依你学过的单字做的参考，不是考试成绩。', abLvName: '第{n}级', abLvPre: '准备级', abOf: '{a}／{b}',
     fEmpty: '还没有教材。', fOpen: '打开',
     types: { fill: '填空', cloze: '段落填空', order: '排序', choice: '选择', fix: '改错', translate: '西翻中', zh2es: '中翻西', match: '配对', sentence: '造句' }
   }
@@ -192,7 +192,8 @@ function learnTotals(hwDocs, list) {
    每一級的「覆蓋率」＝學過屬於那一級的單字數 ÷ 那一級的總字數。
    從第 1 級連續往上，覆蓋率都 ≥ 75% 才算「已達到」，下一級就是「正在學」。
    對到的單字少於 30 個就不評估（回傳 enough:false）。 */
-var LEARN_CEFR = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+/* 八千詞的 6 級＝準備、入門、基礎、進階、高階、流利；入門才是 A1／TOCFL 1，所以 TOCFL 的級數＝順序減 1 */
+var LEARN_CEFR = ['Pre-A1', 'A1', 'A2', 'B1', 'B2', 'C1'];
 function learnLevels(words, data, threshold, minWords, start) {
   threshold = threshold || 0.75; minWords = minWords || 30;
   var out = { tocfl: null, hsk: null };
@@ -202,8 +203,9 @@ function learnLevels(words, data, threshold, minWords, start) {
     String(zh || '').split(/[\/／、,，;；\s]+/).forEach(function (x) { x = x.replace(/[()（）]/g, ''); if (x) a.push(x); });
     return a;
   }
-  var base = Math.max(0, LEARN_CEFR.indexOf(start && start.cefr) + 1);   // 老師設的起點：這一級以下都算已會
-  function calc(map, sizes) {
+  var sc = (start && start.cefr) || '', hb = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].indexOf(sc) + 1;   // 老師設的起點：這一級以下都算已會（HSK 照順序換算）
+  var tb = sc === 'C2' ? 6 : LEARN_CEFR.indexOf(sc) + 1;
+  function calc(map, sizes, base) {
     var cnt = sizes.map(function () { return 0; }), seen = {}, matched = 0;
     (words || []).forEach(function (w) {
       var f = forms(w.zh), lv = 0;
@@ -215,9 +217,9 @@ function learnLevels(words, data, threshold, minWords, start) {
     if (enough) { while (reached < sizes.length && cnt[reached] / sizes[reached] >= threshold) reached++; }
     return { levels: levels, matched: matched, enough: enough, reached: reached, learning: reached < sizes.length ? reached + 1 : 0 };
   }
-  out.tocfl = calc(data.t || {}, data.ts || []);
-  out.hsk = calc(data.h || {}, data.hs || []);
-  out.start = base ? start.cefr : '';
+  out.tocfl = calc(data.t || {}, data.ts || [], tb);
+  out.hsk = calc(data.h || {}, data.hs || [], hb);
+  out.start = tb ? sc : '';
   out.cefr = { reached: out.tocfl.reached, learning: out.tocfl.learning, enough: out.tocfl.enough,
     levels: out.tocfl.levels.map(function (l, i) { return { lv: LEARN_CEFR[i], n: l.n, of: l.of, pct: l.pct }; }) };
   return out;

@@ -532,17 +532,19 @@ test('覆蓋率、連續達標 75%、單字太少不評估', () => {
   assert.strictEqual(many.tocfl.levels[0].pct, 75);
   assert.strictEqual(many.tocfl.reached, 2);
   assert.strictEqual(many.tocfl.learning, 3);
-  assert.strictEqual(many.cefr.levels[1].lv, 'A2');
+  assert.strictEqual(many.cefr.levels[1].lv, 'A1');   // 第 2 級（入門）才是 A1
   assert.strictEqual(C('learnLevels')(ws, null).tocfl, null);
 });
 test('老師設起點 B1：B1 以下算已會，單字少也能評估', () => {
   const data = { t: { 我: 1 }, h: { 我: 1 }, ts: [4, 2, 5, 5, 5, 5], hs: [1, 1, 1, 1, 1, 1, 1] };
   const r = C('learnLevels')([{ zh: '我' }], data, 0.75, 30, { cefr: 'B1' });
   assert.strictEqual(r.tocfl.enough, true);
-  assert.strictEqual(r.tocfl.reached, 3);
-  assert.strictEqual(r.tocfl.learning, 4);
-  assert.strictEqual(r.tocfl.levels[2].pct, 100);
-  assert.strictEqual(r.tocfl.levels[3].pct, 0);
+  assert.strictEqual(r.tocfl.reached, 4);   // 八千詞第 4 級（進階）＝B1
+  assert.strictEqual(r.cefr.levels[r.cefr.reached - 1].lv, 'B1');
+  assert.strictEqual(r.tocfl.learning, 5);
+  assert.strictEqual(r.tocfl.levels[3].pct, 100);
+  assert.strictEqual(r.tocfl.levels[4].pct, 0);
+  assert.strictEqual(C('learnLevels')([{ zh: '我' }], data, 0.75, 30, { cefr: 'C2' }).tocfl.reached, 6);
   assert.strictEqual(r.hsk.reached, 3);
   assert.strictEqual(r.start, 'B1');
   assert.strictEqual(C('learnLevels')([{ zh: '我' }], data, 0.75, 30, { cefr: '' }).tocfl.enough, false);
@@ -609,18 +611,45 @@ console.log('\n能力分級測驗');
     assert.strictEqual(E([{ lv: 1, ok: true }, { lv: 2, ok: true }, { lv: 3, ok: true }, { lv: 4, ok: true }]), 4);
     assert.strictEqual(E([{ lv: 1, ok: false }]), 1);
   });
-  test('計分：正確率 60% 才算過、結果給範圍', () => {
-    const S = P('plScore'), mk = (lv, c, n) => Array.from({ length: n }, (_, i) => ({ lv, ok: i < c }));
+  const mk = (lv, c, n) => Array.from({ length: n }, (_, i) => ({ lv, ok: i < c, id: 'x' + lv + '-' + i }));
+  test('計分：七成以上才算過、結果給範圍、等級照八千詞（第 2 級＝A1／TOCFL 1）', () => {
+    const S = P('plScore');
     const r = S([].concat(mk(1, 4, 4), mk(2, 4, 4), mk(3, 3, 4), mk(4, 1, 4), mk(5, 0, 4)));
-    assert.strictEqual(r.reached, 3);
-    assert.strictEqual(r.cefr, 'B1');
+    assert.strictEqual(J([r.reached, r.cefr, r.tocfl]), J([3, 'A2', '2']));
     const r2 = S([].concat(mk(1, 4, 4), mk(2, 3, 4), mk(3, 2, 4)));
-    assert.strictEqual(r2.reached, 2);
-    assert.strictEqual(r2.cefr, 'A2–B1');
-    assert.strictEqual(r2.tocfl, '2–3');
-    assert.strictEqual(S(mk(1, 0, 4)).cefr, '<A1');
-    assert.strictEqual(S(mk(1, 0, 4)).reached, 0);
-    assert.strictEqual(S([].concat(mk(3, 2, 2), mk(4, 2, 2), mk(5, 0, 2))).reached, 4);   // 沒考的更低級視為已過
+    assert.strictEqual(J([r2.reached, r2.cefr, r2.tocfl]), J([2, 'A1–A2', '1–2']));
+    assert.strictEqual(S([].concat(mk(1, 8, 8), mk(2, 5, 8))).reached, 1);   // 8 題對 5 題不算過
+    assert.strictEqual(S([].concat(mk(1, 8, 8), mk(2, 6, 8))).reached, 2);
+    assert.strictEqual(J([S(mk(1, 4, 4)).cefr, S(mk(1, 4, 4)).tocfl]), J(['Pre-A1', '—']));
+    assert.strictEqual(J([S(mk(1, 0, 4)).cefr, S(mk(1, 0, 4)).reached]), J(['<A1', 0]));
+    const top = S([].concat(...[1, 2, 3, 4, 5, 6].map(l => mk(l, 8, 8))));
+    assert.strictEqual(J([top.cefr, top.tocfl]), J(['C1', '5']));
+  });
+  test('只考一兩題的低等級錯了，不會把人打到最低', () => {
+    const S = P('plScore');
+    [1, 2, 3].forEach(miss => {
+      const a = [].concat(mk(1, miss === 1 ? 0 : 1, 1), mk(2, miss === 2 ? 0 : 1, 1), mk(3, miss === 3 ? 1 : 2, 2), mk(4, 6, 6), mk(5, 5, 5), mk(6, 5, 5));
+      assert.strictEqual(S(a).cefr, 'C1');
+    });
+  });
+  test('快速版補考：最低那級沒過往下考、全過往上考、邊界確定就停；不出重複題', () => {
+    const X = P('plExtra');
+    const dn = X(B, [].concat(mk(3, 1, 4), mk(4, 0, 4), mk(5, 0, 4)));
+    assert.strictEqual(dn.length, 4); assert.ok(dn.every(x => x.lv === 2));
+    assert.ok(X(B, [].concat(mk(1, 4, 4), mk(2, 4, 4), mk(3, 4, 4))).every(x => x.lv === 4));
+    assert.strictEqual(X(B, [].concat(mk(2, 4, 4), mk(3, 1, 4), mk(4, 0, 4))).length, 0);
+    assert.strictEqual(X(B, mk(1, 0, 4)).length, 0);
+    assert.strictEqual(X(B, [].concat(mk(4, 4, 4), mk(5, 4, 4), mk(6, 4, 4))).length, 0);
+  });
+  test('快速版整場跑 3000 次：會結束、不重複、題數和字數都在規則限制內', () => {
+    for (let i = 0; i < 3000; i++) {
+      const T = i % 7, an = q => q.map(x => ({ lv: x.lv, id: x.id, ok: Math.random() < (x.lv <= T ? 0.9 : 0.25) }));
+      let a = an(P('plStage1')(B)); a = a.concat(an(P('plStage2')(B, P('plEstimate')(a), a.map(x => x.id))));
+      for (let m, k = 0; (m = P('plExtra')(B, a)).length; k++) { assert.ok(k < 6); a = a.concat(an(m)); }
+      const r = P('plScore')(a);
+      assert.strictEqual(new Set(a.map(x => x.id)).size, a.length);
+      assert.ok(a.length <= 32 && r.cefr.length <= 6 && r.tocfl.length <= 5);
+    }
   });
 }
 

@@ -1477,6 +1477,7 @@ def learn_tests(browser, base):
     check('能力：已批改 1 份、各題型答對率、最近作業', '已批改的作業' in txt and '填空' in txt and '100%' in txt and '排序' in txt and '0%' in txt and '63%' in txt, txt[:300])
     page.wait_for_timeout(600); txt = page.inner_text('#app')
     check('能力：TOCFL／HSK／CEFR 三組進度條和「參考」說明', 'TOCFL' in txt and 'HSK 3.0' in txt and 'CEFR' in txt and '不是考試成績' in txt and '學過的單字還太少' in txt, txt[:400])
+    check('能力：八千詞第 1 級是準備級／Pre-A1，最高到 C1（TOCFL 第5級）', '準備級' in txt and 'Pre-A1' in txt and all(x in [t.strip() for t in page.locator('.lvl .row span').all_inner_texts()] for x in ('第5級', 'C1')) and 'C2' not in [t.strip() for t in page.locator('.lvl .row span').all_inner_texts()], txt[:900])
     page.click('#plGo'); page.wait_for_timeout(500)
     check('能力分級測驗：能打開、選版本', page.locator('[data-m=quick]').count() == 1 and page.locator('[data-m=full]').count() == 1)
     page.click('[data-m=quick]'); page.wait_for_timeout(200)
@@ -1484,10 +1485,10 @@ def learn_tests(browser, base):
     n = 0
     while page.locator('#plDk').count() and n < 40:
         page.locator('[data-k]').first.click(); n += 1
-    check('快速版：共 20 題', n == 20, n)
+    check('快速版：20 題，需要補考時每次多 4 題、最多 32 題', n in (20, 24, 28, 32), n)
     check('測驗結果畫面：有等級、參考說明、已自動儲存', 'Tu nivel aproximado' in page.inner_text('#app') and 'solo una referencia' in page.inner_text('#app') and 'Resultado guardado' in page.inner_text('#app'))
     pls = [v for k, v in page.evaluate("window.__fb.store").items() if '/placements/auto' in k]
-    check('學生測完：自動存一筆（src=portal、sid、時間、答對題數、每級答對）', len(pls) == 1 and pls[0]['src'] == 'portal' and pls[0]['sid'] == 's1' and pls[0]['total'] == 20 and pls[0]['ts'] > 0 and len(pls[0]['by']) >= 3 and pls[0]['mode'] == 'quick' and isinstance(pls[0]['py'], bool), pls)
+    check('學生測完：自動存一筆（src=portal、sid、時間、答對題數、每級答對）', len(pls) == 1 and pls[0]['src'] == 'portal' and pls[0]['sid'] == 's1' and pls[0]['total'] == n and pls[0]['ts'] > 0 and len(pls[0]['by']) >= 3 and pls[0]['mode'] == 'quick' and isinstance(pls[0]['py'], bool), pls)
     page.click('#plExit'); page.wait_for_timeout(400)
     check('測驗結束返回「能力」，看得到自己的測驗紀錄', '已批改的作業' in page.inner_text('#app') and '我的測驗紀錄' in page.inner_text('#app'), page.inner_text('#app')[:300])
     page.click('[data-lt=files]'); page.wait_for_timeout(100)
@@ -1533,7 +1534,7 @@ def placement_tests(browser, base):
         page.locator('[data-k]').first.click(); n += 1
     page.wait_for_timeout(300)
     pls = [dict(v, _k=k) for k, v in page.evaluate("window.__fb.store").items() if '/placements/auto' in k]
-    check('獨立網頁測完：自動存一筆（src=web、名字、沒有 sid）', n == 20 and len(pls) == 1 and pls[0]['src'] == 'web' and pls[0]['name'] == 'Carlos Test' and 'sid' not in pls[0] and 'Resultado guardado' in page.inner_text('#app'), pls)
+    check('獨立網頁測完：自動存一筆（src=web、名字、沒有 sid）', n in (20, 24, 28, 32) and pls[0]['total'] == n and len(pls) == 1 and pls[0]['src'] == 'web' and pls[0]['name'] == 'Carlos Test' and 'sid' not in pls[0] and 'Resultado guardado' in page.inner_text('#app'), pls)
     ctx.close()
     ctx, page, errs = new_page(browser, base_state({}, teacher))
     page.goto(base + 'placement.html'); page.wait_for_timeout(300)
@@ -1541,8 +1542,9 @@ def placement_tests(browser, base):
     ctx.close()
     # 後台
     seed = dict(store)
-    seed['portal/%s/placements/p1' % TID] = {'src': 'web', 'name': 'Carlos Test', 'mode': 'quick', 'ts': 1760000000000, 'reached': 3, 'cefr': 'A2–B1', 'tocfl': '2–3', 'right': 14, 'total': 20, 'by': {'1': {'n': 2, 'c': 2}, '2': {'n': 4, 'c': 3}}, 'py': True}
+    seed['portal/%s/placements/p1' % TID] = {'src': 'web', 'name': 'Carlos Test', 'mode': 'quick', 'ts': 1760000000000, 'reached': 2, 'cefr': 'A2–B1', 'tocfl': '2–3', 'right': 14, 'total': 20, 'by': {'1': {'n': 2, 'c': 2}, '2': {'n': 4, 'c': 3}}, 'py': True}
     seed['portal/%s/placements/p2' % TID] = {'src': 'portal', 'sid': 's1', 'name': 'Pedro', 'mode': 'full', 'ts': 1760100000000, 'reached': 4, 'cefr': 'B2', 'tocfl': '4', 'right': 30, 'total': 48, 'by': {'4': {'n': 8, 'c': 6}}, 'py': False}
+    seed['portal/%s/placements/p3' % TID] = {'src': 'web', 'name': 'Nueva Escala', 'mode': 'full', 'ts': 1760050000000, 'reached': 4, 'cefr': 'B1', 'tocfl': '3', 'right': 30, 'total': 48, 'by': {'4': {'n': 8, 'c': 6}}, 'py': False}
     ctx, page, errs = new_page(browser, base_state(seed, teacher))
     page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
     page.goto(base + 'admin.html'); page.wait_for_timeout(800)
@@ -1550,6 +1552,7 @@ def placement_tests(browser, base):
     page.click('#tabbar [data-t=plc]'); page.wait_for_timeout(200)
     txt = page.inner_text('[data-p=plc]')
     check('測驗分頁：兩筆結果、新的在前、獨立網頁和學生都標示', 'Carlos Test' in txt and 'Pedro' in txt and '獨立網頁' in txt and 'B2' in txt and 'A2–B1' in txt and txt.index('Pedro') < txt.index('Carlos Test'), txt)
+    check('測驗分頁：舊紀錄照原本等級、標「舊標準」；新紀錄用新等級', '舊標準' in page.inner_text('tr[data-pid=p1]') and 'A1 2/2' in page.inner_text('tr[data-pid=p1]') and '舊標準' not in page.inner_text('tr[data-pid=p3]') and 'B1 6/8' in page.inner_text('tr[data-pid=p3]'), txt)
     page.once('dialog', lambda d: d.accept())
     page.locator('tr[data-pid=p1] .plDel').click(); page.wait_for_timeout(300)
     check('測驗分頁：可以刪除', 'portal/%s/placements/p1' % TID not in page.evaluate("Object.keys(window.__fb.store)") and 'Carlos Test' not in page.inner_text('[data-p=plc]'))

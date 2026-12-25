@@ -334,6 +334,9 @@ let reqs = {}, reqSel = {}, reqMsg = {};
 let bbPosts = [], bbWall = [], bbDm = [], members = {}, membersLoaded = false, membersErr = false, memSyncing = false, dmSeen = {}, bbTab = 'board', bbOpened = {}, bbDraft = { board: '', reply: {} }, bbMsg = null;   // 公布欄、公開留言、私訊、學生名單鏡像
 let goals = {};   // 學生自己寫的學習目標（goals/{sid}），後台只看不改
 let visits = null;   // 學生頁記的最後使用時間（visits/{sid}）；讀不到（規則還沒貼）時是 null，就不顯示
+/* 2026-12-25 以前的測驗把等級標高了一級，舊紀錄照原本的寫法顯示，旁邊標「舊標準」 */
+const PLC_OLD = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+const plcOld = r => r.reached ? String(r.cefr || '').split('–')[0] === PLC_OLD[r.reached - 1] : r.ts < Date.UTC(2026, 11, 25, 16);
 let placements = [], notes = {}, noteDraft = {}, noteMsg = '';   // placements：能力分級測驗結果；notes：老師專用的學生備註（學生讀不到）
 let gmap = {};   // 老師手動分的語法點冊別：標題 → 冊（0＝不分類），存在 config/gmap
 let vocFix = { open: false, text: '', prev: null };   // 補齊翻譯面板：貼上的內容、預覽結果
@@ -1432,8 +1435,8 @@ const fmtPl = r => `${new Date(r.ts).toLocaleString('zh-TW')}`;
 function plcHtml(active){
   const nm = sid => (students[sid] || {}).name;
   const rows = placements.slice().sort((a, b) => b.ts - a.ts).map(r => `<tr data-pid="${esc(r.id)}"><td>${esc(fmtPl(r))}${r.ts > plcMark || (seen && r.ts > (seen.plc || seen.base)) ? '<div class="small err plNew"><b>新</b></div>' : ''}</td><td><b>${esc(r.name)}</b>${r.sid ? `<div class="muted small">學生：${esc(nm(r.sid) || r.sid)}</div>` : '<div class="muted small">獨立網頁</div>'}</td>
-    <td><b>${esc(r.reached ? r.cefr : '<A1')}</b><div class="muted small">TOCFL ${esc(r.tocfl)}</div></td><td>${r.right}/${r.total}<div class="muted small">${r.mode === 'quick' ? '快速' : '完整'}${r.py ? '・有開拼音' : ''}</div></td>
-    <td>${Object.keys(r.by || {}).sort().map(l => `<span class="lchip">${['A1', 'A2', 'B1', 'B2', 'C1', 'C2'][l - 1]} ${r.by[l].c}/${r.by[l].n}</span>`).join('')}</td>
+    <td><b>${esc(r.reached ? r.cefr : '<A1')}</b><div class="muted small">TOCFL ${esc(r.tocfl)}${plcOld(r) ? '・舊標準' : ''}</div></td><td>${r.right}/${r.total}<div class="muted small">${r.mode === 'quick' ? '快速' : '完整'}${r.py ? '・有開拼音' : ''}</div></td>
+    <td>${Object.keys(r.by || {}).sort().map(l => `<span class="lchip">${plcOld(r) ? PLC_OLD[l - 1] : ['Pre-A1', 'A1', 'A2', 'B1', 'B2', 'C1'][l - 1]} ${r.by[l].c}/${r.by[l].n}</span>`).join('')}</td>
     <td><button class="quiet plDel">刪除</button></td></tr>`).join('');
   return `<div class="card"><h2>能力分級測驗結果（${placements.length}）</h2>
     <div class="muted small" style="margin-bottom:8px">學生頁和獨立網頁測完都會自動存在這裡，新的在前。這只是參考，不是考試成績。</div>
