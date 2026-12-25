@@ -35,16 +35,16 @@ var NT_EVENTS = [
 
 var NT_WA_TEXT = {
   es: {
-    assign: '¡Hola {name}! Te envié una tarea nueva{t}. Puedes hacerla aquí 👉 {link}',
-    graded: '¡Hola {name}! Ya corregí tu tarea{t}. Puedes verla aquí 👉 {link}',
+    assign: '¡Hola {name}! Te envié una tarea nueva{t}. La encuentras en tu Diario de chino.',
+    graded: '¡Hola {name}! Ya corregí tu tarea{t}. Puedes verla en tu Diario de chino.',
     survey: '¡Hola {name}! Te envié una encuesta. Me ayudaría mucho si la contestas aquí 👉 {link}',
     recap: '¡Hola {name}! Te preparé un resumen de todo lo que hiciste este año con el chino. Míralo aquí 👉 {link}',
     confirmed: '¡Hola {name}! Tu cuenta del Diario de chino ya está lista. Puedes entrar aquí 👉 {link}',
     late: '¡Hola {name}! Solo te recuerdo que tienes pendiente la tarea{t}. Cuando puedas, la haces aquí 👉 {link}'
   },
   en: {
-    assign: 'Hi {name}! I sent you new homework{t}. You can do it here 👉 {link}',
-    graded: 'Hi {name}! I graded your homework{t}. You can see it here 👉 {link}',
+    assign: 'Hi {name}! I sent you new homework{t}. You can find it in your Chinese diary.',
+    graded: 'Hi {name}! I graded your homework{t}. You can see it in your Chinese diary.',
     survey: 'Hi {name}! I sent you a survey. It would help a lot if you could answer it here 👉 {link}',
     recap: 'Hi {name}! I put together a recap of everything you did with your Chinese this year. Take a look here 👉 {link}',
     confirmed: 'Hi {name}! Your Chinese diary account is ready. You can log in here 👉 {link}',

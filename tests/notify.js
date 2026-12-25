@@ -9,8 +9,9 @@ ok('電腦開網頁版', F.ntWaUrl('5215512345678', 'hola', 'Windows NT 10.0 Chr
 ok('手機開 wa.me', F.ntWaUrl('34600', 'hola', 'iPhone', 5).startsWith('https://wa.me/34600?text='));
 ok('號碼只留數字', F.ntPhone({ wa: '+52 55-1234 5678' }) === '525512345678');
 ok('沒填就用訂閱簿的號碼', F.ntPhone({ subWa: '+34 600 111 222' }) === '34600111222');
-ok('西文字串', F.ntWaText('graded', {}, 'María', '把字句', 'L') === '¡Hola María! Ya corregí tu tarea «把字句». Puedes verla aquí 👉 L');
-ok('英文字串', F.ntWaText('assign', { mailLang: 'en' }, 'Tom', '', 'L') === 'Hi Tom! I sent you new homework. You can do it here 👉 L');
+ok('西文字串', F.ntWaText('graded', {}, 'María', '把字句', 'L') === '¡Hola María! Ya corregí tu tarea «把字句». Puedes verla en tu Diario de chino.');
+ok('英文字串', F.ntWaText('assign', { mailLang: 'en' }, 'Tom', '', 'L') === 'Hi Tom! I sent you new homework. You can find it in your Chinese diary.');
+['es', 'en'].forEach(l => ['assign', 'graded', 'survey', 'recap', 'confirmed', 'late'].forEach(k => ok(l + ' ' + k + ' 網址', F.ntWaText(k, { mailLang: l }, 'A', 't', '§').includes('§') === !['assign', 'graded'].includes(k))));
 const D = 86400000, now = 1e12;
 ok('只列未交滿 3 天', F.ntLateList(['a'], { a: { x: { status: 'todo', assignedAt: now - 4 * D }, y: { status: 'todo', assignedAt: now - 2 * D }, z: { status: 'submitted', assignedAt: now - 9 * D } } }, now).map(x => x.wid).join() === 'x');
 
