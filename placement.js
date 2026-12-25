@@ -23,11 +23,20 @@ function plPassageItems(bank, pid) { return bank.items.filter(function (x) { ret
 function plPick(arr, n, rnd, used) {
   return plShuffle(arr.filter(function (x) { return !used || !used[x.id]; }), rnd).slice(0, n);
 }
+/* 語法題：填空、選正確的句子、排句子三種盡量各出一題（A2 以下只有填空） */
+function plPickG(bank, lv, n, rnd, used) {
+  var all = plPick(plPool(bank, lv, 'g'), 99, rnd, used), out = [], forms = plShuffle(['', 'c', 'o'], rnd);
+  for (var r = 0; out.length < n && r < 10; r++) forms.forEach(function (f) {
+    var hit = all.filter(function (x) { return (x.f || '') === f && out.indexOf(x) < 0; })[0];
+    if (hit && out.length < n) out.push(hit);
+  });
+  return out;
+}
 /* 完整版：每級 3 題單字、3 題語法、1 篇短文（2 題）＝ 8 題，共 48 題，由易到難 */
 function plBuildFull(bank, rnd) {
   var out = [];
   for (var lv = 1; lv <= 6; lv++) {
-    var set = plPick(plPool(bank, lv, 'v'), 3, rnd).concat(plPick(plPool(bank, lv, 'g'), 3, rnd));
+    var set = plPick(plPool(bank, lv, 'v'), 3, rnd).concat(plPickG(bank, lv, 3, rnd));
     var out1 = plShuffle(set, rnd), ps = plShuffle(plPassageIds(bank, lv), rnd);
     out = out.concat(out1);
     if (ps.length) out = out.concat(plPassageItems(bank, ps[0]));
@@ -63,7 +72,7 @@ function plStage2(bank, est, usedIds, rnd) {
       set = plPick(plPool(bank, lv, 'v'), 1, rnd, used).concat(plPick(plPool(bank, lv, 'g'), 1, rnd, used));
       set = plShuffle(set, rnd).concat(plPassageItems(bank, plShuffle(ps, rnd)[0]));
     } else {
-      set = plShuffle(plPick(plPool(bank, lv, 'v'), 2, rnd, used).concat(plPick(plPool(bank, lv, 'g'), 2, rnd, used)), rnd);
+      set = plShuffle(plPick(plPool(bank, lv, 'v'), 2, rnd, used).concat(plPickG(bank, lv, 2, rnd, used)), rnd);
     }
     out = out.concat(set);
   }
@@ -77,7 +86,18 @@ function plExtra(bank, ans, rnd) {
   else if (s.reached === s.hi && s.hi < 6) lv = s.hi + 1;
   if (!lv) return [];
   ans.forEach(function (a) { used[a.id] = 1; });
-  return plShuffle(plPick(plPool(bank, lv, 'v'), 2, rnd, used).concat(plPick(plPool(bank, lv, 'g'), 2, rnd, used)), rnd);
+  return plShuffle(plPick(plPool(bank, lv, 'v'), 2, rnd, used).concat(plPickG(bank, lv, 2, rnd, used)), rnd);
+}
+/* 排句子：排出來的字跟任何一個正確排法一樣就對（同樣的詞塊互換不影響） */
+function plOrderOk(it, order) { return it.a.indexOf(order.map(function (i) { return it.w[i].t; }).join('')) >= 0; }
+/* 每題對錯：'v4.1:1,g4.8:0'，之後用來找出分不出程度的題目 */
+function plAnsStr(ans) { return ans.map(function (a) { return a.id + ':' + (a.ok ? 1 : 0); }).join(','); }
+/* 存結果：規則還沒加 ans 欄位時會被擋，就改存沒有 ans 的，成績不會不見 */
+function plSaveRec(add, data) {
+  return add(data).catch(function (e) {
+    if (!data.ans) throw e;
+    var d = Object.assign({}, data); delete d.ans; return add(d);
+  });
 }
 /* ---------- 計分 ---------- */
 /* 只看考滿 PL_MIN 題的等級：從最低的往上，連續過的最高一級就是 reached；更低、沒考滿的視為已過 */
@@ -107,7 +127,7 @@ PL_TX.es = {
   title: 'Test de nivel de chino', intro: 'Una estimación rápida de tu nivel. No es un examen oficial.',
   quick: 'Versión rápida', quickD: 'Unas 20 preguntas, 3–5 minutos', full: 'Versión completa', fullD: 'Unas 50 preguntas, 15–20 minutos',
   start: 'Empezar', q: 'Pregunta', of: 'de', dk: 'No sé', py: 'Pinyin', script: '简 / 繁',
-  meaning: '¿Qué significa?', pick: 'Elige la opción correcta', read: 'Lee el texto y responde',
+  meaning: '¿Qué significa?', pick: 'Elige la opción correcta', read: 'Lee el texto y responde', pick1: 'Solo una frase es correcta y lógica. ¿Cuál es?', order: 'Toca las palabras para formar la frase', next: 'Siguiente',
   doneH: 'Tu nivel aproximado', tocflL: 'Equivale a TOCFL nivel', right: 'Respuestas correctas',
   note: 'Es solo una referencia basada en pocas preguntas, no el resultado de un examen. Tu profesor confirmará tu nivel en clase.',
   copy: 'Copiar resultado', copied: '¡Copiado!', send: 'Enviar a mi profesor', sent: '✓ Enviado a tu profesor', sending: 'Enviando…', sendErr: 'No se pudo enviar. Inténtalo de nuevo.',
@@ -119,7 +139,7 @@ PL_TX.en = {
   title: 'Chinese level test', intro: 'A quick estimate of your level. It is not an official exam.',
   quick: 'Quick version', quickD: 'About 20 questions, 3–5 minutes', full: 'Full version', fullD: 'About 50 questions, 15–20 minutes',
   start: 'Start', q: 'Question', of: 'of', dk: 'I don\'t know', py: 'Pinyin', script: '简 / 繁',
-  meaning: 'What does it mean?', pick: 'Choose the correct option', read: 'Read the text and answer',
+  meaning: 'What does it mean?', pick: 'Choose the correct option', read: 'Read the text and answer', pick1: 'Only one sentence is correct and makes sense. Which one?', order: 'Tap the words to build the sentence', next: 'Next',
   doneH: 'Your approximate level', tocflL: 'Equivalent to TOCFL level', right: 'Correct answers',
   note: 'This is only a reference based on a few questions, not an exam result. Your teacher will confirm your level in class.',
   copy: 'Copy result', copied: 'Copied!', send: 'Send to my teacher', sent: '✓ Sent to your teacher', sending: 'Sending…', sendErr: 'Could not send. Please try again.',
@@ -141,7 +161,7 @@ function plCss() {
   s.textContent = '.pl{max-width:560px;margin:0 auto;font-family:inherit;color:inherit}.pl h2{margin:0 0 6px;font-size:20px}.pl .plc{background:#fff;border:1px solid #e3ddd0;border-radius:12px;padding:16px;margin:10px 0}' +
     '.pl .plm{color:#7a7468;font-size:13px}.pl .plb{display:block;width:100%;text-align:left;padding:12px 14px;margin:8px 0;border:1px solid #d8d1c2;background:#faf8f3;border-radius:10px;font-size:18px;cursor:pointer;font-family:inherit;color:inherit}' +
     '.pl .plb:hover{background:#f0ebe0}.pl .plb.es{font-size:16px}.pl .plb small{display:block;font-size:12px;color:#7a7468;margin-top:2px}.pl .pld{background:none;border:0;color:#7a7468;text-decoration:underline;cursor:pointer;font-size:14px;margin-top:6px;font-family:inherit}' +
-    '.pl .plq{font-size:24px;line-height:1.5}.pl .plq small{display:block;font-size:14px;color:#7a7468}.pl .plpass{font-size:19px;line-height:1.7;background:#f3efe6;border-radius:10px;padding:12px;margin-bottom:10px}.pl .plpass small{display:block;font-size:13px;color:#7a7468;line-height:1.4}' +
+    '.pl .plline{min-height:58px;border-bottom:2px solid #d8d1c2;margin:12px 0;padding:4px 0}.pl .plw{display:inline-block;margin:4px;padding:8px 12px;border:1px solid #d8d1c2;background:#faf8f3;border-radius:10px;font-size:19px;cursor:pointer;font-family:inherit;color:#2d2a24}.pl .plw small{display:block;font-size:12px;color:#7a7468}.pl .plbtn:disabled{opacity:.4;cursor:default}.pl .plq{font-size:24px;line-height:1.5}.pl .plq small{display:block;font-size:14px;color:#7a7468}.pl .plpass{font-size:19px;line-height:1.7;background:#f3efe6;border-radius:10px;padding:12px;margin-bottom:10px}.pl .plpass small{display:block;font-size:13px;color:#7a7468;line-height:1.4}' +
     '.pl .plbar{height:8px;background:#ece7dc;border-radius:6px;overflow:hidden;margin:6px 0}.pl .plbar i{display:block;height:100%;background:#7a6a4f}.pl .plbig{font-size:34px;line-height:1.2;font-weight:700;margin:6px 0}.pl .plrow{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}' +
     '.pl .plbtn{padding:10px 16px;border:1px solid #7a6a4f;background:#7a6a4f;color:#fff;border-radius:10px;cursor:pointer;font-size:16px;font-family:inherit}.pl .plbtn.q{background:#fff;color:#7a6a4f}.pl .plsw{font-size:13px;padding:4px 10px;border:1px solid #d8d1c2;background:#fff;border-radius:14px;cursor:pointer;font-family:inherit;color:inherit}.pl .plsw.on{background:#7a6a4f;color:#fff;border-color:#7a6a4f}.pl input{padding:8px;border:1px solid #d8d1c2;border-radius:8px;font-size:15px;width:100%;box-sizing:border-box}';
   document.head.appendChild(s);
@@ -177,14 +197,20 @@ function plRender(root, opts) {
     } else if (st.phase === 'q') {
       var it = st.queue[st.i], lv = it.lv, n = st.ans.length + 1, p = it.p ? bank.pass[it.p] : null;
       var ckey = st.stage + ':' + st.i + ':' + st.ans.length;   // 同一題重畫（開關拼音）時選項順序不能變
-      if (st.curKey !== ckey) { st.curKey = ckey; st.cur = plShuffle(it.o.map(function (o, k) { return { o: o, ok: k === 0 }; }), rnd); }
+      if (st.curKey !== ckey) { st.curKey = ckey; st.ord = []; st.cur = it.f === 'o' ? plShuffle(it.w.map(function (w, k) { return k; }), rnd) : plShuffle(it.o.map(function (o, k) { return { o: o, ok: k === 0 }; }), rnd); }
       var order = st.cur;
       h += '<div class="plrow"><span class="plm">' + PL_T.q + ' ' + n + ' ' + PL_T.of + ' ' + total() + '</span><span><button class="plsw' + (pyOn(lv) ? ' on' : '') + '" id="plPy">' + PL_T.py + '</button> <button class="plsw" id="plSc">' + PL_T.script + '</button></span></div>' +
         '<div class="plbar"><i style="width:' + Math.round((n - 1) / total() * 100) + '%"></i></div><div class="plc">';
       if (p) h += '<div class="plm" style="margin-bottom:6px">' + PL_T.read + '</div><div class="plpass">' + tx(p, lv) + '</div>' + '<div class="plq" style="font-size:18px">' + plEsc(plMean(it.q)) + '</div>';
       else if (it.k === 'v') h += '<div class="plm">' + PL_T.meaning + '</div><div class="plq">' + tx(it.q, lv) + '</div>';
+      else if (it.f === 'c') h += '<div class="plm">' + PL_T.pick1 + '</div>';
+      else if (it.f === 'o') h += '<div class="plm">' + PL_T.order + '</div><div class="plq" style="font-size:18px">' + plEsc(plMean(it.q)) + '</div>';
       else h += '<div class="plm">' + PL_T.pick + '</div><div class="plq">' + tx(it.q, lv) + '</div>';
-      order.forEach(function (x, k) { h += '<button class="plb' + (x.o.e != null ? ' es' : '') + '" data-k="' + k + '">' + tx(x.o, lv) + '</button>'; });
+      if (it.f === 'o') {
+        h += '<div class="plline" id="plLine">' + st.ord.map(function (i, k) { return '<button class="plw" data-un="' + k + '">' + tx(it.w[i], lv) + '</button>'; }).join('') + '</div><div>' +
+          order.filter(function (i) { return st.ord.indexOf(i) < 0; }).map(function (i) { return '<button class="plw" data-w="' + i + '">' + tx(it.w[i], lv) + '</button>'; }).join('') + '</div>' +
+          '<div style="margin-top:10px"><button class="plbtn" id="plNext"' + (st.ord.length < it.w.length ? ' disabled' : '') + '>' + PL_T.next + '</button></div>';
+      } else order.forEach(function (x, k) { h += '<button class="plb' + (x.o.e != null ? ' es' : '') + '" data-k="' + k + '">' + tx(x.o, lv) + '</button>'; });
       h += '<button class="pld" id="plDk">' + PL_T.dk + '</button></div></div>';
     } else {
       var r = plScore(st.ans), lvl = r.reached === 0 ? PL_T.below : r.cefr;
@@ -203,7 +229,7 @@ function plRender(root, opts) {
   function record() {
     var r = plScore(st.ans), by = {};
     Object.keys(r.by).forEach(function (l) { by[l] = { n: r.by[l].n, c: r.by[l].c }; });
-    return { mode: st.mode, ts: Date.now(), reached: r.reached, cefr: r.cefr, tocfl: r.tocfl, right: r.right, total: r.total, by: by, py: !!st.pyUsed, name: st.name || '' };
+    return { mode: st.mode, ts: Date.now(), reached: r.reached, cefr: r.cefr, tocfl: r.tocfl, right: r.right, total: r.total, by: by, py: !!st.pyUsed, name: st.name || '', ans: plAnsStr(st.ans) };
   }
   function save() {
     if (!opts.onDone) return;
@@ -231,7 +257,10 @@ function plRender(root, opts) {
     var q = function (s) { return root.querySelector(s); };
     root.querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { var nm = q('#plName'); if (nm) st.name = nm.value.trim(); if (opts.needName && !st.name) { st.nameErr = true; draw(); return; } st.nameErr = false; begin(b.getAttribute('data-m')); }; });
     root.querySelectorAll('[data-k]').forEach(function (b) { b.onclick = function () { advance(!!st.cur[+b.getAttribute('data-k')].ok); }; });
+    root.querySelectorAll('[data-w]').forEach(function (b) { b.onclick = function () { st.ord.push(+b.getAttribute('data-w')); draw(); }; });
+    root.querySelectorAll('[data-un]').forEach(function (b) { b.onclick = function () { st.ord.splice(+b.getAttribute('data-un'), 1); draw(); }; });
     var e;
+    if ((e = q('#plNext'))) e.onclick = function () { advance(plOrderOk(st.queue[st.i], st.ord)); };
     if ((e = q('#plDk'))) e.onclick = function () { advance(false); };
     if ((e = q('#plPy'))) e.onclick = function () { var it = st.queue[st.i]; st.pyUser = !pyOn(it.lv); draw(); };
     if ((e = q('#plSc'))) e.onclick = function () { st.script = st.script === 's' ? 't' : 's'; draw(); };

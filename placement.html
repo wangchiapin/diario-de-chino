@@ -41,7 +41,7 @@ const db = getFirestore(initializeApp({
 }));
 const app = document.getElementById('app');
 if(!tid){ app.innerHTML = '<div style="padding:20px;text-align:center">Enlace incompleto. Pide a tu profesor el enlace correcto.</div>'; }
-else plRender(app, { lang: new URLSearchParams(location.search).get('lang') || 'es', needName: true, onDone: rec => addDoc(collection(db, 'portal', tid, 'placements'), Object.assign({ src: 'web' }, rec)).then(ref => { if(ref && ref.id) ntPing({ type: 'placement', id: ref.id }); return ref; }) });
+else plRender(app, { lang: new URLSearchParams(location.search).get('lang') || 'es', needName: true, onDone: rec => plSaveRec(d => addDoc(collection(db, 'portal', tid, 'placements'), d), Object.assign({ src: 'web' }, rec)).then(ref => { if(ref && ref.id) ntPing({ type: 'placement', id: ref.id }); return ref; }) });
 </script>
 </body>
 </html>

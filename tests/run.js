@@ -580,9 +580,9 @@ console.log('\n能力分級測驗');
   const B = c3.window.PLACEMENT_BANK, P = n => c3[n];
   test('題庫：每個西文選項和閱讀題目都有英文，英文版選項不重複', () => {
     B.items.forEach(x => {
-      if (x.q.e != null) assert.ok(x.q.n, x.id + ' q 缺英文');
+      if (x.q && x.q.e != null) assert.ok(x.q.n, x.id + ' q 缺英文');
       const ns = [];
-      x.o.forEach(o => { if (o.e != null) { assert.ok(o.n, x.id + ' 選項缺英文'); ns.push(o.n); } });
+      (x.o || []).forEach(o => { if (o.e != null) { assert.ok(o.n, x.id + ' 選項缺英文'); ns.push(o.n); } });
       assert.strictEqual(new Set(ns).size, ns.length, x.id + ' 英文選項重複');
     });
     assert.strictEqual(P('plMean')({ e: 'agua', n: 'water' }), 'agua');
@@ -593,8 +593,41 @@ console.log('\n能力分級測驗');
       assert.strictEqual(B.items.filter(x => x.lv === lv && x.k === 'g').length, 10);
       assert.strictEqual(B.items.filter(x => x.lv === lv && x.k === 'r').length, 4);
     }
-    assert.ok(B.items.every(x => x.o.length === 4));
-    assert.ok(B.items.filter(x => x.k !== 'r').every(x => x.o.every(o => o.e != null || (o.s && o.t && o.p)) ));
+    assert.ok(B.items.filter(x => x.f !== 'o').every(x => x.o.length === 4));
+    assert.strictEqual(new Set(B.items.map(x => x.id)).size, 144);
+    assert.ok(B.items.filter(x => x.k !== 'r' && x.f !== 'o').every(x => x.o.every(o => o.e != null || (o.s && o.t && o.p)) ));
+  });
+  test('題庫：光看選項長短猜不到（正確答案最長的，每級單字不到 3 成、閱讀不到一半）', () => {
+    ['e', 'n'].forEach(f => [1, 2, 3, 4, 5, 6].forEach(lv => [['v', 0.3], ['r', 0.5]].forEach(([k, max]) => {
+      const a = B.items.filter(x => x.lv === lv && x.k === k), hit = a.filter(x => x.o.slice(1).every(o => o[f].length < x.o[0][f].length)).length;
+      assert.ok(hit / a.length <= max, [k, lv, f, hit].join(' '));
+    })));
+  });
+  test('題庫：同一級的單字不會又拿去考語法，單字的級跟八千詞一樣', () => {
+    const w3 = vm.createContext({ window: {} }); vm.runInContext(fs.readFileSync(path.join(root, 'levels-data.js'), 'utf8'), w3);
+    const vs = B.items.filter(x => x.k === 'v').map(x => x.q.t);
+    assert.strictEqual(new Set(vs).size, 60);
+    B.items.filter(x => x.k === 'v').forEach(x => assert.strictEqual(w3.window.LEVELS_DATA.t[x.q.t], x.lv, x.q.t));
+    B.items.filter(x => x.k === 'g' && !x.f && x.lv > 1).forEach(x => assert.ok(!vs.includes(x.o[0].t), x.id));
+  });
+  test('排句子：B1 以上每級 3 題，所有正確排法都用得完詞塊；同字詞塊互換也算對', () => {
+    [4, 5, 6].forEach(lv => { assert.strictEqual(B.items.filter(x => x.lv === lv && x.f === 'o').length, 3); assert.strictEqual(B.items.filter(x => x.lv === lv && x.f === 'c').length, 3); });
+    const srt = t => [...t].sort().join('');
+    B.items.filter(x => x.f === 'o').forEach(x => {
+      assert.ok(P('plOrderOk')(x, x.w.map((_, i) => i)), x.id);
+      assert.ok(!P('plOrderOk')(x, x.w.map((_, i) => i).reverse()), x.id);
+      x.a.forEach(a => assert.strictEqual(srt(a), srt(x.w.map(w => w.t).join('')), x.id));
+    });
+    const yue = B.items.find(x => x.f === 'o' && x.w.filter(w => w.t === '越').length === 2);
+    assert.ok(P('plOrderOk')(yue, [0, 3, 2, 1, 4]));
+  });
+  test('完整版：B1 以上每級填空、選句子、排句子各一題', () => {
+    const q = P('plBuildFull')(B).filter(x => x.lv === 5 && x.k === 'g').map(x => x.f || '-').sort().join('');
+    assert.strictEqual(q, '-co');
+  });
+  test('每題對錯：字數在規則限制內；規則擋掉時改存沒有 ans 的', () => {
+    const s = P('plAnsStr')(P('plBuildFull')(B).map(x => ({ id: x.id, ok: true })));
+    assert.ok(s.length <= 900 && s.split(',').length === 48 && /^[vgr]\d\.\d+:[01]$/.test(s.split(',')[0]));
   });
   test('完整版 48 題、快速版 8＋12 題，第二階段不重複第一階段的題', () => {
     assert.strictEqual(P('plBuildFull')(B).length, 48);

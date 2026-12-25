@@ -3,11 +3,11 @@
 // 這只是「要加的那一段」。專案的規則整個只有一份，所以要在「目前線上的完整規則」裡加上去，不要整份換掉。
 // 加的位置：放在 match /databases/{database}/documents { 裡面，跟其他 match 並排。
 // 連接的 repo：diario-de-chino（學生頁與老師後台）、cadadiaunosminutos（日誌，負責寫入學生資料）。
-// 最後更新：2026-12-24 09:21（新增第十六批 visits：學生最後使用時間，後台「群組」分頁看）
+// 最後更新：2026-12-25 22:12（第十七批：能力測驗 placements 多一個 ans 欄位，存每題對錯；改的是第十批那一段）
 // 變更紀錄（只留最新 3 筆，新的放最上面；每次改規則都要寫日期＋時間）：
+//   - 2026-12-25 22:12 placements 可以多存 ans（每題對錯，文字、最多 900 字）。其他規則沒改
 //   - 2026-12-24 09:21 新增 portal/{tid}/visits/{sid}（學生最後使用時間）：學生只能寫自己那一份、不能讀，欄位只能是 v、at；老師可讀、寫、刪。其他規則沒改
 //   - 2026-12-23 16:34 新增 portal/{tid}/journey/{sid}（我的旅程）：學生只能讀寫自己那一份，欄位只能是 v、avatar、days、chests（開過的寶箱）、updatedAt；老師可讀、寫、刪。其他規則沒改
-//   - 2026-12-21 12:35 新增 portal/{tid}/students/{sid}/lessonSums/{id}（課後摘要）：學生只能讀自己的，只有老師能寫、改、刪；內容格式有檢查（日期、文法點最多 12 個、單字最多 60 個）。其他規則沒改
 
     // 學生頁：日誌複製過來的「每位學生自己那一份」（姓名、付費、剩幾堂、已上幾堂、時區、上課日期時間）
     match /portal/{tid}/students/{sid} {
@@ -251,7 +251,8 @@
          exists(/databases/$(database)/documents/portal/$(tid)/members/$(request.auth.token.email)) &&
          resource.data.sid == get(/databases/$(database)/documents/portal/$(tid)/members/$(request.auth.token.email)).data.sid));
       allow create: if
-        request.resource.data.keys().hasOnly(['src', 'sid', 'name', 'mode', 'ts', 'reached', 'cefr', 'tocfl', 'right', 'total', 'by', 'py']) &&
+        request.resource.data.keys().hasOnly(['src', 'sid', 'name', 'mode', 'ts', 'reached', 'cefr', 'tocfl', 'right', 'total', 'by', 'py', 'ans']) &&
+        (!('ans' in request.resource.data) || (request.resource.data.ans is string && request.resource.data.ans.size() <= 900)) &&
         request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 40 &&
         request.resource.data.mode in ['quick', 'full'] &&
         request.resource.data.reached is int && request.resource.data.reached >= 0 && request.resource.data.reached <= 6 &&

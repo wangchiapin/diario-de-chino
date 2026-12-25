@@ -2,7 +2,7 @@
 Firebase 換成記憶體裡的假版本，所以不會碰到任何真的資料。
 注意：這個測試「不會」測 Firestore 規則（誰能讀哪一份），規則要另外驗證。
 用法：python3 tests/smoke.py   （需要 playwright 和 Chrome）"""
-import datetime, http.server, os, socketserver, sys, threading
+import datetime, http.server, os, re, socketserver, sys, threading
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
@@ -1481,10 +1481,10 @@ def learn_tests(browser, base):
     page.click('#plGo'); page.wait_for_timeout(500)
     check('能力分級測驗：能打開、選版本', page.locator('[data-m=quick]').count() == 1 and page.locator('[data-m=full]').count() == 1)
     page.click('[data-m=quick]'); page.wait_for_timeout(200)
-    check('快速版：有拼音開關、不知道、四個選項', page.locator('#plPy').count() == 1 and page.locator('#plDk').count() == 1 and page.locator('[data-k]').count() == 4)
+    check('快速版：有拼音開關、不知道、四個選項', page.locator('#plPy').count() == 1 and page.locator('#plDk').count() == 1 and (page.locator('[data-k]').count() == 4 or page.locator('#plNext').count() == 1))
     n = 0
     while page.locator('#plDk').count() and n < 40:
-        page.locator('[data-k]').first.click(); n += 1
+        pl_answer(page); n += 1
     check('快速版：20 題，需要補考時每次多 4 題、最多 32 題', n in (20, 24, 28, 32), n)
     check('測驗結果畫面：有等級、參考說明、已自動儲存', 'Tu nivel aproximado' in page.inner_text('#app') and 'solo una referencia' in page.inner_text('#app') and 'Resultado guardado' in page.inner_text('#app'))
     pls = [v for k, v in page.evaluate("window.__fb.store").items() if '/placements/auto' in k]
@@ -1517,6 +1517,52 @@ def learn_tests(browser, base):
     check('沒有錯誤訊息', not errs, errs); ctx.close()
 
 
+def pl_answer(page):
+    """答一題：選擇題點第一個；排句子把詞塊照順序全點完再按下一題"""
+    if page.locator('#plNext').count():
+        while page.locator('[data-w]').count(): page.locator('[data-w]').first.click()
+        page.click('#plNext')
+    else: page.locator('[data-k]').first.click()
+
+
+def placement_form_tests(browser, base):
+    print('\n能力分級測驗：完整版全部照正確答案作答（三種語法題都做過）、存檔被擋時的備案')
+    ctx, page, errs = new_page(browser, base_state({}, {}))
+    page.set_viewport_size({'width': 390, 'height': 844})
+    page.goto(base + 'placement.html?t=' + TID); page.wait_for_timeout(400)
+    page.fill('#plName', 'Todo Bien'); page.click('[data-m=full]')
+    ans = page.evaluate("""() => { const m = {}; PLACEMENT_BANK.items.forEach(x => { if (x.f !== 'o') (m[x.f === 'c' ? 'c' : x.q.s || x.q.e] = m[x.f === 'c' ? 'c' : x.q.s || x.q.e] || []).push(x.o[0].s || x.o[0].e); }); return m; }""")
+    order = page.evaluate("PLACEMENT_BANK.items.filter(x => x.f === 'o').map(x => [x.q.e, x.w.map(w => w.s)])")
+    n = seen_c = seen_o = 0; wide = 0; first = page.evaluate("(document.querySelector('#plPy').classList.contains('on'))")
+    if first: page.click('#plPy')
+    while page.locator('#plDk').count() and n < 60:
+        wide = max(wide, page.evaluate('document.documentElement.scrollWidth'))
+        if page.locator('#plNext').count():
+            seen_o += 1; mean = page.inner_text('.plq').strip(); w = [x for e, x in order if e == mean][0]
+            if seen_o == 1:
+                check('排句子：沒排完不能按下一題', page.locator('#plNext').is_disabled())
+                page.locator('[data-w]').first.click(); page.locator('[data-un]').first.click()
+                check('排句子：點錯可以拿回來', page.locator('[data-un]').count() == 0 and page.locator('[data-w]').count() == len(w))
+            for t in w: page.locator('[data-w]').filter(has_text=re.compile('^' + t + '$')).first.click()
+            page.click('#plNext')
+        else:
+            opts = [t.strip() for t in page.locator('[data-k]').all_inner_texts()]
+            head = page.locator('.plq').inner_text().strip() if page.locator('.plq').count() else 'c'
+            seen_c += head == 'c'
+            hit = [i for i, t in enumerate(opts) if t in ans[head]]
+            if len(hit) != 1: check('每題剛好一個正確答案', False, [head, opts]); break
+            page.locator('[data-k]').nth(hit[0]).click()
+        n += 1
+    page.wait_for_timeout(300); txt = page.inner_text('#app')
+    check('完整版 48 題全對：C1、TOCFL 5，三種語法題都出現', n == 48 and seen_c == 3 and seen_o == 3 and '48/48' in txt and 'C1' in txt and 'TOCFL nivel 5' in txt, [n, seen_c, seen_o, txt[:200]])
+    pls = [v for k, v in page.evaluate("window.__fb.store").items() if '/placements/auto' in k]
+    check('每題對錯有存（48 題）', len(pls) == 1 and len(pls[0]['ans'].split(',')) == 48 and ':0' not in pls[0]['ans'], pls)
+    check('手機寬度：不會左右捲動', wide <= 390, wide)
+    r = page.evaluate("""async () => { const got = []; await plSaveRec(async d => { got.push('ans' in d); if (d.ans) throw new Error('denied'); return 1; }, { ans: 'v1.1:1', right: 1 }); return got; }""")
+    check('規則還沒加 ans：改存沒有 ans 的，成績不會不見', r == [True, False], r)
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+
+
 def placement_tests(browser, base):
     print('\n能力分級測驗：獨立網頁、後台測驗分頁、備註')
     teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True}}
@@ -1531,7 +1577,7 @@ def placement_tests(browser, base):
     check('填名字後開始，有拼音開關', page.locator('#plPy').count() == 1)
     n = 0
     while page.locator('#plDk').count() and n < 40:
-        page.locator('[data-k]').first.click(); n += 1
+        pl_answer(page); n += 1
     page.wait_for_timeout(300)
     pls = [dict(v, _k=k) for k, v in page.evaluate("window.__fb.store").items() if '/placements/auto' in k]
     check('獨立網頁測完：自動存一筆（src=web、名字、沒有 sid）', n in (20, 24, 28, 32) and pls[0]['total'] == n and len(pls) == 1 and pls[0]['src'] == 'web' and pls[0]['name'] == 'Carlos Test' and 'sid' not in pls[0] and 'Resultado guardado' in page.inner_text('#app'), pls)
@@ -4151,6 +4197,7 @@ with sync_playwright() as p:
     learn_tests(browser, base)
     voc_admin_tests(browser, base)
     placement_tests(browser, base)
+    placement_form_tests(browser, base)
     board_tests(browser, base)
     bb_admin_tests(browser, base)
     survey_tests(browser, base)

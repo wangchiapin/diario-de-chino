@@ -1092,7 +1092,7 @@ async function placeLoad(){
 function placeSave(rec){
   const data = Object.assign({ src: 'portal', sid: studentId }, rec, { name: String(studentDoc.name || '').slice(0, 40) || 'student' });
   if(PREVIEW) return Promise.resolve();
-  return addDoc(collection(db, 'portal', tid, 'placements'), data).then(ref => { if(ref && ref.id) ntPing({ type: 'placement', id: ref.id }); placeHist = [data].concat(placeHist || []); });
+  return plSaveRec(d => addDoc(collection(db, 'portal', tid, 'placements'), d), data).then(ref => { if(ref && ref.id) ntPing({ type: 'placement', id: ref.id }); placeHist = [data].concat(placeHist || []); });
 }
 function placeHistHtml(){
   if(!placeHist || !placeHist.length) return '';
