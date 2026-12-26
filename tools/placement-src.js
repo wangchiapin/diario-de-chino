@@ -188,7 +188,7 @@ module.exports = {
   ['要不是你提醒我，我早就忘了。', '要不是你提醒我，我就不會忘了。', '要不是你沒提醒我，我早就忘了。', '要是你提醒我了，我早就忘了。'],
   ['我差點沒趕上火車，還好我跑得快。', '我差點趕上了火車，還好我跑得快。', '我差點沒趕上火車，可惜我跑得快。', '我差點趕上了火車，難怪我跑得快。']],
  O: [
-  ['No es que no quiera ayudarte, sino que de verdad no puedo.|It\'s not that I don\'t want to help you; I really can\'t.', ['我', '並不是', '不想', '幫你', '而是', '真的', '沒辦法'], ['我並不是不想幫你而是真的沒辦法', '並不是我不想幫你而是真的沒辦法', '並不是不想幫你而是我真的沒辦法']],
+  ['No es que no quiera ayudarte, sino que de verdad no puedo.|It\'s not that I don\'t want to help you; I really can\'t.', ['我', '並不是', '不想', '幫你', '而是', '真的沒辦法'], ['我並不是不想幫你而是真的沒辦法', '並不是我不想幫你而是真的沒辦法', '並不是不想幫你而是我真的沒辦法']],
   ['En vez de quejarte del entorno, mejor cambia tú primero.|Rather than complaining about your surroundings, change yourself first.', ['與其', '抱怨', '環境', '不如', '先', '改變', '自己'], ['與其抱怨環境不如先改變自己']],
   ['Lo que dijo no tiene nada que ver con el tema de hoy.|What he said has nothing to do with today\'s topic.', ['他', '說的話', '跟', '今天的主題', '毫無', '關係'], ['他說的話跟今天的主題毫無關係', '今天的主題跟他說的話毫無關係']]],
  R: [
