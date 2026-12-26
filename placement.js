@@ -202,7 +202,7 @@ function plRender(root, opts) {
       h += '<div class="plrow"><span class="plm">' + PL_T.q + ' ' + n + ' ' + PL_T.of + ' ' + total() + '</span><span><button class="plsw' + (pyOn(lv) ? ' on' : '') + '" id="plPy">' + PL_T.py + '</button> <button class="plsw" id="plSc">' + PL_T.script + '</button></span></div>' +
         '<div class="plbar"><i style="width:' + Math.round((n - 1) / total() * 100) + '%"></i></div><div class="plc">';
       if (p) h += '<div class="plm" style="margin-bottom:6px">' + PL_T.read + '</div><div class="plpass">' + tx(p, lv) + '</div>' + '<div class="plq" style="font-size:18px">' + plEsc(plMean(it.q)) + '</div>';
-      else if (it.k === 'v') h += '<div class="plm">' + PL_T.meaning + '</div><div class="plq">' + tx(it.q, lv) + '</div>';
+      else if (it.k === 'v' && !it.f) h += '<div class="plm">' + PL_T.meaning + '</div><div class="plq">' + tx(it.q, lv) + '</div>';
       else if (it.f === 'c') h += '<div class="plm">' + PL_T.pick1 + '</div>';
       else if (it.f === 'o') h += '<div class="plm">' + PL_T.order + '</div><div class="plq" style="font-size:18px">' + plEsc(plMean(it.q)) + '</div>';
       else h += '<div class="plm">' + PL_T.pick + '</div><div class="plq">' + tx(it.q, lv) + '</div>';

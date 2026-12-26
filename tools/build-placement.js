@@ -23,11 +23,13 @@ ctx.__gt().then(() => {
     const L = SRC[lv], id = (k, i) => k + lv + '.' + (i + 1);
     L.V.forEach((r, i) => items.push({ id: id('v', i), lv, k: 'v', q: zh(r[0]), o: r.slice(1).map(two) }));
     let n = 0;
-    L.G.forEach(r => {
+    const gap = (r, k, i, f0) => {
       const at = r[0].indexOf('＿＿'), full = w => r[0].replace('＿＿', w), a = r[1], f = full(a);
       const p = [pyIn(f, 0, at), '＿＿', pyIn(f, at + a.length, f.length)].join(' ').trim();
-      items.push({ id: id('g', n++), lv, k: 'g', q: zh(r[0], p), o: r.slice(1).map(opt) });
-    });
+      items.push(Object.assign({ id: id(k, i), lv, k }, f0 ? { f: f0 } : {}, { q: zh(r[0], p), o: r.slice(1).map(opt) }));
+    };
+    (L.W || []).forEach((r, i) => gap(r, 'v', L.V.length + i, 'w'));
+    L.G.forEach(r => gap(r, 'g', n++));
     (L.C || []).forEach(r => items.push({ id: id('g', n++), lv, k: 'g', f: 'c', o: r.map(opt) }));
     (L.O || []).forEach(r => {
       let at = 0; const w = r[1].slice(), full = r[2][0];
@@ -45,6 +47,6 @@ ctx.__gt().then(() => {
       r.q.forEach((q, j) => items.push({ id: 'r' + lv + '.' + (i * 2 + j + 1), lv, k: 'r', p: pid, q: two(q[0]), o: q.slice(1).map(two) }));
     });
   }
-  fs.writeFileSync(path.join(root, 'placement-bank.js'), '/* 能力分級測驗題庫（Pre-A1–C1）。由 tools/build-placement.js 從 tools/placement-src.js 產生，不要直接改這份。\n   lv 1–6＝八千詞的準備、入門、基礎、進階、高階、流利；k：v 單字、g 語法、r 閱讀；f：c 選正確的句子、o 排句子（w 詞塊、a 所有正確排法）。\n   有 o 的題目，第一個選項是正確答案（程式會打亂）。s 簡體、t 繁體、p 拼音（GoodTeacher 讀音）、e 西文、n 英文。 */\nwindow.PLACEMENT_BANK=' + JSON.stringify({ items, pass }) + ';\n');
+  fs.writeFileSync(path.join(root, 'placement-bank.js'), '/* 能力分級測驗題庫（Pre-A1–C1）。由 tools/build-placement.js 從 tools/placement-src.js 產生，不要直接改這份。\n   lv 1–6＝八千詞的準備、入門、基礎、進階、高階、流利；k：v 單字、g 語法、r 閱讀；f：w 選詞填空（單字題）、c 選正確的句子、o 排句子（w 詞塊、a 所有正確排法）。\n   有 o 的題目，第一個選項是正確答案（程式會打亂）。s 簡體、t 繁體、p 拼音（GoodTeacher 讀音）、e 西文、n 英文。 */\nwindow.PLACEMENT_BANK=' + JSON.stringify({ items, pass }) + ';\n');
   console.log(items.length + ' 題');
 });

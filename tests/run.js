@@ -599,15 +599,15 @@ console.log('\n能力分級測驗');
   });
   test('題庫：光看選項長短猜不到（正確答案最長的，每級單字不到 3 成、閱讀不到一半）', () => {
     ['e', 'n'].forEach(f => [1, 2, 3, 4, 5, 6].forEach(lv => [['v', 0.3], ['r', 0.5]].forEach(([k, max]) => {
-      const a = B.items.filter(x => x.lv === lv && x.k === k), hit = a.filter(x => x.o.slice(1).every(o => o[f].length < x.o[0][f].length)).length;
+      const a = B.items.filter(x => x.lv === lv && x.k === k && !x.f), hit = a.filter(x => x.o.slice(1).every(o => o[f].length < x.o[0][f].length)).length;
       assert.ok(hit / a.length <= max, [k, lv, f, hit].join(' '));
     })));
   });
   test('題庫：同一級的單字不會又拿去考語法，單字的級跟八千詞一樣', () => {
     const w3 = vm.createContext({ window: {} }); vm.runInContext(fs.readFileSync(path.join(root, 'levels-data.js'), 'utf8'), w3);
-    const vs = B.items.filter(x => x.k === 'v').map(x => x.q.t);
+    const wd = x => x.f === 'w' ? x.o[0].t : x.q.t, vs = B.items.filter(x => x.k === 'v').map(wd);
     assert.strictEqual(new Set(vs).size, 60);
-    B.items.filter(x => x.k === 'v').forEach(x => assert.strictEqual(w3.window.LEVELS_DATA.t[x.q.t], x.lv, x.q.t));
+    B.items.filter(x => x.k === 'v').forEach(x => assert.strictEqual(w3.window.LEVELS_DATA.t[wd(x)], x.lv, wd(x)));
     B.items.filter(x => x.k === 'g' && !x.f && x.lv > 1).forEach(x => assert.ok(!vs.includes(x.o[0].t), x.id));
   });
   test('排句子：B1 以上每級 3 題，所有正確排法都用得完詞塊；同字詞塊互換也算對', () => {

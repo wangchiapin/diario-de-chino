@@ -1,10 +1,12 @@
 /* 能力分級測驗的題目原稿（繁體）。改題目改這裡，再跑 node tools/build-placement.js 產生 placement-bank.js。
    V 單字：[詞, 正確, 錯1, 錯2, 錯3]，選項寫「西文|英文」。單字的級照八千詞（levels-data.js）。
+   W 選詞填空（算單字題，正確答案的級照八千詞）：[句子（＿＿是空格）, 正確, 錯1, 錯2, 錯3]
    G 填空：[句子（＿＿是空格）, 正確, 錯1, 錯2, 錯3]
    C 選正確的句子：[正確, 錯1, 錯2, 錯3]
    O 排句子：[西文|英文, [詞塊], [正確答案…]]（第一個答案用來標拼音，所有說得通的排法都要列）
    R 閱讀：{ t:短文, q:[[題目, 正確, 錯1, 錯2, 錯3], …] }
-   錯的選項要像學生真的會選錯的：同一個字、長得像、意思同一類；選項長短要差不多。 */
+   錯的選項要像學生真的會選錯的：同一個字、長得像、意思同一類；選項長短要差不多，
+   而且不看題目時，四個選項看起來要一樣可能（不要只有錯的選項用「永遠、完全、從來不」這種極端的字）。 */
 module.exports = {
 1: { name: 'Pre-A1',
  V: [
@@ -32,10 +34,10 @@ module.exports = {
  R: [
   { t: '我叫小美。我是學生。我家有四口人：爸爸、媽媽、哥哥和我。我喜歡吃蘋果。', q: [
    ['¿Quién vive en la familia de 小美?|Who is in 小美\'s family?', 'un hermano mayor|an older brother', 'un hermano menor|a younger brother', 'una hermana mayor|an older sister', 'una hermana menor|a younger sister'],
-   ['¿Qué es verdad sobre 小美?|What is true about 小美?', 'Es estudiante.|She is a student.', 'Es profesora.|She is a teacher.', 'No come fruta.|She doesn\'t eat fruit.', 'Vive sola.|She lives alone.']] },
+   ['¿Qué le gusta a 小美?|What does 小美 like?', 'las manzanas|apples', 'las naranjas|oranges', 'los plátanos|bananas', 'las uvas|grapes']] },
   { t: '今天星期六，天氣很好。我和朋友去公園。我們在公園玩，也喝了水。', q: [
    ['¿Qué día es hoy?|What day is it today?', 'sábado|Saturday', 'domingo|Sunday', 'viernes|Friday', 'jueves|Thursday'],
-   ['¿Con quién fue al parque?|Who did they go to the park with?', 'con un amigo|with a friend', 'con su madre|with their mother', 'con su hijo|with their son', 'con un profesor|with a teacher']] }] },
+   ['¿Qué hicieron en el parque?|What did they do in the park?', 'beber agua|drink water', 'comer fruta|eat fruit', 'tomar café|drink coffee', 'estudiar chino|study Chinese']] }] },
 2: { name: 'A1',
  V: [
   ['生病', 'ponerse enfermo|to get sick', 'ponerse nervioso|to get nervous', 'hacerse una herida|to get injured', 'tomarse un descanso|to take a break'],
@@ -62,52 +64,54 @@ module.exports = {
  R: [
   { t: '小王昨天感冒了，所以沒有去上班。他去醫院看醫生，醫生說他要多休息，也要多喝水。今天他在家睡了一整天。', q: [
    ['¿Qué hizo 小王 ayer?|What did 小王 do yesterday?', 'Fue al médico.|He went to the doctor.', 'Fue a trabajar.|He went to work.', 'Durmió todo el día.|He slept all day.', 'Visitó a un amigo.|He visited a friend.'],
-   ['¿Qué ha hecho hoy?|What has he done today?', 'quedarse en casa|stay at home', 'volver al hospital|go back to the hospital', 'volver al trabajo|go back to work', 'salir a comprar agua|go out to buy water']] },
+   ['¿Qué hizo hoy?|What did he do today?', 'dormir en casa|sleep at home', 'trabajar en casa|work at home', 'ir al hospital|go to the hospital', 'ver a un amigo|see a friend']] },
   { t: '我的朋友下個月要結婚。我想買一個禮物給他和他的女朋友。我問他的女朋友，她說他們都喜歡喝茶，我就買了一盒茶。', q: [
    ['¿A quién le preguntó antes de comprar el regalo?|Who did they ask before buying the gift?', 'a la novia de su amigo|their friend\'s girlfriend', 'al amigo que se casa|the friend getting married', 'a su propia novia|their own girlfriend', 'a la madre de su amigo|their friend\'s mother'],
-   ['¿Por qué compró té?|Why did they buy tea?', 'Les gusta a los dos.|They both like it.', 'Era lo más barato.|It was the cheapest.', 'Lo pidió su amigo.|Their friend asked for it.', 'No había café.|There was no coffee.']] }] },
+   ['¿Por qué compró té?|Why did they buy tea?', 'Les gusta a los dos.|They both like it.', 'Estaba de oferta.|It was on sale.', 'Se lo pidió su amigo.|Their friend asked for it.', 'Es típico en las bodas.|It is typical at weddings.']] }] },
 3: { name: 'A2',
  V: [
-  ['打算', 'tener pensado hacer algo|to plan to do something', 'dejar limpio un lugar|to clean a place', 'encender un aparato|to turn on a device', 'llamar a alguien por teléfono|to phone someone'],
-  ['經常', 'con frecuencia|often', 'hace un momento|a moment ago', 'al final|in the end', 'por casualidad|by chance'],
-  ['經驗', 'experiencia|experience', 'influencia|influence', 'explicación|explanation', 'examen|exam'],
-  ['滿意', 'estar satisfecho|to be satisfied', 'estar dispuesto|to be willing', 'estar de acuerdo|to agree', 'estar lleno de comida|to be full (of food)'],
-  ['擔心', 'preocuparse|to worry', 'enfadarse|to get angry', 'tener cuidado|to be careful', 'ponerse triste|to become sad'],
+  ['經常', 'con frecuencia|often', 'de repente|suddenly', 'al principio|at first', 'por casualidad|by chance'],
+  ['擔心', 'preocuparse|to worry', 'enfadarse|to get angry', 'entristecerse|to become sad', 'sorprenderse|to be surprised'],
   ['討論', 'debatir|to discuss', 'avisar|to notify', 'explicar|to explain', 'celebrar|to celebrate'],
-  ['麻煩', 'molestia|trouble', 'peligro|danger', 'prisa|hurry', 'ruido|noise'],
-  ['影響', 'influir|to influence', 'aparecer|to appear', 'sonar|to make a sound', 'parecerse|to look alike'],
-  ['辛苦', 'duro, cansado|hard, tiring', 'amargo, picante|bitter, spicy', 'triste, solitario|sad, lonely', 'pobre, sin dinero|poor, penniless'],
+  ['辛苦', 'duro, cansado|hard, tiring', 'amargo, ácido|bitter, sour', 'triste, solo|sad, lonely', 'pobre, humilde|poor, humble'],
   ['遲到', 'llegar tarde|to arrive late', 'acabar de llegar|to have just arrived', 'salir antes de hora|to leave early', 'faltar a clase|to miss class']],
+ W: [
+  ['你週末＿＿做什麼？', '打算', '打掃', '打開', '打球'],
+  ['他教了十年書，很有＿＿。', '經驗', '經過', '已經', '經常'],
+  ['客人對我們的服務很＿＿。', '滿意', '願意', '同意', '生意'],
+  ['抽菸會＿＿身體健康。', '影響', '印象', '電影', '發現'],
+  ['我的手機又壞了，真＿＿！', '麻煩', '辛苦', '認真', '害羞']],
  G: [
-  ['對我＿＿，中文的聲調最難。', '來說', '來看', '的話', '起來'],
+  ['對我＿＿，中文的聲調最難。', '來說', '來看', '以後', '起來'],
   ['我的手機＿＿他弄壞了。', '被', '把', '對', '比'],
   ['請你＿＿這個字念一遍。', '把', '被', '對', '比'],
   ['天氣＿＿冷了。', '越來越', '一直', '常常', '從來'],
   ['除了英文以外，他＿＿會說日文。', '還', '才', '最', '再'],
   ['我一到家，＿＿開始做飯。', '就', '才', '還', '再'],
-  ['這個字太小，我看不＿＿。', '清楚', '起來', '出去', '上來'],
+  ['飯太多了，我吃不＿＿。', '完', '到', '懂', '見'],
   ['今天他＿＿我早到十分鐘。', '比', '被', '對', '從'],
   ['我學中文學＿＿兩年了。', '了', '著', '得', '在'],
   ['門開＿＿，你可以進去。', '著', '到', '得', '在']],
  R: [
   { t: '我以前不習慣臺灣的天氣，夏天又熱又溼，常常下雨。不過現在我已經習慣了。我經常騎腳踏車去上課，下雨的時候就帶雨衣。', q: [
-   ['¿Qué ha cambiado?|What has changed?', 'Ya se ha adaptado al clima.|They have adapted to the climate.', 'Ahora llueve menos que antes.|It rains less than before.', 'El verano ya no es tan húmedo.|Summer is no longer so humid.', 'Ya no va a clase en bicicleta.|They no longer cycle to class.'],
-   ['¿Qué hace cuando llueve?|What do they do when it rains?', 'Lleva un impermeable.|They bring a raincoat.', 'Lleva un paraguas grande.|They bring a big umbrella.', 'Va a clase en metro.|They take the metro to class.', 'Se queda en casa.|They stay at home.']] },
+   ['¿Qué ha cambiado?|What has changed?', 'Se ha acostumbrado al clima.|They have got used to the climate.', 'Se ha comprado una bicicleta.|They have bought a bicycle.', 'Se ha mudado a otra ciudad.|They have moved to another city.', 'Ha empezado a ir en metro.|They have started taking the metro.'],
+   ['¿Qué hace cuando llueve?|What do they do when it rains?', 'Lleva un impermeable.|They bring a raincoat.', 'Lleva un paraguas.|They bring an umbrella.', 'Espera a que pare.|They wait for it to stop.', 'Toma el autobús.|They take the bus.']] },
   { t: '小林打算明年去臺灣學中文。他問了很多朋友，大家都建議他先學一點拼音。所以他現在每天花三十分鐘看影片學拼音，雖然有點難，但是他覺得很有意思。', q: [
    ['¿Por qué estudia pinyin ahora?|Why is he studying pinyin now?', 'Se lo aconsejaron sus amigos.|His friends advised it.', 'Se lo exige su nueva escuela.|His new school requires it.', 'Lo necesita para su trabajo.|He needs it for work.', 'Quiere enseñárselo a sus amigos.|He wants to teach it to friends.'],
-   ['¿Qué opina de aprender pinyin?|What does he think of learning pinyin?', 'Es difícil, pero interesante.|It\'s hard but interesting.', 'Es fácil, pero aburrido.|It\'s easy but boring.', 'Es difícil y además aburrido.|It\'s hard and also boring.', 'Es fácil y además divertido.|It\'s easy and also fun.']] }] },
+   ['¿Cómo estudia pinyin?|How does he study pinyin?', 'con videos|with videos', 'con un libro|with a book', 'con sus amigos|with his friends', 'con un profesor|with a teacher']] }] },
 4: { name: 'B1',
  V: [
   ['道歉', 'pedir perdón|to apologize', 'dar las gracias|to say thank you', 'despedirse|to say goodbye', 'mostrar compasión|to show pity'],
   ['抱怨', 'quejarse|to complain', 'disculparse|to apologize', 'abrazarse|to hug', 'arrepentirse|to regret'],
-  ['誤會', 'malentendido|misunderstanding', 'reunión urgente|urgent meeting', 'oportunidad perdida|missed opportunity', 'retraso|delay'],
-  ['耐心', 'paciencia|patience', 'confianza|confidence', 'entusiasmo|enthusiasm', 'preocupación|worry'],
-  ['熟悉', 'conocer bien algo|to know something well', 'cocinar bien algo|to cook something well', 'aprender algo de memoria|to learn something by heart', 'enterarse de algo|to find out something'],
-  ['體貼', 'atento, considerado|thoughtful, considerate', 'pegajoso, adhesivo|sticky, adhesive', 'sano, en buena forma|healthy, in good shape', 'serio, responsable|serious, responsible'],
   ['得意', 'orgulloso de sí mismo|proud of oneself', 'interesado en algo|interested in something', 'de acuerdo con alguien|in agreement with someone', 'inseguro de sí mismo|unsure of oneself'],
   ['故意', 'a propósito|on purpose', 'por casualidad|by chance', 'de buena gana|willingly', 'por costumbre|out of habit'],
-  ['順便', 'de paso, aprovechando|while at it, on the way', 'de cualquier manera|any old way', 'en el acto, enseguida|on the spot, right away', 'con facilidad, sin esfuerzo|easily, effortlessly'],
   ['打聽', 'averiguar preguntando|to ask around', 'escuchar con atención|to listen carefully', 'llamar por teléfono|to make a phone call', 'interrumpir al que habla|to interrupt a speaker']],
+ W: [
+  ['你去超市的時候，可以＿＿幫我買牛奶嗎？', '順便', '隨便', '方便', '不便'],
+  ['我剛搬來，對這裡還不＿＿。', '熟悉', '認識', '知道', '記得'],
+  ['對不起，是我＿＿了你的意思。', '誤會', '錯誤', '失誤', '耽誤'],
+  ['教小孩要很有＿＿。', '耐心', '擔心', '細心', '粗心'],
+  ['我來臺灣半年了，已經＿＿這裡的生活了。', '適應', '適合', '合適', '舒適']],
  G: [
   ['＿＿天氣多冷，他每天都去跑步。', '不管', '雖然', '既然', '除了'],
   ['你帶把傘吧，＿＿淋溼。', '以免', '以便', '以後', '難怪'],
@@ -123,23 +127,24 @@ module.exports = {
   ['Compré el libro que me recomendaste.|I bought the book you recommended.', ['我', '買了', '你', '推薦的', '那本書'], ['我買了你推薦的那本書', '你推薦的那本書我買了']]],
  R: [
   { t: '上個星期我和同事因為一個小誤會吵了架。我本來想等他先道歉，但是後來我覺得吵架很浪費時間，所以主動去找他談。他聽了以後也很不好意思，我們很快就和好了。', q: [
-   ['¿Por qué dio el narrador el primer paso?|Why did the narrator take the first step?', 'Le parecía absurdo seguir peleados.|It seemed pointless to keep fighting.', 'Comprendió que la culpa era solo suya.|They realized it was all their own fault.', 'Su compañero ya le había pedido perdón.|The colleague had already apologized.', 'Su jefe le pidió que hablara con él.|Their boss asked them to talk to him.'],
-   ['¿Cómo reaccionó el compañero?|How did the colleague react?', 'Sintió algo de vergüenza.|He felt a bit embarrassed.', 'Siguió enfadado unos días.|He stayed angry for days.', 'Prefirió no hablar del tema.|He preferred not to discuss it.', 'Le echó la culpa a otro.|He blamed someone else.']] },
+   ['¿Por qué dio el narrador el primer paso?|Why did the narrator take the first step?', 'No quería perder más tiempo.|They didn\'t want to waste more time.', 'Se dio cuenta de su error.|They realized their own mistake.', 'Un amigo se lo aconsejó.|A friend advised it.', 'Tenían un trabajo pendiente.|They had work to finish together.'],
+   ['¿Cómo reaccionó el compañero?|How did the colleague react?', 'Le dio algo de vergüenza.|He felt a bit embarrassed.', 'Le explicó sus motivos.|He explained his reasons.', 'Le agradeció el gesto.|He thanked the narrator for it.', 'Le pidió tiempo para pensar.|He asked for time to think.']] },
   { t: '雖然現在網路購物很方便，但是我還是喜歡去市場買菜。市場裡的菜比較新鮮，而且老闆常常會多送我一點。幸虧我家附近就有一個傳統市場，不然我可能也會習慣在網路上買了。', q: [
    ['¿Qué haría si no tuviera un mercado cerca?|What would they do without a market nearby?', 'Quizá compraría por internet.|Maybe shop online.', 'Quizá iría a un supermercado.|Maybe go to a supermarket.', 'Quizá se mudaría de barrio.|Maybe move to another area.', 'Quizá cultivaría sus verduras.|Maybe grow their own vegetables.'],
-   ['¿Qué relación tiene con los vendedores?|What is their relationship with the sellers?', 'Son generosos con él.|They are generous to them.', 'Le cobran de más.|They overcharge them.', 'Apenas le hablan.|They hardly speak to them.', 'Son sus familiares.|They are relatives.']] }] },
+   ['¿Qué suele hacer el vendedor?|What does the seller usually do?', 'Le da algo más de verdura.|He adds some extra vegetables.', 'Le hace un pequeño descuento.|He gives a small discount.', 'Le guarda lo más fresco.|He sets aside the freshest ones.', 'Le recomienda recetas.|He recommends recipes.']] }] },
 5: { name: 'B2',
  V: [
-  ['忍受', 'soportar|to put up with', 'disfrutar|to enjoy', 'aceptar un regalo|to accept a gift', 'resultar herido|to be injured'],
   ['妥協', 'ceder, transigir|to compromise', 'cooperar, ayudar|to cooperate, to help', 'insistir, empeñarse|to insist', 'organizar, coordinar|to organize, to coordinate'],
   ['違反', 'infringir|to violate', 'oponerse|to oppose', 'reflejar|to reflect', 'repetir|to repeat'],
-  ['珍惜', 'valorar mucho|to cherish', 'lamentar mucho|to regret deeply', 'ahorrar mucho dinero|to save a lot of money', 'presumir mucho|to show off a lot'],
-  ['爭取', 'luchar por conseguir algo|to fight to get something', 'discutir por cualquier cosa|to argue about anything', 'renunciar a un derecho|to give up a right', 'recoger algo del suelo|to pick something up off the floor'],
   ['疏忽', 'descuido|oversight', 'desprecio|contempt', 'lejanía|remoteness', 'sorpresa repentina|sudden surprise'],
-  ['矛盾', 'contradicción|contradiction', 'protección|protection', 'casualidad|coincidence', 'tentación|temptation'],
   ['打擾', 'molestar a alguien|to disturb someone', 'preguntar por alguien|to ask about someone', 'pegar a alguien|to hit someone', 'saludar a alguien|to greet someone'],
-  ['諷刺', 'burlarse con ironía|to mock with irony', 'exagerar los hechos|to exaggerate the facts', 'pinchar con una aguja|to prick with a needle', 'halagar por interés|to flatter for gain'],
-  ['靈活', 'flexible, ágil|flexible, agile', 'alegre, animado|cheerful, lively', 'vivo, con vida|alive, living', 'valiente, audaz|brave, bold']],
+  ['諷刺', 'burlarse con ironía|to mock with irony', 'exagerar los hechos|to exaggerate the facts', 'pinchar con una aguja|to prick with a needle', 'halagar por interés|to flatter for gain']],
+ W: [
+  ['他＿＿了三次才拿到簽證。', '申請', '邀請', '請假', '請教'],
+  ['你要＿＿這個機會，不要輕易放棄。', '珍惜', '可惜', '愛惜', '珍貴'],
+  ['她的手指很＿＿，彈鋼琴彈得很快。', '靈活', '活潑', '熱烈', '生動'],
+  ['這個機會是他自己＿＿來的。', '爭取', '爭論', '爭吵', '戰爭'],
+  ['他說的話前後＿＿，沒有人相信他。', '矛盾', '糾紛', '爭執', '誤解']],
  G: [
   ['＿＿在家抱怨，不如出去走走。', '與其', '寧可', '即使', '除非'],
   ['＿＿你已經決定了，我就不多說了。', '既然', '即使', '除非', '無論'],
@@ -148,48 +153,49 @@ module.exports = {
  C: [
   ['除非你道歉，否則他不會原諒你。', '除非你道歉，否則他會原諒你。', '除非你道歉，所以他不會原諒你。', '除非你不道歉，否則他不會原諒你。'],
   ['他寧可走路，也不願意坐計程車。', '他寧可走路，就不願意坐計程車。', '他與其走路，也不願意坐計程車。', '他既然走路，也不願意坐計程車。'],
-  ['他之所以遲到，是因為路上塞車。', '他所以之遲到，是因為路上塞車。', '他之所以遲到，是所以路上塞車。', '他因為遲到，是之所以路上塞車。']],
+  ['再不走，我們就趕不上末班車了。', '再不走，我們就趕得上末班車了。', '再不走，我們才趕不上末班車了。', '不再走，我們就趕得上末班車了。']],
  O: [
   ['Aunque me lo regales, no lo quiero.|Even if you give it to me, I don\'t want it.', ['就算', '你', '送我', '我', '也', '不要'], ['就算你送我我也不要', '你就算送我我也不要', '我就算你送我也不要']],
   ['Nadie sabe mejor que él cómo resolver este problema.|Nobody knows better than him how to solve this problem.', ['沒有人', '比', '他', '更清楚', '怎麼解決', '這個問題'], ['沒有人比他更清楚怎麼解決這個問題', '沒有人比他更清楚這個問題怎麼解決', '這個問題沒有人比他更清楚怎麼解決', '怎麼解決這個問題沒有人比他更清楚', '這個問題怎麼解決沒有人比他更清楚']],
   ['El profesor me hizo leer el texto tres veces.|The teacher made me read the text three times.', ['老師', '讓我', '把課文', '念了', '三遍'], ['老師讓我把課文念了三遍', '老師把課文讓我念了三遍']]],
  R: [
   { t: '現在很多公司開始實行彈性上班制度，員工可以自己安排上下班的時間。這種做法看起來很靈活，不過也有人批評，認為界線變得模糊，下班以後還是會被要求回覆訊息。與其說是自由，不如說是另一種形式的控制。', q: [
-   ['Según los críticos, ¿cuál es el problema?|According to critics, what is the problem?', 'El trabajo invade el tiempo libre.|Work invades free time.', 'Los empleados rinden mucho menos.|Employees get far less done.', 'La empresa decide todos los horarios.|The company sets every schedule.', 'Nadie contesta los mensajes a tiempo.|Nobody answers messages on time.'],
-   ['¿Qué actitud muestra la última frase?|What attitude does the last sentence show?', 'Duda de que exista verdadera libertad.|Doubts that there is real freedom.', 'Celebra que haya más libertad que antes.|Is glad there is more freedom than before.', 'Critica que haya demasiada libertad.|Criticizes too much freedom.', 'Pide que las empresas controlen más.|Asks companies to control more.']] },
+   ['Según los críticos, ¿cuál es el problema?|According to critics, what is the problem?', 'Se sigue trabajando fuera del horario.|People keep working after hours.', 'Cuesta coordinarse con los compañeros.|It is hard to coordinate with colleagues.', 'Los jefes reciben demasiados mensajes.|Bosses get too many messages.', 'Algunos empleados rinden menos en casa.|Some employees get less done at home.'],
+   ['¿Qué dice la última frase sobre esa libertad?|What does the last sentence say about that freedom?', 'que es solo aparente|that it only seems real', 'que habría que ampliarla|that it should be extended', 'que beneficia a ambas partes|that it benefits both sides', 'que pocos saben aprovecharla|that few know how to use it']] },
   { t: '很多人以為節省就是不花錢，其實不然。真正的節省，是把錢花在值得的地方，避免不必要的浪費。比如，與其買很多便宜卻很快就壞的東西，不如買一件品質好、能用很久的。', q: [
-   ['Según el autor, ¿qué compra sería un buen ahorro?|According to the author, which purchase would be real saving?', 'unos zapatos caros que duran años|expensive shoes that last for years', 'tres pares de zapatos muy baratos|three pairs of very cheap shoes', 'unos zapatos de moda en rebajas|a pair of fashionable shoes bought on sale', 'ningún par, aunque los necesites|no pair, even if you need them'],
+   ['Según el autor, ¿qué compra sería un buen ahorro?|According to the author, which purchase would be real saving?', 'un abrigo caro que usarás diez años|an expensive coat you will wear for ten years', 'un abrigo barato que está de moda|a cheap coat that is in fashion', 'tres abrigos de oferta para poder variar|three coats on sale, so you can alternate them', 'ninguno: seguir con el abrigo roto|none: keep wearing the torn coat'],
    ['¿Qué idea común corrige el texto?|What common idea does the text correct?', 'que ahorrar es no gastar|that saving means not spending', 'que lo barato dura poco|that cheap things don\'t last', 'que la calidad es importante|that quality matters', 'que hay que evitar el desperdicio|that waste should be avoided']] }] },
 6: { name: 'C1',
  V: [
   ['敷衍', 'cumplir sin ningún interés|to go through the motions', 'mentir sin ninguna vergüenza|to lie shamelessly', 'ayudar sin pedir nada|to help asking nothing in return', 'hablar sin parar|to talk nonstop'],
   ['挑剔', 'quisquilloso|picky', 'provocador|provocative', 'travieso|mischievous', 'privilegiado|privileged'],
-  ['縱容', 'consentir demasiado|to overindulge', 'exigir demasiado|to demand too much', 'confiar demasiado|to trust too much', 'ocupar demasiado espacio|to take up too much space'],
   ['衝動', 'impulsivo|impulsive', 'conmovido|moved, touched', 'conflictivo|quarrelsome', 'enérgico|energetic'],
   ['固執', 'terco|stubborn', 'sólido|solid', 'estricto|strict', 'puntual|punctual'],
-  ['拖延', 'aplazar (una tarea)|to put off (a task)', 'arrastrar (un mueble)|to drag (furniture)', 'repartir (un trabajo)|to share out (work)', 'ampliar (una casa)|to extend (a house)'],
-  ['趨勢', 'tendencia|trend', 'ventaja|advantage', 'postura|posture', 'poder, autoridad|power, authority'],
-  ['尷尬', 'que da vergüenza|embarrassing', 'que da miedo|frightening', 'que da lástima|pitiful', 'que da envidia|enviable'],
-  ['推測', 'suponer, deducir|to infer', 'recomendar, sugerir|to recommend', 'promover, difundir|to promote', 'rechazar, declinar|to decline'],
-  ['體諒', 'ponerse en el lugar del otro|to be understanding of others', 'pedir perdón al otro|to ask someone\'s forgiveness', 'cuidar la propia salud|to look after one\'s own health', 'dar ánimos antes de un examen|to cheer someone on before an exam']],
+  ['趨勢', 'tendencia|trend', 'ventaja|advantage', 'postura|posture', 'poder, autoridad|power, authority']],
+ W: [
+  ['他沒有＿＿打扮，穿了一件普通的衣服就來了。', '刻意', '刻薄', '深刻', '刻苦'],
+  ['父母太＿＿孩子，孩子反而學不會負責。', '縱容', '從容', '形容', '容納'],
+  ['這麼重要的決定，你不應該這麼＿＿。', '草率', '簡陋', '粗糙', '潦草'],
+  ['他想用禮物＿＿自己犯的錯。', '彌補', '補充', '補習', '補助'],
+  ['聽到落選的消息，他感到十分＿＿。', '沮喪', '喪失', '悲慘', '慘重']],
  G: [
-  ['＿＿報名的人，都可以參加抽獎。', '凡是', '即使', '既然', '儘管'],
+  ['＿＿再給他一次機會，結果恐怕也一樣。', '縱使', '以免', '況且', '從而'],
   ['他的想法＿＿有道理，做起來卻不容易。', '固然', '何必', '難免', '未免'],
-  ['聽到這個消息，他＿＿流下了眼淚。', '不禁', '不妨', '不料', '不愧'],
+  ['公司改善了工作環境，＿＿提高了員工的效率。', '從而', '反之', '縱使', '以免'],
   ['你既然有興趣，＿＿親自去試試看。', '不妨', '不禁', '不料', '不愧']],
  C: [
-  ['這門課以會話為主，以語法為輔。', '這門課為會話以主，為語法以輔。', '這門課以會話主為，以語法輔為。', '這門課為主以會話，為輔以語法。'],
-  ['與其說他聰明，不如說他很努力。', '與其說他聰明，寧可說他很努力。', '不如說他聰明，與其說他很努力。', '寧可說他聰明，不如說他很努力。'],
-  ['這部電影深受年輕人的喜愛。', '這部電影深受喜愛的年輕人。', '這部電影被深受年輕人喜愛。', '這部電影年輕人的深受喜愛。']],
+  ['他不但沒有道歉，反而怪我多事。', '他不但已經道歉，反而怪我多事。', '他反而沒有道歉，不但怪我多事。', '他不但沒有道歉，何況怪我多事。'],
+  ['要不是你提醒我，我早就忘了。', '要不是你提醒我，我就不會忘了。', '要不是你沒提醒我，我早就忘了。', '要是你提醒我了，我早就忘了。'],
+  ['我差點沒趕上火車，還好我跑得快。', '我差點趕上了火車，還好我跑得快。', '我差點沒趕上火車，可惜我跑得快。', '我差點趕上了火車，難怪我跑得快。']],
  O: [
   ['No es que no quiera ayudarte, sino que de verdad no puedo.|It\'s not that I don\'t want to help you; I really can\'t.', ['我', '並不是', '不想', '幫你', '而是', '真的', '沒辦法'], ['我並不是不想幫你而是真的沒辦法', '並不是我不想幫你而是真的沒辦法', '並不是不想幫你而是我真的沒辦法']],
-  ['Por muy ocupado que esté, siempre saca tiempo para leer.|However busy he is, he always makes time to read.', ['他', '再忙', '也會', '抽出', '時間', '看書'], ['他再忙也會抽出時間看書', '再忙他也會抽出時間看書']],
+  ['En vez de quejarte del entorno, mejor cambia tú primero.|Rather than complaining about your surroundings, change yourself first.', ['與其', '抱怨', '環境', '不如', '先', '改變', '自己'], ['與其抱怨環境不如先改變自己']],
   ['Lo que dijo no tiene nada que ver con el tema de hoy.|What he said has nothing to do with today\'s topic.', ['他', '說的話', '跟', '今天的主題', '毫無', '關係'], ['他說的話跟今天的主題毫無關係', '今天的主題跟他說的話毫無關係']]],
  R: [
   { t: '近年來，不少年輕人對「躺平」這種生活態度產生了興趣。他們並非不想努力，而是對過度競爭的環境感到疲憊。對他們而言，穩定的生活固然重要，但是如果必須以犧牲健康和時間為代價，未必值得。這種趨勢也引發了社會的廣泛討論。', q: [
-   ['¿Cómo explica el texto la actitud de estos jóvenes?|How does the text explain these young people\'s attitude?', 'Están agotados de tanto competir.|They are worn out by competing.', 'No les interesa esforzarse en nada.|They have no interest in making an effort.', 'No encuentran ningún trabajo estable.|They can\'t find any stable job.', 'Tienen problemas de salud graves.|They have serious health problems.'],
-   ['¿Qué piensan ellos de una vida estable?|What do they think of a stable life?', 'Importa, pero no a cualquier precio.|It matters, but not at any price.', 'Es lo primero, cueste lo que cueste.|It comes first, whatever the cost.', 'Ha perdido todo su valor hoy en día.|It has lost all its value nowadays.', 'Solo se consigue compitiendo más.|It is only achieved by competing more.']] },
+   ['¿Cómo explica el texto la actitud de estos jóvenes?|How does the text explain these young people\'s attitude?', 'Los ha agotado tanta competencia.|So much competition has worn them out.', 'Prefieren dedicarse a su familia.|They prefer to devote themselves to family.', 'Los sueldos ya no les compensan.|Salaries no longer make it worthwhile.', 'Han crecido con más comodidades.|They grew up with more comforts.'],
+   ['¿Qué piensan ellos de una vida estable?|What do they think of a stable life?', 'Puede salir demasiado cara.|It can cost too much.', 'Es propia de otra generación.|It belongs to another generation.', 'Se logra a base de sacrificios.|It is achieved through sacrifice.', 'Es el requisito para descansar.|It is a requirement for resting.']] },
   { t: '語言學家指出，一個人如果長期依賴翻譯軟體，反而容易忽略語言背後的文化脈絡。凡是與文化有關的表達，例如成語或俗語，機器往往只能翻出字面意思，難免失去原有的味道。因此，學習者不應該完全依賴工具，而應該主動接觸真實的語境。', q: [
    ['¿Qué caso ilustra mejor el problema descrito?|Which case best illustrates the problem described?', 'un refrán traducido palabra por palabra|a proverb translated word for word', 'un número mal copiado por el programa|a number miscopied by the program', 'un texto largo traducido con lentitud|a long text translated slowly', 'un término técnico sin equivalente|a technical term with no equivalent'],
-   ['¿Con qué consejo estaría de acuerdo el lingüista?|Which advice would the linguist agree with?', 'Traduce menos y habla más con nativos.|Translate less and talk more with natives.', 'Borra el traductor y no lo uses jamás.|Delete the translator and never use it.', 'Compara siempre varios traductores.|Always compare several translators.', 'Memoriza primero una lista de refranes.|Memorize a list of proverbs first.']] }] }
+   ['¿Con qué consejo estaría de acuerdo el lingüista?|Which advice would the linguist agree with?', 'Busca situaciones reales de uso.|Look for real situations of use.', 'Elige un traductor de más calidad.|Choose a better quality translator.', 'Comprueba todo en un diccionario.|Check everything in a dictionary.', 'Aprende el vocabulario por temas.|Learn vocabulary by topic.']] }] }
 };
