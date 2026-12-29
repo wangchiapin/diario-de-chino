@@ -290,6 +290,7 @@ button.link{background:none;border:0;color:var(--accent);font:inherit;font-size:
 <script src="portal-notify.js"></script>
 <script src="portal-recap.js"></script>
 <script src="portal-journey.js"></script>
+<script src="portal-activity.js"></script>
 <style>
 .jytip{display:flex;align-items:center;gap:12px}
 .jytip img{width:56px;flex:none}
@@ -565,6 +566,10 @@ function renderPreview(root, user){
 }
 
 function render(){
+  renderPage();
+  actTrack();
+}
+function renderPage(){
   const root = $('app');
   const user = auth.currentUser;
   $('foot').textContent = '';
@@ -641,7 +646,7 @@ function recapDraw(){
   recapFx();
 }
 async function recapOpen(){
-  recapClose(); nudClose();
+  recapClose(); nudClose(); actAdd('recap');
   const run = ++rcRun, sid = studentId;
   rcIdx = 0; rcLang = rcUiLang(); rcData = null;
   rcBox = document.createElement('div'); rcBox.className = 'rc';
@@ -1342,6 +1347,7 @@ async function sendBoard(kind){
     const ref = await addDoc(collection(db, 'portal', tid, kind), data);
     if(kind === 'dm' && ref && ref.id) ntPing({ type: 'dm', id: ref.id });
     if(kind === 'wall') wallDraft = ''; else dmDraft = '';
+    actAdd(kind === 'wall' ? 'wallSend' : 'dmSend');
   }catch(e){ console.error(e); boardMsg = BT('sendErr'); }
   boardBusy = false; render();
 }
@@ -1771,7 +1777,7 @@ function hwActionDraw(d){
       if(TRYHW) return tryGrade(d);
       const wid = hwOpen;
       const ok = await hwSave({ status: 'submitted', submittedAt: Date.now() });
-      if(ok && wid) ntPing({ type: 'submitted', sid: studentId, id: wid });
+      if(ok && wid){ ntPing({ type: 'submitted', sid: studentId, id: wid }); actAdd('hwSubmit', hwTitleOf(d)); }
       if(!ok){ hwConfirming = false; hwActionDraw(d); }
     };
   }
@@ -1895,6 +1901,7 @@ function svActionDraw(d){
     $('svYes').onclick = async () => {
       clearTimeout(svTimer); $('svYes').disabled = true;
       const ok = await svSave({ status: 'submitted', submittedAt: Date.now() });
+      if(ok) actAdd('svSubmit', d.title);
       if(!ok){ svConfirming = false; svActionDraw(d); }
     };
   }
@@ -1916,9 +1923,49 @@ let visitAt = 0, visitSid = null;
 function visitMark(){
   if(PREVIEW || TRYHW || !tid || !studentId || (visitSid === studentId && Date.now() - visitAt < 30 * 60000)) return;
   visitSid = studentId; visitAt = Date.now();
+  actLastKey = ''; actAdd('open');
   setDoc(doc(db, 'portal', tid, 'visits', studentId), { v: 1, at: visitAt }).catch(() => {});
 }
-document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible' && auth.currentUser && rosterState === 'ok') visitMark(); });
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState !== 'visible') return actFlush();
+  if(auth.currentUser && rosterState === 'ok'){ visitMark(); actTrack(); }
+});
+
+/* 使用紀錄（activity/{sid}），給後台「使用紀錄」分頁看。寫不進去（規則還沒貼）就算了，不影響學生頁。老師預覽和試寫不記。 */
+let actPending = [], actTimer = null, actBusy = false, actLastKey = '', actSeen = {};
+const actOn = () => !PREVIEW && !TRYHW && !!tid && !!studentId && rosterState === 'ok';
+function actAdd(k, d){
+  if(!actOn()) return;
+  const e = { t: Date.now(), k };
+  if(d) e.d = String(d).slice(0, 60);
+  actPending.push(e);
+  clearTimeout(actTimer); actTimer = setTimeout(actFlush, 2000);
+}
+function actTrack(){
+  if(!actOn() || !studentDoc || (studentDoc.archived && !alum())) return;
+  const v = actView({ hw: hwOpen && hwDocs[hwOpen] ? hwTitleOf(hwDocs[hwOpen]) || '—' : '', sv: svOpen && svDocs[svOpen] ? svDocs[svOpen].title || '—' : '',
+    learn: learnOpen, place: placeOpen, tab: learnTab, sub: revSub, board: boardOpen, boardTab, journey: journeyOpen });
+  const key = v.k + '|' + (v.d || ''), now = Date.now();
+  if(key === actLastKey) return;
+  actLastKey = key;
+  if(now - (actSeen[key] || 0) < ACT_GAP) return;
+  actSeen[key] = now; actAdd(v.k, v.d);
+}
+async function actFlush(){
+  clearTimeout(actTimer);
+  if(actBusy || !actPending.length || !actOn()) return;
+  actBusy = true;
+  const sid = studentId, add = actPending.splice(0);
+  try{
+    const ref = doc(db, 'portal', tid, 'activity', sid);
+    const s = await getDoc(ref);
+    await setDoc(ref, { v: 1, log: actAppend(s.exists() ? s.data().log : [], add) });
+  }catch(e){}
+  actBusy = false;
+  if(actPending.length && sid === studentId) actTimer = setTimeout(actFlush, 2000);
+}
+function actReset(){ clearTimeout(actTimer); actPending = []; actLastKey = ''; actSeen = {}; }
+document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('#resGo, #gamesGo'); if(a) actAdd(a.id === 'resGo' ? 'res' : 'game'); });
 
 async function startRoster(){
   const user = auth.currentUser;
@@ -1962,7 +2009,7 @@ async function startPreview(user){
 onAuthStateChanged(auth, user => {
   authReady = true;
   if(unsubDoc){ unsubDoc(); unsubDoc = null; }
-  ptSetCfg(null); recapClose();
+  ptSetCfg(null); recapClose(); actReset();
   stopHw(); stopSum(); stopSv(); stopBoard(); learnDataDone = false; nudStop(); reqTried = false; reqOk = false; learnOpen = false; placeOpen = false; placeHist = null; jyReset(); matDoc = null; matLoaded = false; matTried = false; listDoc = null; cloudMarks = null; learnDataTried = false;
   studentDoc = null; docLoaded = false; studentId = null; groupsCfg = null; rosterState = 'loading'; busyErr = busyMsg = '';
   if(PREVIEW){ if(user) startPreview(user); else render(); return; }

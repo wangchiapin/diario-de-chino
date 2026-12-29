@@ -137,6 +137,14 @@ button .bd{display:inline-block;min-width:18px;height:18px;line-height:18px;bord
 details.nd{border-top:1px solid var(--line);padding:8px 0}
 details.nd summary{cursor:pointer;font-size:14px}
 @media (max-width:640px){.nudcols{grid-template-columns:1fr}.nudrem{grid-template-columns:1fr}}
+.actItem{border-top:1px solid var(--line)}
+.actRow{display:grid;grid-template-columns:1fr auto;gap:2px 10px;width:100%;text-align:left;background:transparent;color:var(--text);border:0;border-radius:0;padding:10px 0;font-weight:400}
+.actLast{text-align:right;white-space:nowrap}
+.actTop{grid-column:1/-1}
+.actTop:empty{display:none}
+.actDetail{background:var(--accent-soft);border-radius:10px;padding:8px 12px;margin-bottom:10px}
+.actDay{font-weight:600;margin-top:6px}
+.actLine{display:flex;gap:10px;font-size:14px}
 .tabbar{display:flex;gap:6px;margin-bottom:12px}
 /* 電腦版（寬螢幕）：左邊固定側邊選單、內容放右邊、表單並排。手機版的規則都在上面和下面，這裡不影響 */
 @media (min-width:1024px){
@@ -304,6 +312,7 @@ details.mFold>summary::-webkit-details-marker{display:none}
 <script src="portal-notify.js"></script>
 <script src="portal-card.js"></script>
 <script src="portal-journey.js"></script>
+<script src="portal-activity.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -335,6 +344,7 @@ let bbPosts = [], bbWall = [], bbDm = [], members = {}, membersLoaded = false, m
 let goals = {};   // 學生自己寫的學習目標（goals/{sid}），後台只看不改
 let visits = null;   // 學生頁記的最後使用時間（visits/{sid}）；讀不到（規則還沒貼）時是 null，就不顯示
 /* 2026-12-25 以前的測驗把等級標高了一級，舊紀錄照原本的寫法顯示，旁邊標「舊標準」 */
+let acts = null, actOpenSid = null, actMore = 0;   // acts：學生頁記的使用紀錄（activity/{sid}）；讀不到（規則還沒貼）時是 null
 const PLC_OLD = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 const plcOld = r => r.reached ? String(r.cefr || '').split('–')[0] === PLC_OLD[r.reached - 1] : r.ts < Date.UTC(2026, 11, 25, 16);
 let placements = [], notes = {}, noteDraft = {}, noteMsg = '';   // placements：能力分級測驗結果；notes：老師專用的學生備註（學生讀不到）
@@ -381,6 +391,48 @@ function fmtTime(ms){
   const d = new Date(ms), p = n => String(n).padStart(2, '0');
   return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
+/* ───────── 使用紀錄：最近用的排前面，點一個人看明細 ───────── */
+function actRows(){
+  return Object.keys(students).map(sid => {
+    const s = students[sid], sum = actSummary(acts && acts[sid] && acts[sid].log);
+    const last = Math.max(sum.last, visits && visits[sid] && visits[sid].at || 0);
+    return { sid, s, last, top: sum.top };
+  }).filter(r => r.last || !(r.s.archived || nolog[r.sid]))
+    .sort((a, b) => b.last - a.last || String(a.s.name).localeCompare(String(b.s.name), 'zh-Hant'));
+}
+function actDetailHtml(sid){
+  const log = actClean(acts && acts[sid] && acts[sid].log).slice().reverse(), show = 50 + actMore;
+  if(!log.length) return '<div class="muted small">還沒有明細</div>';
+  let day = '', h = '';
+  log.slice(0, show).forEach(x => {
+    const t = fmtTime(x.t).split(' ');
+    if(t[0] !== day){ day = t[0]; h += `<div class="actDay">${esc(day)}</div>`; }
+    h += `<div class="actLine"><span class="muted">${esc(t[1])}</span><span>${esc(actName(x.k))}${x.d ? '：' + esc(x.d) : ''}</span></div>`;
+  });
+  return h + (log.length > show ? `<button class="rowbtn actMoreBtn">看更早的（還有 ${log.length - show} 筆）</button>` : '');
+}
+function actHtml(){
+  if(!acts) return '<div class="card"><h2>使用紀錄</h2><div class="muted">還讀不到。請先到 Firebase 貼上第十八批規則。</div></div>';
+  const gname = g => (groupsCfg && groupsCfg.list && groupsCfg.list[g] && groupsCfg.list[g].name) || '群組';
+  const rows = actRows();
+  return `<div class="card"><h2>使用紀錄</h2><div class="muted small" style="margin-bottom:6px">最近用的排前面，點一個人看明細。時間是你這台裝置的時間。</div>
+    ${rows.length ? rows.map(r => `<div class="actItem"><button class="actRow" data-a="${esc(r.sid)}" aria-expanded="${actOpenSid === r.sid}">
+      <span class="actName"><b>${esc(r.s.name)}</b> <span class="small muted tag11">${esc(r.s.group ? gname(r.s.group) : '一對一')}</span></span>
+      <span class="actLast small${r.last ? '' : ' muted'}">${r.last ? esc(fmtTime(r.last)) : '還沒有使用紀錄'}</span>
+      <span class="actTop small muted">${r.top.length ? '常用：' + r.top.map(x => esc(actName(x.k)) + ' ' + x.n).join('、') : ''}</span>
+    </button>${actOpenSid === r.sid ? `<div class="actDetail">${actDetailHtml(r.sid)}</div>` : ''}</div>`).join('') : '<div class="muted">還沒有學生</div>'}</div>`;
+}
+function bindAct(root){
+  root.querySelectorAll('.actRow').forEach(b => b.onclick = () => { actOpenSid = actOpenSid === b.dataset.a ? null : b.dataset.a; actMore = 0; actPaint(); });
+  const m = root.querySelector('.actMoreBtn'); if(m) m.onclick = () => { actMore += 100; actPaint(); };
+}
+/* 學生一邊用、紀錄一邊進來：只重畫這個分頁，不打斷老師在別的分頁打字 */
+function actPaint(){
+  const p = document.querySelector('.tabp[data-p="act"]');
+  if(!p) return;
+  p.innerHTML = actHtml(); bindAct(p);
+}
+
 /* ───────── 通知：寄信交給 Apps Script；WhatsApp 是下方浮出來的按鈕，老師自己按送出 ───────── */
 let ntCfgDoc = {}, ntSetMsg = null, ntItems = [], ntLine = null, waDrafts = {};
 const ntOn = k => ntCfgDoc[k] !== false;
@@ -827,7 +879,8 @@ async function grpDelMember(sid){
     for(const m of bbDm.filter(x => x.sid === sid)) await deleteDoc(doc(db, 'portal', uid, 'dm', m.id));
     for(const c of ['lists', 'marks', 'notes', 'goals', 'roster']) await deleteDoc(doc(db, 'portal', uid, c, sid));
     try{ await deleteDoc(doc(db, 'portal', uid, 'journey', sid)); }catch(e){ console.warn(e); }   // 旅程紀錄（規則第十五批還沒貼時刪不到，不擋刪除）
-    await deleteDoc(doc(db, 'portal', uid, 'visits', sid)).catch(() => {});   // 規則還沒貼也不能擋住刪除
+    await deleteDoc(doc(db, 'portal', uid, 'visits', sid)).catch(() => {});
+    await deleteDoc(doc(db, 'portal', uid, 'activity', sid)).catch(() => {});   // 規則還沒貼也不能擋住刪除
     delete roster[sid]; delete drafts[sid]; delete rowMsg[sid];
     const gid = s.group;
     await deleteDoc(doc(db, 'portal', uid, 'students', sid));
@@ -2621,11 +2674,11 @@ function render(){
   const reqN = pendingReqs().length;
   const svN = Object.keys(svRounds).reduce((n, rid) => n + svNew(rid), 0), plN = plcNew();
   const bbUnreadTotal = (() => { const u = bbUnread(); return Object.keys(u).reduce((n, k) => n + u[k], 0); })();
-  const TABS = [['stu', '學生'], ['grp', '群組'], ['hw', '作業'], ['voc', '單字'], ['plc', '測驗'], ['sv', '問卷'], ['pub', '公布'], ['nud', '彈跳視窗'], ['set', '設定']];
+  const TABS = [['stu', '學生'], ['grp', '群組'], ['act', '使用紀錄'], ['hw', '作業'], ['voc', '單字'], ['plc', '測驗'], ['sv', '問卷'], ['pub', '公布'], ['nud', '彈跳視窗'], ['set', '設定']];
   if(!TABS.some(t => t[0] === adminTab)) adminTab = 'stu';
   const pane = (k, h) => `<section class="tabp ${adminTab === k ? '' : 'hidden'}" data-p="${k}">${h}</section>`;
   root.innerHTML = `<nav class="tabbar" id="tabbar">${TABS.map(t => `<button class="${adminTab === t[0] ? 'on' : ''}" data-t="${t[0]}">${t[1]}${t[0] === 'pub' && bbUnreadTotal ? `<span class="bd">${bbUnreadTotal}</span>` : ''}${t[0] === 'hw' && pend ? `<span class="bd">${pend}</span>` : ''}${t[0] === 'stu' && reqN ? `<span class="bd">${reqN}</span>` : ''}${t[0] === 'sv' && svN ? `<span class="bd">${svN}</span>` : ''}${t[0] === 'plc' && plN ? `<span class="bd">${plN}</span>` : ''}</button>`).join('')}</nav>`
-    + pane('stu', reqHtml(active) + html) + pane('grp', grpHtml(active)) + pane('hw', hwHtml(active, using)) + pane('voc', vocHtml(using)) + pane('plc', plLinkHtml + plcHtml(active)) + pane('sv', svHtml(active, using)) + pane('pub', bbHtml(active)) + pane('nud', annAdminHtml(using) + nudHtml(using)) + pane('set', grpSetHtml() + ntSetHtml() + themeHtml() + pubHtml());
+    + pane('stu', reqHtml(active) + html) + pane('grp', grpHtml(active)) + pane('act', actHtml()) + pane('hw', hwHtml(active, using)) + pane('voc', vocHtml(using)) + pane('plc', plLinkHtml + plcHtml(active)) + pane('sv', svHtml(active, using)) + pane('pub', bbHtml(active)) + pane('nud', annAdminHtml(using) + nudHtml(using)) + pane('set', grpSetHtml() + ntSetHtml() + themeHtml() + pubHtml());
   bindNt(root);
   root.querySelectorAll('#tabbar button').forEach(b => b.onclick = () => {
     adminTab = b.dataset.t; try{ localStorage.setItem('dc.adminTab', adminTab); }catch(e){}
@@ -2636,6 +2689,7 @@ function render(){
     else if(plcNew()){ plcMarkSeen(); render(); }
   });
   bindRecap(root);
+  bindAct(root);
   root.querySelectorAll('.nlSet, .nlBack').forEach(b => b.onclick = () => setNolog(b.dataset.nl, b.classList.contains('nlSet')));
   root.querySelectorAll('.wcard').forEach(b => b.onclick = () => openCard(b.closest('tr').dataset.id, b));
   bindHw(root, using); bindSv(root, using); bindNud(root); bindAnn(root, using); bindReq(root); bindVoc(root); bindBb(root); bindGrp(root); bindGrpSet(root);
@@ -2794,7 +2848,7 @@ function remindOpen(){
   b.onclick = e => { if(e.target === b || e.target.id === 'remindX') remindClose(); };
   document.body.appendChild(b);
 }
-function stop(){ remindClose(); cardClose(); annPvClose(); annCfg = null; annLoaded = false; annEdit = null; annMsg = null; seen = null; visits = null; plcMark = Infinity; seenBusy = false; nolog = {}; nologMsg = ''; unsubs.forEach(u => u()); unsubs = []; Object.keys(hwUnsubs).forEach(id => hwUnsubs[id]()); hwUnsubs = {}; hw = {}; Object.keys(svUnsubs).forEach(id => svUnsubs[id]()); svUnsubs = {}; sv = {}; surveys = {}; svRounds = {}; svResps = []; svTr = {}; svTrMsg = ''; svEdit = null; svPub = null; svView = null; svMsg = null; svAdj = null; svMerge = null; pool = {}; poolLoaded = false; admins = {}; reqs = {}; lists = {}; marks = {}; bbPosts = []; bbWall = []; bbDm = []; placements = []; goals = {}; notes = {}; noteDraft = {}; members = {}; membersLoaded = false; membersErr = false; dmSeen = {}; groupsCfg = null; groupsLoaded = false; grpDraft = { name: '', add: {}, rename: {} }; grpMsg = {}; grpSync = null; }
+function stop(){ remindClose(); cardClose(); annPvClose(); annCfg = null; annLoaded = false; annEdit = null; annMsg = null; seen = null; visits = null; acts = null; actOpenSid = null; plcMark = Infinity; seenBusy = false; nolog = {}; nologMsg = ''; unsubs.forEach(u => u()); unsubs = []; Object.keys(hwUnsubs).forEach(id => hwUnsubs[id]()); hwUnsubs = {}; hw = {}; Object.keys(svUnsubs).forEach(id => svUnsubs[id]()); svUnsubs = {}; sv = {}; surveys = {}; svRounds = {}; svResps = []; svTr = {}; svTrMsg = ''; svEdit = null; svPub = null; svView = null; svMsg = null; svAdj = null; svMerge = null; pool = {}; poolLoaded = false; admins = {}; reqs = {}; lists = {}; marks = {}; bbPosts = []; bbWall = []; bbDm = []; placements = []; goals = {}; notes = {}; noteDraft = {}; members = {}; membersLoaded = false; membersErr = false; dmSeen = {}; groupsCfg = null; groupsLoaded = false; grpDraft = { name: '', add: {}, rename: {} }; grpMsg = {}; grpSync = null; }
 function start(){
   stop(); students = {}; roster = {}; studentsLoaded = rosterLoaded = false; loadErr = '';
   const onErr = err => { console.error(err); loadErr = err && err.code === 'permission-denied' ? '沒有權限讀取：Firestore 規則還沒加 portal 那段（見 README）。' : '讀取失敗，請重新整理。'; render(); };
@@ -2823,6 +2877,7 @@ function start(){
   unsubs.push(onSnapshot(collection(db, 'portal', uid, 'placements'), snap => { placements = snap.docs.map(d => Object.assign({ id: d.id }, d.data())); render(); }, err => console.error(err)));
   unsubs.push(onSnapshot(collection(db, 'portal', uid, 'goals'), snap => { goals = {}; snap.forEach(d => goals[d.id] = d.data()); render(); }, err => console.error(err)));
   unsubs.push(onSnapshot(collection(db, 'portal', uid, 'visits'), snap => { visits = {}; snap.forEach(d => visits[d.id] = d.data()); render(); }, err => console.error(err)));
+  unsubs.push(onSnapshot(collection(db, 'portal', uid, 'activity'), snap => { acts = {}; snap.forEach(d => acts[d.id] = d.data()); actPaint(); }, err => console.error(err)));
   unsubs.push(onSnapshot(collection(db, 'portal', uid, 'notes'), snap => { notes = {}; snap.forEach(d => notes[d.id] = d.data()); render(); }, err => console.error(err)));
   unsubs.push(onSnapshot(doc(db, 'portal', uid, 'config', 'gmap'), d => { gmap = d.exists() ? (d.data().map || {}) : {}; render(); }, err => console.error(err)));
   unsubs.push(onSnapshot(collection(db, 'portal', uid, 'lists'), snap => { lists = {}; snap.forEach(d => lists[d.id] = d.data()); render(); }, err => console.error(err)));

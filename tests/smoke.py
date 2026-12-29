@@ -1364,7 +1364,7 @@ def admin_tabs_tests(browser, base):
     ctx, page, errs = new_page(browser, base_state(store, teacher))
     page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
     page.goto(base + 'admin.html'); page.wait_for_timeout(700)
-    check('九個分頁：學生、群組、作業、單字、測驗、問卷、公布、彈跳視窗、設定', [x.strip().rstrip('0123456789') for x in page.inner_text('#tabbar').split('\n') if x.strip() and not x.strip().isdigit()] == ['學生', '群組', '作業', '單字', '測驗', '問卷', '公布', '彈跳視窗', '設定'] and page.locator('#tabbar button').count() == 9, page.inner_text('#tabbar'))
+    check('十個分頁：學生、群組、使用紀錄、作業、單字、測驗、問卷、公布、彈跳視窗、設定', [x.strip().rstrip('0123456789') for x in page.inner_text('#tabbar').split('\n') if x.strip() and not x.strip().isdigit()] == ['學生', '群組', '使用紀錄', '作業', '單字', '測驗', '問卷', '公布', '彈跳視窗', '設定'] and page.locator('#tabbar button').count() == 10, page.inner_text('#tabbar'))
     check('預設在「學生」：看得到對照表，看不到作業和發布帳號', page.is_visible('tr[data-id=s1]') and not page.is_visible('.hwrow') and not page.is_visible('#tidShow'))
     check('作業分頁有紅點數字（1 份等批改）', page.inner_text('#tabbar [data-t=hw] .bd') == '1')
     box = page.locator('#tabbar').bounding_box()
@@ -3063,7 +3063,7 @@ def group_tests(browser, base):
     page.goto(base + 'admin.html'); page.wait_for_timeout(600)
     get = lambda expr: page.evaluate(expr)
     keys = lambda: get('Object.keys(window.__fb.store)')
-    check('側邊欄順序：學生、群組、作業…', page.locator('#tabbar button').evaluate_all('a => a.map(b => b.dataset.t)')[:3] == ['stu', 'grp', 'hw'])
+    check('側邊欄順序：學生、群組、作業…', page.locator('#tabbar button').evaluate_all('a => a.map(b => b.dataset.t)')[:4] == ['stu', 'grp', 'act', 'hw'])
     fs = page.eval_on_selector('#tabbar button', 'b => getComputedStyle(b).fontSize')
     check('左側選單字體：寬螢幕 18px，窄螢幕不變', fs == ('18px' if page.viewport_size['width'] >= 1024 else '14px' if page.viewport_size['width'] > 640 else '13px'), [fs, page.viewport_size])
     page.set_viewport_size({'width': 1280, 'height': 800}); page.wait_for_timeout(200)
@@ -3576,6 +3576,44 @@ def visit_tests(browser, base):
     page.screenshot(path='/tmp/shot_visit.png', full_page=True)
     check('沒有錯誤訊息', not errs, errs); ctx.close()
 
+def activity_tests(browser, base):
+    print('\n使用紀錄')
+    P = 'portal/%s/' % TID
+    def login(page):
+        page.goto(base + 'index.html?t=' + TID); page.wait_for_timeout(300)
+        page.fill('#em', 'pedro@example.com'); page.fill('#pw', 'secret1'); page.click('#btnAuth'); page.wait_for_timeout(600)
+    get = "(window.__fb.store['%sactivity/s1'] || {log: []}).log.map(x => x.k)" % P
+    ctx, page, errs = new_page(browser, base_state())
+    login(page); page.wait_for_timeout(2300)
+    k = page.evaluate(get)
+    check('學生打開頁面：記下打開和首頁', k == ['open', 'home'], k)
+    page.click('#learnGo'); page.wait_for_timeout(100); page.click('[data-lt=ability]'); page.wait_for_timeout(2400)
+    k = page.evaluate(get)
+    check('切到學習、我的能力都記下來', k[:2] == ['open', 'home'] and k[-1] == 'learn.ability' and len(k) >= 4, k)
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+    ctx, page, errs = new_page(browser, base_state())
+    page.add_init_script("window.__fb.denyGet = ['/activity/'];")
+    login(page); page.wait_for_timeout(2300)
+    check('規則還沒貼：學生頁照常打開', page.locator('.hello').count() == 1 and not errs, errs); ctx.close()
+    teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True}}
+    now = 1798588800000
+    store = {P + 'students/s1': {'v': 1, 'name': 'Pedro', 'lessons': []},
+             P + 'students/s2': {'v': 1, 'name': 'Lucía', 'lessons': []},
+             P + 'students/grp_a': {'v': 1, 'group': 'g_1', 'name': 'Ana', 'archived': False, 'lessons': []},
+             P + 'config/groups': {'v': 1, 'list': {'g_1': {'name': '中文健身房', 'on': {}, 'createdAt': 1}}},
+             P + 'activity/s1': {'v': 1, 'log': [{'t': now - 90000000, 'k': 'open'}, {'t': now - 80000, 'k': 'review.cards'}, {'t': now, 'k': 'hw', 'd': '把字句練習'}]},
+             P + 'activity/grp_a': {'v': 1, 'log': [{'t': now - 5000000, 'k': 'board.wall'}]}}
+    ctx, page, errs = new_page(browser, base_state(store, teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com'; try{ localStorage.setItem('dc.adminTab', 'act'); }catch(e){}")
+    page.goto(base + 'admin.html'); page.wait_for_timeout(700)
+    txt = page.inner_text('.tabp[data-p=act]')
+    check('後台：最近用的排前面，沒用過的在最後', 0 <= txt.find('Pedro') < txt.find('Ana') < txt.find('Lucía') and '還沒有使用紀錄' in txt, txt)
+    page.click('.actRow[data-a=s1]'); d = page.inner_text('.actDetail')
+    check('後台：點開看明細', '看作業：把字句練習' in d and '複習 → 單字卡' in d, d)
+    page.screenshot(path='/tmp/shot_act_m.png')
+    page.set_viewport_size({'width': 1280, 'height': 800}); page.screenshot(path='/tmp/shot_act_d.png')
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+
 def link_tests(browser, base):
     print('\n群組成員連一對一')
     teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True},
@@ -3789,7 +3827,7 @@ def group_tests(browser, base):
     page.goto(base + 'admin.html'); page.wait_for_timeout(600)
     get = lambda expr: page.evaluate(expr)
     keys = lambda: get('Object.keys(window.__fb.store)')
-    check('側邊欄順序：學生、群組、作業…', page.locator('#tabbar button').evaluate_all('a => a.map(b => b.dataset.t)')[:3] == ['stu', 'grp', 'hw'])
+    check('側邊欄順序：學生、群組、作業…', page.locator('#tabbar button').evaluate_all('a => a.map(b => b.dataset.t)')[:4] == ['stu', 'grp', 'act', 'hw'])
     fs = page.eval_on_selector('#tabbar button', 'b => getComputedStyle(b).fontSize')
     check('左側選單字體：寬螢幕 18px，窄螢幕不變', fs == ('18px' if page.viewport_size['width'] >= 1024 else '14px' if page.viewport_size['width'] > 640 else '13px'), [fs, page.viewport_size])
     page.set_viewport_size({'width': 1280, 'height': 800}); page.wait_for_timeout(200)
@@ -4196,6 +4234,7 @@ with sync_playwright() as p:
     preview_tests(browser, base)
     goal_tests(browser, base)
     visit_tests(browser, base)
+    activity_tests(browser, base)
     lsum_tests(browser, base)
     card_tests(browser, base); remind_tests(browser, base); notify_tests(browser, base)
     hw_admin_tests(browser, base)

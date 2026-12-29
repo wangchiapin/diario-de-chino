@@ -21,6 +21,7 @@ vm.runInContext(fs.readFileSync(path.join(root, 'portal-survey.js'), 'utf8'), ct
 vm.runInContext(fs.readFileSync(path.join(root, 'portal-pinyin.js'), 'utf8') + ';this.symToZhuyin = symToZhuyin;', ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'portal-theme.js'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'portal-journey.js'), 'utf8'), ctx);
+vm.runInContext(fs.readFileSync(path.join(root, 'portal-activity.js'), 'utf8'), ctx);
 const C = name => ctx[name];
 const J = x => JSON.stringify(JSON.parse(JSON.stringify(x)));
 
@@ -1347,6 +1348,22 @@ test('公告：語言退回、排版不吃 HTML、連結只收 https', () => {
   assert.strictEqual(C('annFmt')('**a**\nb\n\n<i>'), '<p><b>a</b><br>b</p><p>&lt;i&gt;</p>');
   assert.strictEqual(C('annUrl')('javascript:alert(1)'), '');
   assert.strictEqual(C('annUrl')('https://x.com/a?b=1&c=2'), 'https://x.com/a?b=1&c=2');
+});
+
+console.log('\n使用紀錄');
+test('只留最新 500 筆，壞掉的資料丟掉', () => {
+  const many = Array.from({ length: 600 }, (_, i) => ({ t: i, k: 'home' }));
+  const out = C('actAppend')(many, [{ t: 999, k: 'res' }, null, { k: 'x' }]);
+  assert.strictEqual(J([out.length, out[0].t, out[499].k]), J([500, 101, 'res']));
+});
+test('目前畫面的代號', () => {
+  const v = s => C('actView')(s).k;
+  assert.strictEqual(J([v({}), v({ journey: true }), v({ learn: true, tab: 'log' }), v({ learn: true, tab: 'review', sub: 'words' }), v({ learn: true, place: true }), v({ board: true, boardTab: 'dm' }), C('actView')({ hw: '把字句' })]),
+    J(['home', 'journey', 'learn.log', 'review.words', 'placement', 'board.dm', { k: 'hw', d: '把字句' }]));
+});
+test('最後時間和最常用（首頁和打開不算）', () => {
+  const r = C('actSummary')([{ t: 5, k: 'open' }, { t: 9, k: 'home' }, { t: 7, k: 'res' }, { t: 8, k: 'res' }, { t: 6, k: 'game' }]);
+  assert.strictEqual(J([r.last, r.top]), J([9, [{ k: 'res', n: 2 }, { k: 'game', n: 1 }]]));
 });
 
 console.log('\n' + (failed ? '有 ' + failed + ' 項沒通過（通過 ' + passed + ' 項）' : '全部通過（' + passed + ' 項）') + '\n');
