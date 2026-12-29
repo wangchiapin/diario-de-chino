@@ -46,6 +46,7 @@
 - 後台「群組」分頁建立群組、新增成員（姓名＋登入用電子郵件）。成員直接建在學生日誌，不經過華語教學日誌，不算進收入和在學人數。
 - 成員的文件代號是 `grp_` 開頭；日誌的 `portal-publish.js` 和教材的 `MaterialsSync.gs` 都會跳過這個開頭，不能改掉。
 - 群組名單和功能開關存在 `portal/{tid}/config/groups`；功能清單和預設值在 `portal-group.js`。開關在後台「設定」分頁。
+- 「免費資源」按鈕（功能代號 `res`，群組預設關）：學生首頁小遊戲下面，連到雲端硬碟資料夾（`index.html` 的 `RES_URL`）。資料夾要設成「知道連結的任何人／檢視者」；開關只藏按鈕，擋不住已經有連結的人。一對一學生都看得到。
 - 發作業、發問卷時，名單依「一對一學生」和各群組分區勾選。
 - 「從訂閱簿同步」（手動）：用訂閱簿的 Google 帳號讀 `subscription-48d3c` 的 `sub_groups`、`sub_members`（只讀不寫），以電子郵件比對，列出要新增、恢復、停用的人，確認後才改。帶姓名、Email、方案、VIP／基礎、到期日、WhatsApp（`roster` 的 `subPlan`、`subLevel`、`subExpires`、`subWa`）；付款紀錄、年齡、國籍、備註不帶。學生首頁顯示訂閱卡片（最後有效日＝到期日前一天，剩 7 天內出現續訂按鈕）。停用＝學生文件 `archived: true`，資料保留。訂閱簿改欄位名稱時，`portal-group.js` 的 `grpSubPlan` 要一起改。
 - 留言板關掉的群組：`members/{電子郵件}` 會標 `wall:false`，規則會擋讀和寫。

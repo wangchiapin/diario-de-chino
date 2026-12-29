@@ -1148,9 +1148,9 @@ console.log('\n學生群組');
 test('沒有群組（一對一學生）：每個功能都開', () => {
   C('GRP_FEATURES').forEach(f => assert.strictEqual(C('grpOn')(null, '', f[0]), true));
 });
-test('群組讀不到設定時照預設：行事曆、上課紀錄、留言板關；作業、私訊、問卷開', () => {
+test('群組讀不到設定時照預設：行事曆、上課紀錄、留言板、免費資源關；作業、私訊、問卷開', () => {
   const on = k => C('grpOn')(null, 'g_x', k);
-  assert.deepStrictEqual(['lessons', 'log', 'wall'].map(on), [false, false, false]);
+  assert.deepStrictEqual(['lessons', 'log', 'wall', 'res'].map(on), [false, false, false, false]);
   assert.deepStrictEqual(['hw', 'dm', 'sv'].map(on), [true, true, true]);
 });
 test('老師改過的開關優先', () => {

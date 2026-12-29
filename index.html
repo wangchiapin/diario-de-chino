@@ -874,7 +874,7 @@ function renderHome(root){
     <div class="it" style="order:0">${recapCardHtml()}${subCardHtml()}</div>
     ${les ? `<div class="it" style="order:1"><div class="card"><h2>${esc(T('nextClass'))}</h2>${nextHtml}</div></div>
     <div class="it" style="order:5">${stats}${stats2}</div>` : ''}
-    <div class="it" style="order:3">${boardTabsOn().length ? boardCardHtml(HOME_DOTS) : ''}${feat('game') ? gameCardHtml() : ''}</div>
+    <div class="it" style="order:3">${boardTabsOn().length ? boardCardHtml(HOME_DOTS) : ''}${feat('game') ? gameCardHtml() : ''}${feat('res') ? resCardHtml() : ''}</div>
     </div>
     <div class="colB">
     <div class="it" style="order:4">${learnTabsOn().length ? learnCardHtml(HOME_DOTS) : ''}</div>
@@ -1285,6 +1285,12 @@ const GAMES_T = { es: ['🎮 Juegos', 'Abrir'], en: ['🎮 Games', 'Open'], tc: 
 function gameCardHtml(){
   const g = GAMES_T[lang] || GAMES_T.es;
   return `<div class="card"><div class="row"><h2 style="margin:0">${esc(g[0])}</h2><a class="btn" id="gamesGo" href="${GAMES_URL}" target="_blank" rel="noopener" style="text-decoration:none">${esc(g[1])}</a></div></div>`;
+}
+const RES_URL = 'https://drive.google.com/drive/folders/1TXch4jY7ueCE_sNl4OYwK27QOKPb2J1C';   // 免費資源的雲端硬碟資料夾（要設成「知道連結的任何人／檢視者」）
+const RES_T = { es: ['📚 Recursos gratis', 'Abrir'], en: ['📚 Free resources', 'Open'], tc: ['📚 免費資源', '打開'], sc: ['📚 免费资源', '打开'] };
+function resCardHtml(){
+  const g = RES_T[lang] || RES_T.es;
+  return `<div class="card"><div class="row"><h2 style="margin:0">${esc(g[0])}</h2><a class="btn" id="resGo" href="${RES_URL}" target="_blank" rel="noopener" style="text-decoration:none">${esc(g[1])}</a></div></div>`;
 }
 function bindBoardCard(root){ const b = root.querySelector('#boardGo'); if(b) b.onclick = () => { boardOpen = true; boardTab = boardTabsOn()[0] || 'board'; boardMsg = ''; render(); toTop(); }; }
 function renderBoard(root){

@@ -3827,6 +3827,12 @@ def group_tests(browser, base):
     page.click('[data-gset="%s"] input[data-f=wall]' % gid); page.wait_for_timeout(400)
     check('再關掉：又標回 wall:false', get("window.__fb.store['%smembers/ana@example.com'].wall" % P) is False)
     snapshot = get('window.__fb.store')
+    rs = '[data-gset="%s"] input[data-f=res]' % gid
+    check('免費資源：群組預設沒勾', not page.locator(rs).is_checked())
+    page.click(rs); page.wait_for_timeout(400)
+    check('免費資源：勾了就存', get("window.__fb.store['%sconfig/groups'].list['%s'].on.res" % (P, gid)) is True)
+    page.click(rs); page.wait_for_timeout(400)
+    check('免費資源：取消勾選也會存', get("window.__fb.store['%sconfig/groups'].list['%s'].on.res" % (P, gid)) is False)
     # 刪除成員
     tab(page, 'grp'); page.click(card + ' tr[data-id=%s] .mDel' % sid); page.wait_for_timeout(500)
     check('刪除成員：他的資料、作業、信箱、鏡像都清掉', not [k for k in keys() if sid in k or 'ana@example.com' in k], [k for k in keys() if sid in k or 'ana@' in k])
@@ -3855,6 +3861,15 @@ def group_tests(browser, base):
     check('學習分頁只剩複習、能力', page.locator('[data-lt]').evaluate_all('a => a.map(b => b.dataset.lt)') == ['hw', 'review', 'ability'])
     check('沒有錯誤訊息', not errs, errs)
     page.click('#learnBack'); page.screenshot(path='/tmp/shot_member.png', full_page=True); ctx.close()
+    ctx, page, errs = member()
+    check('免費資源：沒開的群組看不到', page.locator('#resGo').count() == 0 and page.locator('#gamesGo').count() == 1); ctx.close()
+    ctx, page, errs = member({'res': True})
+    check('免費資源：開了就看得到，開新分頁到雲端資料夾', page.locator('#resGo').count() == 1 and page.get_attribute('#resGo', 'target') == '_blank' and page.get_attribute('#resGo', 'href').startswith('https://drive.google.com/drive/folders/'))
+    check('免費資源：排在小遊戲下面', page.locator('#resGo').bounding_box()['y'] > page.locator('#gamesGo').bounding_box()['y'])
+    for code, t in (('en', 'Free resources'), ('tc', '免費資源'), ('sc', '免费资源'), ('es', 'Recursos gratis')):
+        page.click('#langBar [data-l=%s]' % code); page.wait_for_timeout(150)
+        check('免費資源：%s 文字' % code, t in page.inner_text('#app'))
+    check('沒有錯誤訊息', not errs, errs); page.screenshot(path='/tmp/shot_member_res.png', full_page=True); ctx.close()
     ctx, page, errs = member({'hw': False, 'learn': False, 'board': False, 'dm': False, 'game': False, 'lessons': True})
     check('功能全關：作業、學習、公布欄、小遊戲都不見', page.locator('#boardGo, #learnGo, #gamesGo').count() == 0 and page.locator('#hwRemindGo').count() == 0, page.inner_text('#app'))
     check('打開行事曆：看得到月曆', page.locator('.cal-grid').count() == 1)
@@ -3931,6 +3946,7 @@ def recap_tests(browser, base):
     check('回顧可切簡體', '中文回顾' in page.inner_text('.rc-body'))
     page.click('.rc [data-rx]'); page.wait_for_timeout(80)
     check('關閉：回到首頁、頁面可以捲動', page.locator('.rc').count() == 0 and page.evaluate('document.body.style.overflow') == '')
+    check('免費資源：一對一學生看得到，在左欄', page.locator('.home .colA #resGo').count() == 1)
     check('公布欄、小遊戲在左欄', page.locator('.home .colA #boardGo').count() == page.locator('#boardGo').count() and page.locator('.home .colA #gamesGo').count() == 1)
     for code, title in (('tc', '中文回顧'), ('sc', '中文回顾'), ('es', 'en chino')):
         page.click('#langBar [data-l=%s]' % code); page.wait_for_timeout(200)

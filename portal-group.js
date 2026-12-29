@@ -25,7 +25,8 @@ var GRP_FEATURES = [
   ['dm', '私訊', true],
   ['sv', '問卷', true],
   ['nud', '彈跳視窗', true],
-  ['game', '小遊戲按鈕', true]
+  ['game', '小遊戲按鈕', true],
+  ['res', '免費資源按鈕（雲端硬碟資料夾）', false]
 ];
 
 function grpDefaults() {
