@@ -2,7 +2,7 @@
 Firebase 換成記憶體裡的假版本，所以不會碰到任何真的資料。
 注意：這個測試「不會」測 Firestore 規則（誰能讀哪一份），規則要另外驗證。
 用法：python3 tests/smoke.py   （需要 playwright 和 Chrome）"""
-import datetime, http.server, os, re, socketserver, sys, threading
+import datetime, http.server, os, re, socketserver, sys, threading, time
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
@@ -1364,7 +1364,7 @@ def admin_tabs_tests(browser, base):
     ctx, page, errs = new_page(browser, base_state(store, teacher))
     page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
     page.goto(base + 'admin.html'); page.wait_for_timeout(700)
-    check('十個分頁：學生、群組、使用紀錄、作業、單字、測驗、問卷、公布、彈跳視窗、設定', [x.strip().rstrip('0123456789') for x in page.inner_text('#tabbar').split('\n') if x.strip() and not x.strip().isdigit()] == ['學生', '群組', '使用紀錄', '作業', '單字', '測驗', '問卷', '公布', '彈跳視窗', '設定'] and page.locator('#tabbar button').count() == 10, page.inner_text('#tabbar'))
+    check('十個分頁：學生、群組、作業、單字、測驗、問卷、公布、彈跳視窗、設定、使用紀錄', [x.strip().rstrip('0123456789') for x in page.inner_text('#tabbar').split('\n') if x.strip() and not x.strip().isdigit()] == ['學生', '群組', '作業', '單字', '測驗', '問卷', '公布', '彈跳視窗', '設定', '使用紀錄'] and page.locator('#tabbar button').count() == 10, page.inner_text('#tabbar'))
     check('預設在「學生」：看得到對照表，看不到作業和發布帳號', page.is_visible('tr[data-id=s1]') and not page.is_visible('.hwrow') and not page.is_visible('#tidShow'))
     check('作業分頁有紅點數字（1 份等批改）', page.inner_text('#tabbar [data-t=hw] .bd') == '1')
     box = page.locator('#tabbar').bounding_box()
@@ -3063,7 +3063,7 @@ def group_tests(browser, base):
     page.goto(base + 'admin.html'); page.wait_for_timeout(600)
     get = lambda expr: page.evaluate(expr)
     keys = lambda: get('Object.keys(window.__fb.store)')
-    check('側邊欄順序：學生、群組、作業…', page.locator('#tabbar button').evaluate_all('a => a.map(b => b.dataset.t)')[:4] == ['stu', 'grp', 'act', 'hw'])
+    check('側邊欄順序：學生、群組、作業…', page.locator('#tabbar button').evaluate_all('a => a.map(b => b.dataset.t)')[:3] == ['stu', 'grp', 'hw'])
     fs = page.eval_on_selector('#tabbar button', 'b => getComputedStyle(b).fontSize')
     check('左側選單字體：寬螢幕 18px，窄螢幕不變', fs == ('18px' if page.viewport_size['width'] >= 1024 else '14px' if page.viewport_size['width'] > 640 else '13px'), [fs, page.viewport_size])
     page.set_viewport_size({'width': 1280, 'height': 800}); page.wait_for_timeout(200)
@@ -3596,7 +3596,7 @@ def activity_tests(browser, base):
     login(page); page.wait_for_timeout(2300)
     check('規則還沒貼：學生頁照常打開', page.locator('.hello').count() == 1 and not errs, errs); ctx.close()
     teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True}}
-    now = 1798588800000
+    now = int(time.time() * 1000)
     store = {P + 'students/s1': {'v': 1, 'name': 'Pedro', 'lessons': []},
              P + 'students/s2': {'v': 1, 'name': 'Lucía', 'lessons': []},
              P + 'students/grp_a': {'v': 1, 'group': 'g_1', 'name': 'Ana', 'archived': False, 'lessons': []},
@@ -3606,10 +3606,28 @@ def activity_tests(browser, base):
     ctx, page, errs = new_page(browser, base_state(store, teacher))
     page.add_init_script("window.__fb.autoLogin = 'teacher@example.com'; try{ localStorage.setItem('dc.adminTab', 'act'); }catch(e){}")
     page.goto(base + 'admin.html'); page.wait_for_timeout(700)
-    txt = page.inner_text('.tabp[data-p=act]')
-    check('後台：最近用的排前面，沒用過的在最後', 0 <= txt.find('Pedro') < txt.find('Ana') < txt.find('Lucía') and '還沒有使用紀錄' in txt, txt)
-    page.click('.actRow[data-a=s1]'); d = page.inner_text('.actDetail')
-    check('後台：點開看明細', '看作業：把字句練習' in d and '複習 → 單字卡' in d, d)
+    rows = lambda: page.locator('.actTr:not(.actTh)').all_inner_texts()
+    r = rows()
+    check('總表：大家排在一起、最新的在前', len(r) == 4 and 'Pedro' in r[0] and '把字句練習' in r[0] and 'Pedro' in r[1] and 'Ana' in r[2] and 'Pedro' in r[3], r)
+    none = page.inner_text('.actNone')
+    check('沒有明細的人列在最下面', 'Lucía' in none and 'Pedro' not in none, none)
+    page.click('[data-dd=stu] > summary'); page.fill('#actQ', '健身')
+    opts = page.locator('[data-dd=stu] .actOpt:visible').all_inner_texts()
+    check('學生清單可以用群組名稱搜尋', len(opts) == 1 and 'Ana' in opts[0], opts)
+    page.check('.actSid[value=grp_a]')
+    r = rows()
+    check('勾學生只看他', len(r) == 1 and 'Ana' in r[0] and page.inner_text('#actStuLab') == 'Ana', r)
+    page.fill('#actQ', ''); page.check('.actSid[value=s1]')
+    check('可以勾好幾個人', len(rows()) == 4 and page.inner_text('#actStuLab') == '2 人', rows())
+    page.click('[data-dd=fn] > summary'); page.check('.actFn[value=hw]')
+    r = rows()
+    check('功能篩選：只看作業', len(r) == 1 and '看作業' in r[0], r)
+    page.click('.actClear'); page.select_option('#actRangeSel', 'today')
+    check('日期篩選：今天不含昨天以前的', all('打開學生頁' not in x for x in rows()), rows())
+    page.select_option('#actRangeSel', 'all'); check('全部日期看得到舊的', len(rows()) == 4, rows())
+    page.click('[data-dd=stu] > summary')
+    page.screenshot(path='/tmp/shot_act_pick.png')
+    page.click('[data-dd=stu] > summary')
     page.screenshot(path='/tmp/shot_act_m.png')
     page.set_viewport_size({'width': 1280, 'height': 800}); page.screenshot(path='/tmp/shot_act_d.png')
     check('沒有錯誤訊息', not errs, errs); ctx.close()
@@ -3827,7 +3845,7 @@ def group_tests(browser, base):
     page.goto(base + 'admin.html'); page.wait_for_timeout(600)
     get = lambda expr: page.evaluate(expr)
     keys = lambda: get('Object.keys(window.__fb.store)')
-    check('側邊欄順序：學生、群組、作業…', page.locator('#tabbar button').evaluate_all('a => a.map(b => b.dataset.t)')[:4] == ['stu', 'grp', 'act', 'hw'])
+    check('側邊欄順序：學生、群組、作業…', page.locator('#tabbar button').evaluate_all('a => a.map(b => b.dataset.t)')[:3] == ['stu', 'grp', 'hw'])
     fs = page.eval_on_selector('#tabbar button', 'b => getComputedStyle(b).fontSize')
     check('左側選單字體：寬螢幕 18px，窄螢幕不變', fs == ('18px' if page.viewport_size['width'] >= 1024 else '14px' if page.viewport_size['width'] > 640 else '13px'), [fs, page.viewport_size])
     page.set_viewport_size({'width': 1280, 'height': 800}); page.wait_for_timeout(200)

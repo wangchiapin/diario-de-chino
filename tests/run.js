@@ -1361,9 +1361,21 @@ test('目前畫面的代號', () => {
   assert.strictEqual(J([v({}), v({ journey: true }), v({ learn: true, tab: 'log' }), v({ learn: true, tab: 'review', sub: 'words' }), v({ learn: true, place: true }), v({ board: true, boardTab: 'dm' }), C('actView')({ hw: '把字句' })]),
     J(['home', 'journey', 'learn.log', 'review.words', 'placement', 'board.dm', { k: 'hw', d: '把字句' }]));
 });
-test('最後時間和最常用（首頁和打開不算）', () => {
-  const r = C('actSummary')([{ t: 5, k: 'open' }, { t: 9, k: 'home' }, { t: 7, k: 'res' }, { t: 8, k: 'res' }, { t: 6, k: 'game' }]);
-  assert.strictEqual(J([r.last, r.top]), J([9, [{ k: 'res', n: 2 }, { k: 'game', n: 1 }]]));
+test('使用紀錄：功能分類和日期起訖', () => {
+  assert.strictEqual(J(['open', 'learn.hw', 'hw', 'hwSubmit', 'dmSend', 'board.wall', 'recap', 'zzz'].map(k => C('actKind')(k))), J(['open', 'learn', 'hw', 'hw', 'board', 'board', 'journey', 'other']));
+  const now = new Date(2026, 11, 30, 8, 0).getTime(), d = n => new Date(2026, 11, n).getTime();
+  assert.strictEqual(J(C('actRange')('today', now)), J([d(30), Infinity]));
+  assert.strictEqual(J(C('actRange')('yesterday', now)), J([d(29), d(30)]));
+  assert.strictEqual(C('actRange')('7', now)[0], d(24));
+  assert.strictEqual(C('actRange')('all', now)[0], 0);
+});
+test('使用紀錄：綜合總表最新在前、可篩學生和功能、首頁要勾了才列', () => {
+  const logs = { a: [{ t: 1, k: 'open' }, { t: 4, k: 'home' }, { t: 3, k: 'hw', d: 'x' }], b: [{ t: 2, k: 'res' }] };
+  const m = f => C('actMerge')(logs, Object.assign({ from: 0, to: Infinity }, f)).map(x => x.sid + x.t).join();
+  assert.strictEqual(m({}), 'a3,b2,a1');
+  assert.strictEqual(m({ sids: ['b'] }), 'b2');
+  assert.strictEqual(m({ kinds: ['home', 'hw'] }), 'a4,a3');
+  assert.strictEqual(m({ from: 2, to: 3 }), 'b2');
 });
 
 console.log('\n' + (failed ? '有 ' + failed + ' 項沒通過（通過 ' + passed + ' 項）' : '全部通過（' + passed + ' 項）') + '\n');

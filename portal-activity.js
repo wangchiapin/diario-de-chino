@@ -23,11 +23,31 @@ function actView(s){
   if(s.board) return { k: 'board.' + s.boardTab };
   return { k: s.journey ? 'journey' : 'home' };
 }
-/* 後台清單：最後一筆時間、最常用的功能（「打開學生頁」和「首頁」不算）*/
-function actSummary(log){
-  const list = actClean(log), n = {};
-  let last = 0;
-  list.forEach(x => { if(x.t > last) last = x.t; if(x.k !== 'open' && x.k !== 'home') n[x.k] = (n[x.k] || 0) + 1; });
-  const top = Object.keys(n).sort((a, b) => n[b] - n[a]).slice(0, 3).map(k => ({ k, n: n[k] }));
-  return { last, top };
+/* 後台「功能」篩選的分類；沒列到的代號歸「其他」 */
+const ACT_KINDS = [['open', '打開學生頁'], ['learn', '我的學習'], ['review', '複習'], ['hw', '作業'], ['sv', '問卷'], ['board', '公布欄、留言、私訊'],
+  ['placement', '分級測驗'], ['journey', '我的旅程、年度回顧'], ['game', '小遊戲'], ['res', '免費資源'], ['other', '其他'], ['home', '首頁']];
+function actKind(k){
+  const g = { hwSubmit: 'hw', svSubmit: 'sv', wallSend: 'board', dmSend: 'board', recap: 'journey' }[k] || String(k).split('.')[0];
+  return ACT_KINDS.some(x => x[0] === g) ? g : 'other';
+}
+/* 日期篩選的起訖（用看的人這台裝置的日期）*/
+function actRange(range, now){
+  const day = back => { const d = new Date(now); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - back); return d.getTime(); };
+  if(range === 'today') return [day(0), Infinity];
+  if(range === 'yesterday') return [day(1), day(0)];
+  if(range === '7') return [day(6), Infinity];
+  return [0, Infinity];
+}
+/* 綜合總表：大家的紀錄排在一起，最新的在前。sids、kinds 空的＝全部；沒勾功能時不列「首頁」（每次返回都記一筆，會洗版）*/
+function actMerge(logs, f){
+  const sids = f.sids || [], kinds = f.kinds || [], out = [];
+  Object.keys(logs).forEach(sid => {
+    if(sids.length && !sids.includes(sid)) return;
+    actClean(logs[sid]).forEach(x => {
+      const g = actKind(x.k);
+      if(x.t < f.from || x.t >= f.to || (kinds.length ? !kinds.includes(g) : g === 'home')) return;
+      out.push(Object.assign({ sid }, x));
+    });
+  });
+  return out.sort((a, b) => b.t - a.t);
 }

@@ -137,14 +137,18 @@ button .bd{display:inline-block;min-width:18px;height:18px;line-height:18px;bord
 details.nd{border-top:1px solid var(--line);padding:8px 0}
 details.nd summary{cursor:pointer;font-size:14px}
 @media (max-width:640px){.nudcols{grid-template-columns:1fr}.nudrem{grid-template-columns:1fr}}
-.actItem{border-top:1px solid var(--line)}
-.actRow{display:grid;grid-template-columns:1fr auto;gap:2px 10px;width:100%;text-align:left;background:transparent;color:var(--text);border:0;border-radius:0;padding:10px 0;font-weight:400}
-.actLast{text-align:right;white-space:nowrap}
-.actTop{grid-column:1/-1}
-.actTop:empty{display:none}
-.actDetail{background:var(--accent-soft);border-radius:10px;padding:8px 12px;margin-bottom:10px}
-.actDay{font-weight:600;margin-top:6px}
-.actLine{display:flex;gap:10px;font-size:14px}
+.actBar{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;margin-bottom:10px}
+.actDD{border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.actDD[open]{flex-basis:100%}
+.actDD summary{cursor:pointer}
+.actPanel{margin-top:8px}
+.actOpts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:2px 10px;max-height:260px;overflow-y:auto;margin-top:6px}
+.actOpt{display:flex;gap:8px;align-items:center;padding:5px 0;margin:0}
+.actOpt input{width:auto;margin:0;flex:none}
+.actOpt.hidden{display:none}
+.actBar select{width:auto;min-height:40px;border-radius:10px;padding:6px 10px}
+.actTr{display:grid;grid-template-columns:82px 92px minmax(0,1fr);gap:8px;border-top:1px solid var(--line);padding:6px 0;font-size:14px;overflow-wrap:anywhere}
+.actNone{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
 .tabbar{display:flex;gap:6px;margin-bottom:12px}
 /* 電腦版（寬螢幕）：左邊固定側邊選單、內容放右邊、表單並排。手機版的規則都在上面和下面，這裡不影響 */
 @media (min-width:1024px){
@@ -344,7 +348,7 @@ let bbPosts = [], bbWall = [], bbDm = [], members = {}, membersLoaded = false, m
 let goals = {};   // 學生自己寫的學習目標（goals/{sid}），後台只看不改
 let visits = null;   // 學生頁記的最後使用時間（visits/{sid}）；讀不到（規則還沒貼）時是 null，就不顯示
 /* 2026-12-25 以前的測驗把等級標高了一級，舊紀錄照原本的寫法顯示，旁邊標「舊標準」 */
-let acts = null, actOpenSid = null, actMore = 0;   // acts：學生頁記的使用紀錄（activity/{sid}）；讀不到（規則還沒貼）時是 null
+let acts = null, actF = { sids: [], kinds: [], range: '7' }, actQ = '', actDD = '', actMore = 0;   // acts：學生頁記的使用紀錄（activity/{sid}）；讀不到（規則還沒貼）時是 null
 const PLC_OLD = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 const plcOld = r => r.reached ? String(r.cefr || '').split('–')[0] === PLC_OLD[r.reached - 1] : r.ts < Date.UTC(2026, 11, 25, 16);
 let placements = [], notes = {}, noteDraft = {}, noteMsg = '';   // placements：能力分級測驗結果；notes：老師專用的學生備註（學生讀不到）
@@ -391,46 +395,84 @@ function fmtTime(ms){
   const d = new Date(ms), p = n => String(n).padStart(2, '0');
   return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
-/* ───────── 使用紀錄：最近用的排前面，點一個人看明細 ───────── */
-function actRows(){
+/* ───────── 使用紀錄：大家的紀錄排成一張總表，用學生／功能／日期篩選 ───────── */
+function actGroupName(g){ return g ? (groupsCfg && groupsCfg.list && groupsCfg.list[g] && groupsCfg.list[g].name) || '群組' : '一對一'; }
+/* 篩選清單和表格要列的學生：停用或不記日誌的，有紀錄才列 */
+function actPeople(){
   return Object.keys(students).map(sid => {
-    const s = students[sid], sum = actSummary(acts && acts[sid] && acts[sid].log);
-    const last = Math.max(sum.last, visits && visits[sid] && visits[sid].at || 0);
-    return { sid, s, last, top: sum.top };
-  }).filter(r => r.last || !(r.s.archived || nolog[r.sid]))
-    .sort((a, b) => b.last - a.last || String(a.s.name).localeCompare(String(b.s.name), 'zh-Hant'));
+    const s = students[sid], log = actClean(acts && acts[sid] && acts[sid].log);
+    return { sid, s, log, seen: visits && visits[sid] && visits[sid].at || 0 };
+  }).filter(r => r.log.length || r.seen || !(r.s.archived || nolog[r.sid]))
+    .sort((a, b) => String(a.s.name).localeCompare(String(b.s.name), 'zh-Hant'));
 }
-function actDetailHtml(sid){
-  const log = actClean(acts && acts[sid] && acts[sid].log).slice().reverse(), show = 50 + actMore;
-  if(!log.length) return '<div class="muted small">還沒有明細</div>';
-  let day = '', h = '';
-  log.slice(0, show).forEach(x => {
-    const t = fmtTime(x.t).split(' ');
-    if(t[0] !== day){ day = t[0]; h += `<div class="actDay">${esc(day)}</div>`; }
-    h += `<div class="actLine"><span class="muted">${esc(t[1])}</span><span>${esc(actName(x.k))}${x.d ? '：' + esc(x.d) : ''}</span></div>`;
-  });
-  return h + (log.length > show ? `<button class="rowbtn actMoreBtn">看更早的（還有 ${log.length - show} 筆）</button>` : '');
+function actStuLabel(){ const n = actF.sids.length; return n === 0 ? '全部' : n === 1 ? (students[actF.sids[0]] || {}).name || '1 人' : n + ' 人'; }
+function actFnLabel(){
+  const n = actF.kinds.length;
+  return n === 0 ? '全部' : n === 1 ? ACT_KINDS.find(x => x[0] === actF.kinds[0])[1] : n + ' 種';
+}
+function actListHtml(){
+  const people = actPeople(), logs = {};
+  people.forEach(r => logs[r.sid] = r.log);
+  const [from, to] = actRange(actF.range, Date.now());
+  const list = actMerge(logs, { sids: actF.sids, kinds: actF.kinds, from, to }), show = 100 + actMore;
+  const none = people.filter(r => !r.log.length && (!actF.sids.length || actF.sids.includes(r.sid))).sort((a, b) => b.seen - a.seen);
+  return (list.length ? `<div class="muted small">共 ${list.length} 筆</div>
+    <div class="actTr actTh small muted"><span>時間</span><span>學生</span><span>做了什麼</span></div>
+    ${list.slice(0, show).map(x => `<div class="actTr"><span class="muted">${esc(fmtTime(x.t))}</span><span><b>${esc(students[x.sid].name)}</b></span><span>${esc(actName(x.k))}${x.d ? '：' + esc(x.d) : ''}</span></div>`).join('')}
+    ${list.length > show ? `<button class="rowbtn actMoreBtn">看更早的（還有 ${list.length - show} 筆）</button>` : ''}`
+    : '<div class="muted actEmpty">這個條件下沒有紀錄</div>')
+    + (none.length ? `<div class="actNone small muted">還沒有明細：${none.map(r => esc(r.s.name) + (r.seen ? `（最後使用 ${esc(fmtTime(r.seen))}）` : '')).join('、')}</div>` : '');
 }
 function actHtml(){
   if(!acts) return '<div class="card"><h2>使用紀錄</h2><div class="muted">還讀不到。請先到 Firebase 貼上第十八批規則。</div></div>';
-  const gname = g => (groupsCfg && groupsCfg.list && groupsCfg.list[g] && groupsCfg.list[g].name) || '群組';
-  const rows = actRows();
-  return `<div class="card"><h2>使用紀錄</h2><div class="muted small" style="margin-bottom:6px">最近用的排前面，點一個人看明細。時間是你這台裝置的時間。</div>
-    ${rows.length ? rows.map(r => `<div class="actItem"><button class="actRow" data-a="${esc(r.sid)}" aria-expanded="${actOpenSid === r.sid}">
-      <span class="actName"><b>${esc(r.s.name)}</b> <span class="small muted tag11">${esc(r.s.group ? gname(r.s.group) : '一對一')}</span></span>
-      <span class="actLast small${r.last ? '' : ' muted'}">${r.last ? esc(fmtTime(r.last)) : '還沒有使用紀錄'}</span>
-      <span class="actTop small muted">${r.top.length ? '常用：' + r.top.map(x => esc(actName(x.k)) + ' ' + x.n).join('、') : ''}</span>
-    </button>${actOpenSid === r.sid ? `<div class="actDetail">${actDetailHtml(r.sid)}</div>` : ''}</div>`).join('') : '<div class="muted">還沒有學生</div>'}</div>`;
+  const check = (cls, v, on, label, find) => `<label class="actOpt"${find ? ` data-find="${esc(find.toLowerCase())}"` : ''}><input type="checkbox" class="${cls}" value="${esc(v)}" ${on ? 'checked' : ''}><span>${label}</span></label>`;
+  return `<div class="card"><h2>使用紀錄</h2><div class="muted small" style="margin-bottom:8px">大家的紀錄排在一起，最新的在最上面。時間是你這台裝置的時間。</div>
+    <div class="actBar">
+      <details class="actDD" data-dd="stu" ${actDD === 'stu' ? 'open' : ''}><summary>學生：<b id="actStuLab">${esc(actStuLabel())}</b></summary><div class="actPanel">
+        <input id="actQ" type="search" placeholder="打名字或群組搜尋" value="${esc(actQ)}" autocomplete="off">
+        <div class="actOpts">${actPeople().map(r => check('actSid', r.sid, actF.sids.includes(r.sid), `${esc(r.s.name)} <span class="small muted">${esc(actGroupName(r.s.group))}</span>`, r.s.name + ' ' + actGroupName(r.s.group))).join('')}</div></div></details>
+      <details class="actDD" data-dd="fn" ${actDD === 'fn' ? 'open' : ''}><summary>功能：<b id="actFnLab">${esc(actFnLabel())}</b></summary><div class="actPanel">
+        <div class="muted small">沒有勾＝全部（「首頁」要勾了才列）</div>
+        <div class="actOpts">${ACT_KINDS.map(k => check('actFn', k[0], actF.kinds.includes(k[0]), esc(k[1]))).join('')}</div></div></details>
+      <select id="actRangeSel">${[['today', '今天'], ['yesterday', '昨天'], ['7', '近 7 天'], ['all', '全部日期']].map(o => `<option value="${o[0]}" ${actF.range === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>
+      <button class="rowbtn actClear">清除篩選</button>
+    </div>
+    <div id="actList">${actListHtml()}</div></div>`;
+}
+/* 只重畫表格：下拉清單開著、搜尋框打到一半都不受影響 */
+function actPaintList(){
+  const el = $('actList'); if(!el) return;
+  el.innerHTML = actListHtml(); actBindList(el);
+  $('actStuLab').textContent = actStuLabel(); $('actFnLab').textContent = actFnLabel();
+}
+function actBindList(el){ const m = el.querySelector('.actMoreBtn'); if(m) m.onclick = () => { actMore += 100; actPaintList(); }; }
+function actSearch(root){
+  const q = actQ.trim().toLowerCase();
+  root.querySelectorAll('.actOpt[data-find]').forEach(o => o.classList.toggle('hidden', !o.dataset.find.includes(q)));
 }
 function bindAct(root){
-  root.querySelectorAll('.actRow').forEach(b => b.onclick = () => { actOpenSid = actOpenSid === b.dataset.a ? null : b.dataset.a; actMore = 0; actPaint(); });
-  const m = root.querySelector('.actMoreBtn'); if(m) m.onclick = () => { actMore += 100; actPaint(); };
+  const el = root.querySelector('#actList'); if(!el) return;
+  actBindList(el); actSearch(root);
+  root.querySelectorAll('.actDD > summary').forEach(sm => sm.onclick = e => {
+    e.preventDefault();
+    const d = sm.parentNode;
+    actDD = d.open ? '' : d.dataset.dd;
+    root.querySelectorAll('.actDD').forEach(x => x.open = x.dataset.dd === actDD);
+  });
+  root.querySelector('#actQ').oninput = e => { actQ = e.target.value; actSearch(root); };
+  const picked = cls => Array.from(root.querySelectorAll('.' + cls + ':checked')).map(x => x.value);
+  root.querySelectorAll('.actSid, .actFn').forEach(c => c.onchange = () => { actF.sids = picked('actSid'); actF.kinds = picked('actFn'); actMore = 0; actPaintList(); });
+  root.querySelector('#actRangeSel').onchange = e => { actF.range = e.target.value; actMore = 0; actPaintList(); };
+  root.querySelector('.actClear').onclick = () => { actReset(); actRebuild(); };
 }
-/* 學生一邊用、紀錄一邊進來：只重畫這個分頁，不打斷老師在別的分頁打字 */
+function actReset(){ actF = { sids: [], kinds: [], range: '7' }; actQ = ''; actDD = ''; actMore = 0; }
+function actRebuild(){ const p = document.querySelector('.tabp[data-p="act"]'); if(p){ p.innerHTML = actHtml(); bindAct(p); } }
+/* 學生一邊用、紀錄一邊進來：只更新表格，不打斷老師的操作 */
 function actPaint(){
   const p = document.querySelector('.tabp[data-p="act"]');
   if(!p) return;
-  p.innerHTML = actHtml(); bindAct(p);
+  if(acts && p.querySelector('#actList')){ actPaintList(); return; }
+  actRebuild();
 }
 
 /* ───────── 通知：寄信交給 Apps Script；WhatsApp 是下方浮出來的按鈕，老師自己按送出 ───────── */
@@ -2674,9 +2716,10 @@ function render(){
   const reqN = pendingReqs().length;
   const svN = Object.keys(svRounds).reduce((n, rid) => n + svNew(rid), 0), plN = plcNew();
   const bbUnreadTotal = (() => { const u = bbUnread(); return Object.keys(u).reduce((n, k) => n + u[k], 0); })();
-  const TABS = [['stu', '學生'], ['grp', '群組'], ['act', '使用紀錄'], ['hw', '作業'], ['voc', '單字'], ['plc', '測驗'], ['sv', '問卷'], ['pub', '公布'], ['nud', '彈跳視窗'], ['set', '設定']];
+  const TABS = [['stu', '學生'], ['grp', '群組'], ['hw', '作業'], ['voc', '單字'], ['plc', '測驗'], ['sv', '問卷'], ['pub', '公布'], ['nud', '彈跳視窗'], ['set', '設定'], ['act', '使用紀錄']];
   if(!TABS.some(t => t[0] === adminTab)) adminTab = 'stu';
   const pane = (k, h) => `<section class="tabp ${adminTab === k ? '' : 'hidden'}" data-p="${k}">${h}</section>`;
+  const actTyping = !!document.activeElement && document.activeElement.id === 'actQ';
   root.innerHTML = `<nav class="tabbar" id="tabbar">${TABS.map(t => `<button class="${adminTab === t[0] ? 'on' : ''}" data-t="${t[0]}">${t[1]}${t[0] === 'pub' && bbUnreadTotal ? `<span class="bd">${bbUnreadTotal}</span>` : ''}${t[0] === 'hw' && pend ? `<span class="bd">${pend}</span>` : ''}${t[0] === 'stu' && reqN ? `<span class="bd">${reqN}</span>` : ''}${t[0] === 'sv' && svN ? `<span class="bd">${svN}</span>` : ''}${t[0] === 'plc' && plN ? `<span class="bd">${plN}</span>` : ''}</button>`).join('')}</nav>`
     + pane('stu', reqHtml(active) + html) + pane('grp', grpHtml(active)) + pane('act', actHtml()) + pane('hw', hwHtml(active, using)) + pane('voc', vocHtml(using)) + pane('plc', plLinkHtml + plcHtml(active)) + pane('sv', svHtml(active, using)) + pane('pub', bbHtml(active)) + pane('nud', annAdminHtml(using) + nudHtml(using)) + pane('set', grpSetHtml() + ntSetHtml() + themeHtml() + pubHtml());
   bindNt(root);
@@ -2690,6 +2733,7 @@ function render(){
   });
   bindRecap(root);
   bindAct(root);
+  if(actTyping && $('actQ')){ $('actQ').focus(); try{ $('actQ').setSelectionRange(actQ.length, actQ.length); }catch(e){} }
   root.querySelectorAll('.nlSet, .nlBack').forEach(b => b.onclick = () => setNolog(b.dataset.nl, b.classList.contains('nlSet')));
   root.querySelectorAll('.wcard').forEach(b => b.onclick = () => openCard(b.closest('tr').dataset.id, b));
   bindHw(root, using); bindSv(root, using); bindNud(root); bindAnn(root, using); bindReq(root); bindVoc(root); bindBb(root); bindGrp(root); bindGrpSet(root);
@@ -2848,7 +2892,7 @@ function remindOpen(){
   b.onclick = e => { if(e.target === b || e.target.id === 'remindX') remindClose(); };
   document.body.appendChild(b);
 }
-function stop(){ remindClose(); cardClose(); annPvClose(); annCfg = null; annLoaded = false; annEdit = null; annMsg = null; seen = null; visits = null; acts = null; actOpenSid = null; plcMark = Infinity; seenBusy = false; nolog = {}; nologMsg = ''; unsubs.forEach(u => u()); unsubs = []; Object.keys(hwUnsubs).forEach(id => hwUnsubs[id]()); hwUnsubs = {}; hw = {}; Object.keys(svUnsubs).forEach(id => svUnsubs[id]()); svUnsubs = {}; sv = {}; surveys = {}; svRounds = {}; svResps = []; svTr = {}; svTrMsg = ''; svEdit = null; svPub = null; svView = null; svMsg = null; svAdj = null; svMerge = null; pool = {}; poolLoaded = false; admins = {}; reqs = {}; lists = {}; marks = {}; bbPosts = []; bbWall = []; bbDm = []; placements = []; goals = {}; notes = {}; noteDraft = {}; members = {}; membersLoaded = false; membersErr = false; dmSeen = {}; groupsCfg = null; groupsLoaded = false; grpDraft = { name: '', add: {}, rename: {} }; grpMsg = {}; grpSync = null; }
+function stop(){ remindClose(); cardClose(); annPvClose(); annCfg = null; annLoaded = false; annEdit = null; annMsg = null; seen = null; visits = null; acts = null; actReset(); plcMark = Infinity; seenBusy = false; nolog = {}; nologMsg = ''; unsubs.forEach(u => u()); unsubs = []; Object.keys(hwUnsubs).forEach(id => hwUnsubs[id]()); hwUnsubs = {}; hw = {}; Object.keys(svUnsubs).forEach(id => svUnsubs[id]()); svUnsubs = {}; sv = {}; surveys = {}; svRounds = {}; svResps = []; svTr = {}; svTrMsg = ''; svEdit = null; svPub = null; svView = null; svMsg = null; svAdj = null; svMerge = null; pool = {}; poolLoaded = false; admins = {}; reqs = {}; lists = {}; marks = {}; bbPosts = []; bbWall = []; bbDm = []; placements = []; goals = {}; notes = {}; noteDraft = {}; members = {}; membersLoaded = false; membersErr = false; dmSeen = {}; groupsCfg = null; groupsLoaded = false; grpDraft = { name: '', add: {}, rename: {} }; grpMsg = {}; grpSync = null; }
 function start(){
   stop(); students = {}; roster = {}; studentsLoaded = rosterLoaded = false; loadErr = '';
   const onErr = err => { console.error(err); loadErr = err && err.code === 'permission-denied' ? '沒有權限讀取：Firestore 規則還沒加 portal 那段（見 README）。' : '讀取失敗，請重新整理。'; render(); };
