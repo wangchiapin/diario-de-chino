@@ -476,7 +476,7 @@ function actPaint(){
 }
 
 /* ───────── 通知：寄信交給 Apps Script；WhatsApp 是下方浮出來的按鈕，老師自己按送出 ───────── */
-let ntCfgDoc = {}, ntSetMsg = null, ntItems = [], ntLine = null, waDrafts = {};
+let ntCfgDoc = {}, ntSetMsg = null, ntItems = [], ntGroups = [], ntLine = null, waDrafts = {};
 const ntOn = k => ntCfgDoc[k] !== false;
 function ntLink(kind, sid, title){
   const r = roster[sid], phone = ntPhone(r), name = (students[sid] && students[sid].name) || (r && r.name) || '';
@@ -486,25 +486,40 @@ function ntTitle(sid, d){ return (ntLang(roster[sid]) === 'en' && d && d.titleEn
 function ntBarRender(){
   let el = $('ntBar');
   if(!el){ el = document.createElement('div'); el.id = 'ntBar'; document.body.appendChild(el); }
-  el.hidden = !uid || (!ntLine && !ntItems.some(x => ntPhone(roster[x.sid])));   // 沒有信的結果、也沒有可按的 WhatsApp，就不跳出來
+  el.hidden = !uid || (!ntLine && !ntGroups.length && !ntItems.some(x => ntPhone(roster[x.sid])));   // 沒有信的結果、也沒有可按的 WhatsApp，就不跳出來
   if(el.hidden){ el.innerHTML = ''; $('app').style.paddingBottom = ''; return; }
   el.innerHTML = `<div class="row" style="justify-content:space-between"><b>通知學生</b><button class="tiny quiet" id="ntClose">關閉</button></div>
     ${ntLine ? `<div class="small ${ntLine.ok ? 'ok' : 'err'}" id="ntLine" style="margin-top:4px">${esc(ntLine.text)}</div>` : ''}
-    <div class="ntList">${ntItems.map(x => { const l = ntLink(x.kind, x.sid, x.title);
+    <div class="ntList">${ntGroups.map((g, i) => `<a class="ntWa ntGrp${g.done ? ' done' : ''}" href="${esc(ntWaGroupUrl(g.lang, g.title, studentUrl()))}" target="_blank" rel="noopener" data-ntg="${i}">${g.done ? '✓ 已開啟：' : '發到 WhatsApp 群組：'}${esc(g.name)}${g.lang === 'en' ? '（英文）' : ''}</a>`).join('')}${ntGroups.length ? '<div class="small muted">按下後在 WhatsApp 裡點那個群組，再按送出</div>' : ''}${ntItems.map(x => { const l = ntLink(x.kind, x.sid, x.title);
       return l.url ? `<a class="ntWa${x.done ? ' done' : ''}" href="${esc(l.url)}" target="_blank" rel="noopener" data-nt="${esc(x.kind + '|' + x.sid)}">${x.done ? '✓ 已開啟：' : '用 WhatsApp 通知 '}${esc(l.name)}</a>`
                    : `<div class="small muted">${esc(l.name)}：還沒填 WhatsApp 號碼（到學生名單填）</div>`; }).join('')}</div>`;
   $('app').style.paddingBottom = (el.offsetHeight + 28) + 'px';   // 讓下面的按鈕捲得出來，不會被這個框擋住
-  $('ntClose').onclick = () => { ntItems = []; ntLine = null; ntBarRender(); };
-  el.querySelectorAll('a.ntWa').forEach(a => a.addEventListener('click', () => {
+  $('ntClose').onclick = () => { ntItems = []; ntGroups = []; ntLine = null; ntBarRender(); };
+  el.querySelectorAll('a.ntGrp').forEach(a => a.addEventListener('click', () => {
+    const g = ntGroups[+a.dataset.ntg];
+    if(g){ g.done = true; setTimeout(ntBarRender, 300); }
+  }));
+  el.querySelectorAll('a.ntWa:not(.ntGrp)').forEach(a => a.addEventListener('click', () => {
     const x = ntItems.find(i => i.kind + '|' + i.sid === a.dataset.nt);
     if(x){ x.done = true; setTimeout(ntBarRender, 300); }
   }));
+}
+/* 發作業的對象裡有群組成員：每個群組（每種通知語言）多一顆「發到群組」 */
+function ntGroupsOf(items){
+  const out = [], seen = {};
+  items.forEach(x => {
+    const gid = gidOf(x.sid); if(!gid) return;
+    const lg = ntLang(roster[x.sid]), k = gid + '|' + lg;
+    if(!seen[k]){ seen[k] = 1; out.push({ name: (groupsCfg && groupsCfg.list && groupsCfg.list[gid] && groupsCfg.list[gid].name) || '群組', lang: lg, title: x.title, done: false }); }
+  });
+  return out;
 }
 /* 事情「已經存成功」之後才呼叫；不等它、也不會丟錯誤，所以不影響發作業、批改 */
 async function ntEvent(kind, sids, extra, titleOf){
   if(kind !== 'confirmed') sids = sids.filter(sid => !isNolog(sid));
   if(!sids.length || !ntOn(kind)) return;
   ntItems = sids.map(sid => ({ kind, sid, title: titleOf ? titleOf(sid) : '', done: false }));
+  ntGroups = kind === 'assign' ? ntGroupsOf(ntItems) : [];
   if(!ntUrl()){ ntLine = null; return ntBarRender(); }
   ntLine = { ok: true, text: '寄信中…' }; ntBarRender();
   const mine = ntItems;
@@ -2931,7 +2946,7 @@ function start(){
 }
 
 try{ ptLoad().then(() => render()); }catch(e){}
-$('btnLogout').onclick = () => { ntItems = []; ntLine = null; ntBarRender(); signOut(auth); };
+$('btnLogout').onclick = () => { ntItems = []; ntGroups = []; ntLine = null; ntBarRender(); signOut(auth); };
 onAuthStateChanged(auth, user => {
   authReady = true; uid = user ? user.uid : null; loginErr = ''; gradeOpen = null; gdraft = null;
   remindDue = !!uid;

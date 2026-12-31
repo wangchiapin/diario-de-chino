@@ -698,7 +698,22 @@ def notify_tests(browser, base):
         page.evaluate("window.__fb.store['portal/%s/config/notify'] = {}; window.__fb.subs.forEach(s => s.fire())" % TID)
         tab(page, 'stu'); page.set_viewport_size({'width': 390, 'height': 780}); page.wait_for_timeout(400)
         page.locator('tr[data-id=s1]').scroll_into_view_if_needed(); page.screenshot(path='/tmp/shots/nt_phone.png')
-    check('通知：沒有頁面錯誤', not errs, errs)
+    # 群組作業：多一顆「發到群組」
+    page.set_viewport_size({'width': 390, 'height': 800})
+    page.evaluate("(() => { const s = window.__fb.store, P = 'portal/%s/'; s[P + 'config/groups'] = {v: 1, list: {g1: {name: '週三班'}}}; for(const [id, n] of [['m1', 'Ana'], ['m2', 'Luis']]) { s[P + 'students/' + id] = {v: 1, group: 'g1', name: n, archived: false, pay: '', taught: 0, tz: '', lessons: []}; s[P + 'roster/' + id] = {email: id + '@x.com', name: n, group: 'g1'}; } window.__fb.subs.forEach(x => x.fire()); })()" % TID)
+    page.goto(base + 'admin.html'); page.wait_for_timeout(300)
+    page.evaluate("(() => { const s = window.__fb.store, P = 'portal/%s/'; s[P + 'config/groups'] = {v: 1, list: {g1: {name: '週三班'}}}; for(const [id, n] of [['m1', 'Ana'], ['m2', 'Luis']]) { s[P + 'students/' + id] = {v: 1, group: 'g1', name: n, archived: false, pay: '', taught: 0, tz: '', lessons: []}; s[P + 'roster/' + id] = {email: id + '@x.com', name: n, group: 'g1'}; } window.__fb.subs.forEach(x => x.fire()); })()" % TID)
+    page.wait_for_timeout(600)
+    tab(page, 'hw')
+    page.click('.hwrow[data-wid=w1] [data-a=assign]'); page.check('.picks input[data-sid=m1]'); page.check('.picks input[data-sid=m2]')
+    page.click('.hwrow[data-wid=w1] [data-a=send]'); page.wait_for_timeout(900)
+    grp = page.locator('#ntBar a.ntGrp')
+    check('群組作業：一個群組只出現一顆按鈕，寫群組名', grp.count() == 1 and '週三班' in grp.inner_text(), page.locator('#ntBar').inner_text())
+    href = grp.get_attribute('href')
+    check('群組按鈕：不帶號碼、字已打好、有學生頁連結、不寫個人名字', href.startswith('https://wa.me/?text=%C2%A1Hola%20a%20todos') and '%3Ft%3D' in href and 'Ana' not in href, href)
+    if os.environ.get('SHOTS'):
+        page.screenshot(path='/tmp/shots/nt_group.png')
+    check('群組通知：沒有頁面錯誤', not errs, errs)
     ctx.close()
 
 

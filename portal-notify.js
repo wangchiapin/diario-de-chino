@@ -58,6 +58,15 @@ function ntWaText(kind, r, name, title, link) {
   var v = { name: name || '', t: t, link: link };
   return NT_WA_TEXT[l][kind].replace(/\{(\w+)\}/g, function (m, k) { return v[k]; });
 }
+/* 群組訊息：不寫個人名字。wa.me 不帶號碼＝打開 WhatsApp 讓老師自己點要傳到哪個群組 */
+var NT_WA_GROUP = {
+  es: '¡Hola a todos! Les envié una tarea nueva{t}. La encuentran en su Diario de chino 👉 {link}',
+  en: 'Hi everyone! I sent you new homework{t}. You can find it in your Chinese diary 👉 {link}'
+};
+function ntWaGroupUrl(lang, title, link) {
+  var l = lang === 'en' ? 'en' : 'es', t = title ? (l === 'en' ? ' "' + title + '"' : ' «' + title + '»') : '';
+  return 'https://wa.me/?text=' + encodeURIComponent(NT_WA_GROUP[l].replace('{t}', t).replace('{link}', link));
+}
 /* 電腦開 WhatsApp 網頁版，手機開 app */
 function ntWaUrl(phone, text, ua, touch) {
   var mobile = /Android|iPhone|iPad|iPod/i.test(ua || '') || (/Macintosh/.test(ua || '') && touch > 1);
