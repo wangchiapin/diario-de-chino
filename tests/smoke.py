@@ -1413,7 +1413,7 @@ def admin_tabs_tests(browser, base):
     ctx, page, errs = new_page(browser, base_state(store, teacher))
     page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
     page.goto(base + 'admin.html'); page.wait_for_timeout(700)
-    check('十個分頁：學生、群組、作業、單字、測驗、問卷、公布、彈跳視窗、設定、使用紀錄', [x.strip().rstrip('0123456789') for x in page.inner_text('#tabbar').split('\n') if x.strip() and not x.strip().isdigit()] == ['學生', '群組', '作業', '單字', '測驗', '問卷', '公布', '彈跳視窗', '設定', '使用紀錄'] and page.locator('#tabbar button').count() == 10, page.inner_text('#tabbar'))
+    check('十一個分頁：學生、群組、作業、單字、測驗、問卷、公布、傳訊息、彈跳視窗、設定、使用紀錄', [x.strip().rstrip('0123456789') for x in page.inner_text('#tabbar').split('\n') if x.strip() and not x.strip().isdigit()] == ['學生', '群組', '作業', '單字', '測驗', '問卷', '公布', '傳訊息', '彈跳視窗', '設定', '使用紀錄'] and page.locator('#tabbar button').count() == 11, page.inner_text('#tabbar'))
     check('預設在「學生」：看得到對照表，看不到作業和發布帳號', page.is_visible('tr[data-id=s1]') and not page.is_visible('.hwrow') and not page.is_visible('#tidShow'))
     check('作業分頁有紅點數字（1 份等批改）', page.inner_text('#tabbar [data-t=hw] .bd') == '1')
     box = page.locator('#tabbar').bounding_box()
@@ -1431,6 +1431,43 @@ def admin_tabs_tests(browser, base):
     check('重新開啟：記得上次的分頁', page.is_visible('#tidShow'))
     tab(page, 'hw'); page.click('.card [data-g=s1]'); page.wait_for_timeout(300)
     check('進入批改：分頁列不出現（整頁批改）', page.locator('#tabbar').count() == 0)
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+
+
+def msg_tests(browser, base):
+    print('\n老師後台：傳訊息')
+    teacher = {'teacher@example.com': {'password': 'tpass12', 'uid': TID, 'emailVerified': True}}
+    S = lambda n, **k: dict({'v': 1, 'name': n, 'archived': False, 'pay': 'single', 'taught': 1, 'tz': '', 'lessons': []}, **k)
+    store = {'portal/%s/students/s1' % TID: S('Pedro(MX)'), 'portal/%s/students/s2' % TID: S('Ana'), 'portal/%s/students/s3' % TID: S('Old', archived=True),
+             'portal/%s/roster/s1' % TID: {'email': 'pedro@example.com', 'name': 'Pedro(MX)', 'wa': '+52 55 1234 5678'},
+             'portal/%s/roster/s2' % TID: {'email': 'ana@example.com', 'name': 'Ana'}}
+    ctx, page, errs = new_page(browser, base_state(store, teacher))
+    page.add_init_script("window.__fb.autoLogin = 'teacher@example.com';")
+    page.goto(base + 'admin.html'); page.wait_for_timeout(700)
+    tab(page, 'msg')
+    pane = '.tabp[data-p=msg] '
+    check('名單有在學學生，沒有停課的', page.locator(pane + '[data-msgsid]').count() == 2 and '沒號碼' in page.inner_text(pane))
+    page.click('#msgGo'); check('沒打字：提醒', '請先打訊息' in page.inner_text('#msgList'))
+    page.fill('#msgText', 'Hola {名字}\n新年快樂 & 100%')
+    check('沒勾人：提醒', '請先勾學生' in page.inner_text('#msgList'))
+    page.click('#msgAll'); page.wait_for_timeout(100)
+    links = page.locator('#msgList a[data-msg]')
+    href = links.first.get_attribute('href') if links.count() else ''
+    check('只有有號碼的人有按鈕；名字換好、括號不帶、換行和符號編碼正確', links.count() == 1 and href == 'https://web.whatsapp.com/send?phone=525512345678&text=Hola%20Pedro%0A%E6%96%B0%E5%B9%B4%E5%BF%AB%E6%A8%82%20%26%20100%25', href)
+    check('列出沒填號碼的人', '還沒填 WhatsApp 號碼：Ana' in page.inner_text('#msgList'))
+    page.evaluate("document.querySelector('#msgList a[data-msg]').addEventListener('click', e => e.preventDefault())")
+    links.first.click(); page.wait_for_timeout(500)
+    check('按過的打勾、計數更新', '已開啟：Pedro' in page.inner_text('#msgList') and '1／1' in page.inner_text('#msgList'))
+    page.focus('#msgText'); page.evaluate("window.__marker = document.querySelector('#msgText'); window.__fb.subs.forEach(s => s.fire())"); page.wait_for_timeout(300)
+    check('打字中資料更新：輸入框不被換掉', page.evaluate("document.querySelector('#msgText') === window.__marker && document.activeElement === window.__marker"))
+    tab(page, 'stu'); tab(page, 'msg')
+    check('切分頁再回來：字和勾選都在', page.input_value('#msgText').startswith('Hola {名字}') and page.locator(pane + '[data-msgsid]:checked').count() == 2)
+    page.reload(); page.wait_for_timeout(700)
+    check('重新開啟：訊息還在', page.input_value('#msgText').startswith('Hola {名字}'))
+    page.click('#msgClear'); check('清空訊息', page.input_value('#msgText') == '' and page.inner_text('#msgList').strip() == '')
+    if os.environ.get('SHOTS'):
+        page.fill('#msgText', '¡Hola {名字}! ¡Feliz año nuevo!'); page.click('#msgAll'); page.click('#msgGo'); page.wait_for_timeout(600)
+        page.set_viewport_size({'width': 390, 'height': 1100}); page.wait_for_timeout(300); page.screenshot(path='/tmp/msg.png')
     check('沒有錯誤訊息', not errs, errs); ctx.close()
 
 
@@ -4315,6 +4352,7 @@ with sync_playwright() as p:
     nudge_tests(browser, base)
     nudge_admin_tests(browser, base)
     admin_tabs_tests(browser, base)
+    msg_tests(browser, base)
     signup_tests(browser, base)
     learn_tests(browser, base)
     voc_admin_tests(browser, base)

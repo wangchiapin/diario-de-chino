@@ -67,6 +67,12 @@ function ntWaGroupUrl(lang, title, link) {
   var l = lang === 'en' ? 'en' : 'es', t = title ? (l === 'en' ? ' "' + title + '"' : ' «' + title + '»') : '';
   return 'https://wa.me/?text=' + encodeURIComponent(NT_WA_GROUP[l].replace('{t}', t).replace('{link}', link));
 }
+/* 「傳訊息」分頁：老師自己打的話。{名字}／{name} 換成學生名字（名字後面的括號註記，例如 (MX)，不帶） */
+function ntMsgName(name) { var s = String(name || ''); return s.replace(/\s*[（(][^（()）]*[）)]\s*$/, '').trim() || s; }
+function ntMsgText(tpl, name) {
+  var n = ntMsgName(name);
+  return String(tpl || '').replace(/[{｛]\s*(名字|name|nombre)\s*[}｝]/gi, function () { return n; });
+}
 /* 電腦開 WhatsApp 網頁版，手機開 app */
 function ntWaUrl(phone, text, ua, touch) {
   var mobile = /Android|iPhone|iPad|iPod/i.test(ua || '') || (/Macintosh/.test(ua || '') && touch > 1);

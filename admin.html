@@ -121,6 +121,8 @@ button .bd{display:inline-block;min-width:18px;height:18px;line-height:18px;bord
 .lchip{display:inline-block;background:#ece7dc;border-radius:12px;padding:3px 10px;margin:3px 4px 3px 0;font-size:14px}
 .nudta{width:100%;min-height:150px;font:inherit;font-size:14px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;line-height:1.6}
 .nudcols{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.msgPv{white-space:pre-wrap;word-break:break-word;background:#f0ece1;border-radius:8px;padding:8px 12px;font-size:14px;margin:4px 0}
+.tabp[data-p="msg"]{max-width:760px}
 .annhead{justify-content:space-between;align-items:center}
 .annitem{border-top:1px solid var(--line);padding:10px 0}.annbtns{margin-top:6px;gap:6px;flex-wrap:wrap}
 .annform{display:flex;flex-direction:column;gap:10px;margin-top:10px}
@@ -654,6 +656,59 @@ async function confirmReq(k, sid){
     reqMsg[k] = { text: err && err.code === 'permission-denied' ? '沒有權限：Firestore 規則還沒加 requests 那段' : '失敗，請再試一次', ok: false };
   }
   render();
+}
+
+/* ───────── 傳訊息：老師自己打一段話、勾學生，一人一顆 WhatsApp 按鈕。不寫資料庫，訊息只暫存在這台裝置 ───────── */
+let msgText = (function(){ try{ return localStorage.getItem('dc.msgText') || ''; }catch(e){ return ''; } })();
+let msgSel = {}, msgDone = {}, msgOpen = false, msgStale = false;
+const msgActive = () => Object.keys(students).filter(id => !goneSid(id)).sort((a, b) => String(students[a].name).localeCompare(String(students[b].name), 'zh-Hant'));
+const msgPicked = active => Array.from(new Set([].concat(...pickSections(active).map(x => x.sids)))).filter(sid => msgSel[sid]);
+function msgListHtml(active){
+  const sids = msgPicked(active);
+  if(!msgOpen) return '';
+  if(!msgText.trim()) return '<div class="card"><div class="err small">請先打訊息</div></div>';
+  if(!sids.length) return '<div class="card"><div class="err small">請先勾學生</div></div>';
+  const rows = sids.map(sid => ({ sid, name: students[sid].name, phone: ntPhone(roster[sid]) }));
+  const can = rows.filter(r => r.phone), no = rows.filter(r => !r.phone);
+  return `<div class="card"><h2>傳送（已開啟 ${can.filter(r => msgDone[r.sid]).length}／${can.length} 位）</h2>
+    ${can.length ? `<div class="small muted">預覽（${esc(can[0].name)}）</div><div class="msgPv">${esc(ntMsgText(msgText, can[0].name))}</div>
+    <div class="ntList">${can.map(r => `<a class="ntWa${msgDone[r.sid] ? ' done' : ''}" href="${esc(ntWaUrl(r.phone, ntMsgText(msgText, r.name), navigator.userAgent, navigator.maxTouchPoints))}" target="_blank" rel="noopener" data-msg="${esc(r.sid)}">${msgDone[r.sid] ? '✓ 已開啟：' : '傳給 '}${esc(r.name)}</a>`).join('')}</div>
+    <div class="small muted" style="margin-top:8px">每按一顆，到 WhatsApp 按送出，再回來按下一位。</div>` : ''}
+    ${no.length ? `<div class="small err" style="margin-top:8px">還沒填 WhatsApp 號碼：${no.map(r => esc(r.name)).join('、')}（到「學生」或「群組」分頁按「編輯」填）</div>` : ''}</div>`;
+}
+function msgHtml(active){
+  const has = sid => !!ntPhone(roster[sid]);
+  return `<div class="card"><h2>傳訊息（WhatsApp）</h2>
+    <textarea id="msgText" class="nudta" placeholder="例如：¡Hola {名字}! ¡Feliz año nuevo!">${esc(msgText)}</textarea>
+    <div class="row" style="gap:8px;margin-top:6px"><button class="tiny quiet" id="msgName">插入 {名字}</button><button class="tiny quiet" id="msgClear">清空訊息</button></div></div>
+    <div class="card"><h2 id="msgCount">傳給誰（已選 ${msgPicked(active).length} 位）</h2>
+    <div class="row" style="gap:8px"><button class="tiny" id="msgAll">全選</button><button class="tiny quiet" id="msgNone">全部取消</button></div>
+    ${active.length ? picksHtml(active, sid => `<label><input type="checkbox" data-msgsid="${esc(sid)}" ${msgSel[sid] ? 'checked' : ''}>${esc(students[sid].name)}${has(sid) ? '' : ' <span class="small muted">（沒號碼）</span>'}</label>`) : '<div class="muted small" style="margin-top:6px">還沒有學生</div>'}
+    <button id="msgGo" style="width:100%;margin-top:10px">列出傳送按鈕</button></div>
+    <div id="msgList">${msgListHtml(active)}</div>`;
+}
+function bindMsg(root){
+  const pane = root.querySelector('.tabp[data-p="msg"]'); if(!pane) return;
+  const ta = pane.querySelector('#msgText'); if(!ta) return;
+  const active = msgActive();
+  const paintList = () => {
+    pane.querySelector('#msgList').innerHTML = msgListHtml(active);
+    pane.querySelector('#msgCount').textContent = `傳給誰（已選 ${msgPicked(active).length} 位）`;
+    pane.querySelectorAll('a[data-msg]').forEach(a => a.addEventListener('click', () => { msgDone[a.dataset.msg] = true; setTimeout(paintList, 300); }));
+  };
+  const setText = v => { msgText = v; msgDone = {}; try{ localStorage.setItem('dc.msgText', v); }catch(e){} paintList(); };
+  ta.oninput = () => setText(ta.value);
+  pane.querySelector('#msgName').onclick = () => { ta.setRangeText('{名字}', ta.selectionStart, ta.selectionEnd, 'end'); setText(ta.value); ta.focus(); };
+  pane.querySelector('#msgClear').onclick = () => { ta.value = ''; msgOpen = false; setText(''); };
+  const boxes = () => pane.querySelectorAll('input[data-msgsid]');
+  const pick = (i, v) => { if(v) msgSel[i.dataset.msgsid] = true; else delete msgSel[i.dataset.msgsid]; };
+  boxes().forEach(i => i.onchange = () => { mirrorPick(pane, i, 'data-msgsid'); pick(i, i.checked); paintList(); });
+  const setAll = (list, v) => { list.forEach(i => { i.checked = v; mirrorPick(pane, i, 'data-msgsid'); pick(i, v); }); paintList(); };
+  pane.querySelector('#msgAll').onclick = () => setAll(boxes(), true);
+  pane.querySelector('#msgNone').onclick = () => setAll(boxes(), false);
+  pane.querySelectorAll('[data-a=all]').forEach(b => b.onclick = () => { const set = new Set(secSids(active, b.dataset.g2)); setAll(Array.from(boxes()).filter(i => set.has(i.dataset.msgsid)), true); });
+  pane.querySelector('#msgGo').onclick = () => { msgOpen = true; paintList(); pane.querySelector('#msgList').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  paintList();
 }
 
 /* ───────── 群組（例如中文健身房）：成員直接在這裡建立，不經過日誌 ───────── */
@@ -2673,6 +2728,9 @@ function render(){
   if(uid && gradeOpen && gdraft && authReady){ $('btnLogout').classList.remove('hidden'); return; }   // 批改中：不要被資料更新洗掉畫面
   if(uid && svEdit){ const a = document.activeElement; if(a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT') && a.closest && a.closest('#svEdit')) return; }   // 編輯問卷、正在打字：不要被資料更新洗掉輸入框
   $('btnLogout').classList.toggle('hidden', !uid);
+  // 正在「傳訊息」打字：先不重畫，免得打到一半的注音／拼音被打斷；切分頁時再補畫
+  if(uid && adminTab === 'msg' && document.activeElement && document.activeElement.id === 'msgText'){ msgStale = true; return; }
+  msgStale = false;
   if(!authReady){ root.innerHTML = '<div class="card muted">載入中…</div>'; return; }
   if(!uid){
     root.innerHTML = `<div class="card" style="max-width:380px;margin:30px auto">
@@ -2731,12 +2789,12 @@ function render(){
   const reqN = pendingReqs().length;
   const svN = Object.keys(svRounds).reduce((n, rid) => n + svNew(rid), 0), plN = plcNew();
   const bbUnreadTotal = (() => { const u = bbUnread(); return Object.keys(u).reduce((n, k) => n + u[k], 0); })();
-  const TABS = [['stu', '學生'], ['grp', '群組'], ['hw', '作業'], ['voc', '單字'], ['plc', '測驗'], ['sv', '問卷'], ['pub', '公布'], ['nud', '彈跳視窗'], ['set', '設定'], ['act', '使用紀錄']];
+  const TABS = [['stu', '學生'], ['grp', '群組'], ['hw', '作業'], ['voc', '單字'], ['plc', '測驗'], ['sv', '問卷'], ['pub', '公布'], ['msg', '傳訊息'], ['nud', '彈跳視窗'], ['set', '設定'], ['act', '使用紀錄']];
   if(!TABS.some(t => t[0] === adminTab)) adminTab = 'stu';
   const pane = (k, h) => `<section class="tabp ${adminTab === k ? '' : 'hidden'}" data-p="${k}">${h}</section>`;
   const actTyping = !!document.activeElement && document.activeElement.id === 'actQ';
   root.innerHTML = `<nav class="tabbar" id="tabbar">${TABS.map(t => `<button class="${adminTab === t[0] ? 'on' : ''}" data-t="${t[0]}">${t[1]}${t[0] === 'pub' && bbUnreadTotal ? `<span class="bd">${bbUnreadTotal}</span>` : ''}${t[0] === 'hw' && pend ? `<span class="bd">${pend}</span>` : ''}${t[0] === 'stu' && reqN ? `<span class="bd">${reqN}</span>` : ''}${t[0] === 'sv' && svN ? `<span class="bd">${svN}</span>` : ''}${t[0] === 'plc' && plN ? `<span class="bd">${plN}</span>` : ''}</button>`).join('')}</nav>`
-    + pane('stu', reqHtml(active) + html) + pane('grp', grpHtml(active)) + pane('act', actHtml()) + pane('hw', hwHtml(active, using)) + pane('voc', vocHtml(using)) + pane('plc', plLinkHtml + plcHtml(active)) + pane('sv', svHtml(active, using)) + pane('pub', bbHtml(active)) + pane('nud', annAdminHtml(using) + nudHtml(using)) + pane('set', grpSetHtml() + ntSetHtml() + themeHtml() + pubHtml());
+    + pane('stu', reqHtml(active) + html) + pane('grp', grpHtml(active)) + pane('act', actHtml()) + pane('hw', hwHtml(active, using)) + pane('voc', vocHtml(using)) + pane('plc', plLinkHtml + plcHtml(active)) + pane('sv', svHtml(active, using)) + pane('pub', bbHtml(active)) + pane('msg', msgHtml(active)) + pane('nud', annAdminHtml(using) + nudHtml(using)) + pane('set', grpSetHtml() + ntSetHtml() + themeHtml() + pubHtml());
   bindNt(root);
   root.querySelectorAll('#tabbar button').forEach(b => b.onclick = () => {
     adminTab = b.dataset.t; try{ localStorage.setItem('dc.adminTab', adminTab); }catch(e){}
@@ -2745,8 +2803,10 @@ function render(){
     toTop();
     if(adminTab !== 'plc') plcMark = Infinity;
     else if(plcNew()){ plcMarkSeen(); render(); }
+    if(msgStale) render();
   });
   bindRecap(root);
+  bindMsg(root);
   bindAct(root);
   if(actTyping && $('actQ')){ $('actQ').focus(); try{ $('actQ').setSelectionRange(actQ.length, actQ.length); }catch(e){} }
   root.querySelectorAll('.nlSet, .nlBack').forEach(b => b.onclick = () => setNolog(b.dataset.nl, b.classList.contains('nlSet')));
@@ -2907,7 +2967,7 @@ function remindOpen(){
   b.onclick = e => { if(e.target === b || e.target.id === 'remindX') remindClose(); };
   document.body.appendChild(b);
 }
-function stop(){ remindClose(); cardClose(); annPvClose(); annCfg = null; annLoaded = false; annEdit = null; annMsg = null; seen = null; visits = null; acts = null; actReset(); plcMark = Infinity; seenBusy = false; nolog = {}; nologMsg = ''; unsubs.forEach(u => u()); unsubs = []; Object.keys(hwUnsubs).forEach(id => hwUnsubs[id]()); hwUnsubs = {}; hw = {}; Object.keys(svUnsubs).forEach(id => svUnsubs[id]()); svUnsubs = {}; sv = {}; surveys = {}; svRounds = {}; svResps = []; svTr = {}; svTrMsg = ''; svEdit = null; svPub = null; svView = null; svMsg = null; svAdj = null; svMerge = null; pool = {}; poolLoaded = false; admins = {}; reqs = {}; lists = {}; marks = {}; bbPosts = []; bbWall = []; bbDm = []; placements = []; goals = {}; notes = {}; noteDraft = {}; members = {}; membersLoaded = false; membersErr = false; dmSeen = {}; groupsCfg = null; groupsLoaded = false; grpDraft = { name: '', add: {}, rename: {} }; grpMsg = {}; grpSync = null; }
+function stop(){ remindClose(); cardClose(); annPvClose(); annCfg = null; annLoaded = false; annEdit = null; annMsg = null; seen = null; visits = null; acts = null; actReset(); plcMark = Infinity; seenBusy = false; nolog = {}; nologMsg = ''; unsubs.forEach(u => u()); unsubs = []; Object.keys(hwUnsubs).forEach(id => hwUnsubs[id]()); hwUnsubs = {}; hw = {}; Object.keys(svUnsubs).forEach(id => svUnsubs[id]()); svUnsubs = {}; sv = {}; surveys = {}; svRounds = {}; svResps = []; svTr = {}; svTrMsg = ''; svEdit = null; svPub = null; svView = null; svMsg = null; svAdj = null; svMerge = null; pool = {}; poolLoaded = false; admins = {}; reqs = {}; lists = {}; marks = {}; bbPosts = []; bbWall = []; bbDm = []; placements = []; goals = {}; notes = {}; noteDraft = {}; members = {}; membersLoaded = false; membersErr = false; dmSeen = {}; groupsCfg = null; groupsLoaded = false; grpDraft = { name: '', add: {}, rename: {} }; grpMsg = {}; grpSync = null; msgSel = {}; msgDone = {}; msgOpen = false; msgStale = false; }
 function start(){
   stop(); students = {}; roster = {}; studentsLoaded = rosterLoaded = false; loadErr = '';
   const onErr = err => { console.error(err); loadErr = err && err.code === 'permission-denied' ? '沒有權限讀取：Firestore 規則還沒加 portal 那段（見 README）。' : '讀取失敗，請重新整理。'; render(); };

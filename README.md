@@ -61,6 +61,10 @@
 - 「從訂閱簿同步」（手動）：用訂閱簿的 Google 帳號讀 `subscription-48d3c` 的 `sub_groups`、`sub_members`（只讀不寫），以電子郵件比對，列出要新增、恢復、停用的人，確認後才改。帶姓名、Email、方案、VIP／基礎、到期日、WhatsApp（`roster` 的 `subPlan`、`subLevel`、`subExpires`、`subWa`）；付款紀錄、年齡、國籍、備註不帶。學生首頁顯示訂閱卡片（最後有效日＝到期日前一天，剩 7 天內出現續訂按鈕）。停用＝學生文件 `archived: true`，資料保留。訂閱簿改欄位名稱時，`portal-group.js` 的 `grpSubPlan` 要一起改。
 - 留言板關掉的群組：`members/{電子郵件}` 會標 `wall:false`，規則會擋讀和寫。
 
+## 傳訊息
+- 後台「傳訊息」分頁：打一段話（`{名字}` 換成學生名字，名字後的括號註記不帶）、勾學生（一對一和各群組分區），列出一人一顆 WhatsApp 按鈕，老師自己按送出。
+- 不寫資料庫、不用改規則；訊息只暫存在老師這台裝置（`dc.msgText`）。號碼用 `roster` 的 `wa`／`subWa`。
+
 ## 我的彈跳公告
 - 後台「彈跳視窗」分頁最上面：新增、編輯、複製、停用、刪除、預覽（西／英／簡／繁）。
 - 資料在 `portal/{老師uid}/config/anns` 的 `list`（規則沿用 `config/{cid}`，不用改）。登入且驗證過信箱的人都讀得到，**不要寫私事**。
