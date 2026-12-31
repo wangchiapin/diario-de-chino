@@ -57,6 +57,22 @@ button.goalbtn{padding:2px 0;font-size:15px;text-align:left;text-decoration:none
 .sumcard .swd .py{font-size:13px;color:var(--accent)}
 .sumcard .swd .tr{font-size:14px;color:var(--sub)}
 .hwremind{display:flex;align-items:center;gap:10px;justify-content:space-between}
+/* Q版人物：欠作業時站在提醒旁邊一直指；其他狀況從右下角冒出來（不擋點擊） */
+.hwpoint{display:flex;align-items:center;gap:10px}
+.hwpoint>.card{flex:1;min-width:0}
+.hwpoint>img{width:76px;flex:none;animation:bdPoint .7s ease-in-out infinite}
+#buddy{position:fixed;right:6px;bottom:0;width:150px;z-index:40;pointer-events:none;transform:translateY(120%);visibility:hidden;transition:transform .45s cubic-bezier(.3,1.5,.6,1),visibility 0s .45s}
+#buddy.on{transform:none;visibility:visible;transition:transform .45s cubic-bezier(.3,1.5,.6,1)}
+#buddy img{display:block;width:100%;height:190px;object-fit:contain;object-position:bottom;transform-origin:50% 100%}
+#buddy .say{background:#fff;color:#333;border:1px solid #ccc;border-radius:12px;padding:7px 9px;font-size:14px;line-height:1.45;text-align:center}
+.bd-wave{animation:bdWave .5s ease-in-out 4}.bd-shake{animation:bdWave .25s linear 8}.bd-bow{animation:bdBow .9s ease-in-out 2}.bd-nod{animation:bdBow .35s ease-in-out 4}
+.bd-breathe{animation:bdBow 1.6s ease-in-out infinite}.bd-jump{animation:bdJump .5s ease-out 4}.bd-pop{animation:bdPop .6s ease-out 2}
+@keyframes bdPoint{50%{transform:translateX(9px)}}
+@keyframes bdWave{25%{transform:rotate(-7deg)}75%{transform:rotate(7deg)}}
+@keyframes bdBow{50%{transform:scale(1.04,.9)}}
+@keyframes bdJump{50%{transform:translateY(-24px) scale(.97,1.04)}}
+@keyframes bdPop{0%{transform:scale(.7)}60%{transform:scale(1.1)}}
+@media(prefers-reduced-motion:reduce){.hwpoint>img,#buddy img{animation:none!important}#buddy,#buddy.on{transition:none}}
 .goalrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}
 .goalrow input{flex:1 1 100%;min-width:0}
 .subgname{font-weight:600;overflow-wrap:anywhere}
@@ -278,6 +294,7 @@ button.link{background:none;border:0;color:var(--accent);font:inherit;font-size:
 <script src="vendor/opencc-t2cn.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.29.5/dist/index.js"></script>
 <script src="portal-core.js"></script>
+<script src="portal-buddy.js"></script>
 <script src="portal-theme.js"></script>
 <script src="portal-hw.js"></script>
 <script src="portal-nudge.js"></script>
@@ -950,6 +967,7 @@ async function jyOpenChest(k){
   if(jyNew) jyDoc.chests.push(k);
   render();
   if(jyNew && !(await jySave())){ jyDoc.chests = jyDoc.chests.filter(n => n !== k); jyChestN = 0; render(); }
+  else if(jyNew) buddy('chest');
 }
 // 複習時每翻完一張叫一次；今天翻滿 5 張（字比較少就整副）記一天
 function jyReviewed(deckSize){
@@ -1110,7 +1128,7 @@ function renderPlacement(root){
   loadPlacement().then(() => {
     const box = root.querySelector('#plBox'); if(!box) return;
     box.className = ''; box.textContent = '';
-    plRender(box, { lang, name: String(studentDoc.name || ''), onDone: placeSave, onExit: () => { placeOpen = false; render(); toTop(); } });
+    plRender(box, { lang, name: String(studentDoc.name || ''), onDone: rec => { buddy('done'); return placeSave(rec); }, onExit: () => { placeOpen = false; render(); toTop(); } });
   }).catch(() => { placeOpen = false; render(); });
 }
 function cmpHtml(){
@@ -1218,8 +1236,8 @@ function renderLearn(root){
   on('revAgain', () => { revIdx = 0; revShown = false; revSeed++; revRound = null; render(); });
   on('revShow', () => { revShown = true; render(); });
   const cur = () => revDeck(tot)[revIdx];
-  on('revKnow', () => { const w = cur(); if(w) revMark(w.zh, false); revIdx++; revShown = false; jyReviewed(revDeck(tot).length); render(); });
-  on('revNotYet', () => { const w = cur(); if(w) revMark(w.zh, true); revIdx++; revShown = false; jyReviewed(revDeck(tot).length); render(); });
+  on('revKnow', () => { const w = cur(); if(w) revMark(w.zh, false); buddy('know'); revIdx++; revShown = false; jyReviewed(revDeck(tot).length); render(); });
+  on('revNotYet', () => { const w = cur(); if(w) revMark(w.zh, true); buddy('notyet'); revIdx++; revShown = false; jyReviewed(revDeck(tot).length); render(); });
   bindLogout();
 }
 
@@ -1398,6 +1416,7 @@ async function nudMaybeStart(){
   if(nudEntered || !rosterReady || !docLoaded || !hwLoaded || !studentDoc || hwOpen || (studentDoc.archived && !alum())) return;
   nudEntered = true;
   await nudLoadCfg();
+  buddyEnter();
   nudTimer = setInterval(nudTick, window.__nudEvery || 5 * 60 * 1000);
   // 有公告就先跳公告，這次不跳練習題／鼓勵／提醒
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
@@ -1423,7 +1442,7 @@ function nudTick(){
   const q = nudMakeQuestion(nudPoolNow(), lang, Math.random);
   if(q) nudShow(q);
 }
-function nudStop(){ clearInterval(nudTimer); nudTimer = null; nudClose(); nudEntered = false; rosterReady = false; rosterData = null; nudCfgTried = false; nudCfg = null; annCfg = null; nudSkip = false; }
+function nudStop(){ buddyStop(); clearInterval(nudTimer); nudTimer = null; nudClose(); nudEntered = false; rosterReady = false; rosterData = null; nudCfgTried = false; nudCfg = null; annCfg = null; nudSkip = false; }
 
 /* ───────── 課後摘要（老師發作業時一起發；首頁只放最近一堂，可以往前翻） ───────── */
 let sumDocs = {}, sumLoaded = false, unsubSum = null, sumIdx = 0;
@@ -1469,12 +1488,65 @@ function hwRemindHtml(){
   const g = Object.keys(hwDocs).filter(id => hwDocs[id].status === 'graded' && !seen[id]).length;
   if(!n && !g) return '';
   const line = (n ? esc(SM('hwRemind', { n })) : '') + (n && g ? '<br>' : '') + (g ? esc(SM('hwGraded', { n: g })) : '');
-  return `<div class="card hwremind"><div>${line}</div><button class="btn" id="hwRemindGo">${esc(SM('hwRemindGo'))}</button></div>`;
+  const card = `<div class="card hwremind"><div>${line}</div><button class="btn" id="hwRemindGo">${esc(SM('hwRemindGo'))}</button></div>`;
+  return n ? `<div class="hwpoint"><img src="buddy-img/point.webp" alt="">${card}</div>` : card;
 }
 function bindHwRemind(root){
   const b = root.querySelector('#hwRemindGo');
   if(b) b.onclick = () => { learnOpen = true; learnTab = 'hw'; revShown = false; revIdx = 0; revRound = null; loadMaterials(); loadLearnData(); render(); toTop(); };
 }
+
+/* ───────── Q版人物動畫 ───────── */
+let bdQueue = [], bdBusy = false, bdTimer = null, bdIdleT = null, bdIdle = false;
+function buddy(key){
+  if(!BUDDY[key] || !studentDoc || bdQueue.indexOf(key) > -1) return;
+  if(bdIdle) buddyHide();
+  bdQueue.push(key); buddyNext();
+}
+function buddyEl(){
+  let el = document.getElementById('buddy');
+  if(!el){ el = document.createElement('div'); el.id = 'buddy'; el.innerHTML = '<div class="say" aria-live="polite"></div><img alt="">'; document.body.appendChild(el); }
+  return el;
+}
+function buddyDraw(key){
+  const b = BUDDY[key], el = buddyEl(), img = el.querySelector('img');
+  const tr = lang === 'es' ? b.es : lang === 'en' ? b.en : '';
+  el.querySelector('.say').innerHTML = esc(b.zh) + (tr ? '<br>' + escRaw(tr) : '');
+  el.dataset.k = key; img.className = ''; img.src = 'buddy-img/' + b.img + '.webp'; void img.offsetWidth; img.className = 'bd-' + b.a;
+  el.classList.add('on');
+}
+function buddyNext(){
+  if(bdBusy || !bdQueue.length) return;
+  clearTimeout(bdTimer);
+  if(nudBox || rcBox){ bdTimer = setTimeout(buddyNext, 800); return; }   // 有彈跳視窗時先等它關掉
+  bdBusy = true; buddyDraw(bdQueue.shift());
+  bdTimer = setTimeout(() => { buddyEl().classList.remove('on'); bdTimer = setTimeout(() => { bdBusy = false; buddyNext(); }, 500); }, window.__bdShow || 3000);
+}
+function buddyHide(){ clearTimeout(bdTimer); bdBusy = false; bdIdle = false; const el = document.getElementById('buddy'); if(el) el.classList.remove('on'); }
+/* 進頁面：打招呼；有放了 3 天以上的作業、包堂快上完，再各接一句 */
+function buddyEnter(){
+  buddy('hello');
+  const now = Date.now();
+  if(feat('hw') && Object.values(hwDocs).some(d => d.status === 'todo' && d.assignedAt && now - d.assignedAt >= 3 * 86400000)) buddy('late');
+  const c = nudReminderCtx();
+  if(c.payOn && c.pay === 'package' && c.remaining != null && c.remaining <= 2) buddy('low');
+  buddyIdleArm();
+}
+/* 閒置太久（預設 2 分鐘沒動）：打瞌睡，一動就收起 */
+function buddyIdleArm(){
+  clearTimeout(bdIdleT);
+  bdIdleT = setTimeout(() => {
+    if(!studentDoc || document.hidden || bdBusy || nudBox || rcBox || hwOpen) return buddyIdleArm();
+    bdIdle = true; buddyDraw('idle');
+  }, window.__bdIdle || 2 * 60 * 1000);
+}
+['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart'].forEach(ev => window.addEventListener(ev, () => {
+  if(!nudEntered) return;
+  if(bdIdle){ buddyHide(); buddyNext(); }
+  buddyIdleArm();
+}, { passive: true, capture: true }));
+window.__buddy = buddy;   // 自動檢查用
+function buddyStop(){ clearTimeout(bdIdleT); bdQueue = []; buddyHide(); }
 
 /* ───────── 作業 ───────── */
 let hwDocs = {}, hwLoaded = false, hwErr = false, unsubHw = null;
@@ -1513,6 +1585,7 @@ function bindHwCard(root){
 }
 function openHw(id){
   const d = hwDocs[id]; if(!d) return;
+  if(d.status === 'graded' && !nudSeen()[id]) buddy(buddyGrade(d.result && d.result.max > 0 && !hwHideScore(d) ? 100 * d.result.got / d.result.max : null));
   if(d.status === 'graded') nudMarkSeen(id);
   hwOpen = id; hwOpenStatus = d.status; hwConfirming = false; hwSaveState = '';
   hwDraft = JSON.parse(JSON.stringify(d.answers || {})); hwOrder = {};
@@ -1777,7 +1850,7 @@ function hwActionDraw(d){
       if(TRYHW) return tryGrade(d);
       const wid = hwOpen;
       const ok = await hwSave({ status: 'submitted', submittedAt: Date.now() });
-      if(ok && wid){ ntPing({ type: 'submitted', sid: studentId, id: wid }); actAdd('hwSubmit', hwTitleOf(d)); }
+      if(ok && wid){ ntPing({ type: 'submitted', sid: studentId, id: wid }); actAdd('hwSubmit', hwTitleOf(d)); buddy('submit'); }
       if(!ok){ hwConfirming = false; hwActionDraw(d); }
     };
   }
@@ -1901,7 +1974,7 @@ function svActionDraw(d){
     $('svYes').onclick = async () => {
       clearTimeout(svTimer); $('svYes').disabled = true;
       const ok = await svSave({ status: 'submitted', submittedAt: Date.now() });
-      if(ok) actAdd('svSubmit', d.title);
+      if(ok){ actAdd('svSubmit', d.title); buddy('done'); }
       if(!ok){ svConfirming = false; svActionDraw(d); }
     };
   }

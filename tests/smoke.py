@@ -158,6 +158,40 @@ def base_state(extra_store=None, users=None):
     return json.dumps({'store': store, 'users': us, 'sent': [], 'reads': [], 'subs': []})
 
 
+def buddy_tests(browser, base):
+    print('\nQ版人物動畫')
+    P = 'portal/%s/' % TID
+    hw = {'status': 'todo', 'title': '把字句練習', 'total': 1, 'answers': {}, 'assignedAt': 1760000000000, 'sections': []}
+    def run(extra, init=''):
+        ctx, page, errs = new_page(browser, base_state(extra))
+        page.add_init_script("window.__bdShow = 1500; localStorage.setItem('dc.lang','es');" + init)
+        page.goto(base + 'index.html?t=' + TID); page.wait_for_timeout(300)
+        page.fill('#em', 'pedro@example.com'); page.fill('#pw', 'secret1'); page.click('#btnAuth')
+        page.wait_for_selector('#buddy.on')
+        return ctx, page, errs
+    keys = []
+    ctx, page, errs = run({P + 'students/s1/hw/w1': hw})
+    check('進頁面：先打招呼', page.get_attribute('#buddy', 'data-k') == 'hello' and '¡Hola!' in page.inner_text('#buddy'))
+    page.wait_for_selector("#buddy[data-k=late].on", timeout=8000)
+    check('作業放超過 3 天：接著出現緊張', True)
+    check('欠作業：人物站在提醒旁邊指著，圖有載入', page.evaluate("(() => { const i = document.querySelector('.hwpoint > img'); return !!i && i.complete && i.naturalWidth > 0 && getComputedStyle(i).animationIterationCount === 'infinite' && i.getBoundingClientRect().right <= document.querySelector('.hwremind').getBoundingClientRect().left })()"))
+    check('人物不擋點擊', page.evaluate("getComputedStyle(document.querySelector('#buddy')).pointerEvents") == 'none')
+    page.evaluate("window.__fb.store['%sstudents/s1/hw/w1'].status = 'submitted'; window.__fb.subs.forEach(s => s.fire())" % P); page.wait_for_timeout(300)
+    check('交完了：指作業的人物消失', page.locator('.hwpoint').count() == 0)
+    check('每張圖都在', page.evaluate("Promise.all(Object.values(BUDDY).map(b => fetch('buddy-img/' + b.img + '.webp').then(r => r.ok))).then(a => a.every(Boolean))"))
+    check('批改分數 → 反應', page.evaluate("[buddyGrade(95), buddyGrade(75), buddyGrade(40), buddyGrade(null)].join()") == 'top,good,tryon,good')
+    page.wait_for_timeout(1500)
+    for k in ['submit', 'top', 'know', 'notyet', 'done', 'chest']:
+        page.evaluate('window.__buddy(%r)' % k); page.wait_for_selector("#buddy[data-k=%s].on" % k, timeout=8000)
+    check('其他情境都叫得出來', True)
+    check('沒有錯誤訊息', not errs, errs); ctx.close()
+    ctx, page, errs = run(None, 'window.__bdIdle = 2500;')
+    page.wait_for_selector("#buddy[data-k=idle].on", timeout=12000)
+    page.mouse.move(50, 50); page.mouse.move(80, 90); page.wait_for_timeout(100)
+    check('閒置太久打瞌睡，一動就收起', 'on' not in (page.get_attribute('#buddy', 'class') or ''))
+    check('沒欠作業：沒有指作業的人物', page.locator('.hwpoint').count() == 0 and not errs, errs); ctx.close()
+
+
 def student_tests(browser, base):
     print('\n學生頁')
     # 1. 沒有老師連結
@@ -4284,6 +4318,7 @@ with sync_playwright() as p:
     nolog_tests(browser, base)
     reddot_tests(browser, base)
     journey_tests(browser, base)
+    buddy_tests(browser, base)
     browser.close()
 print('\n' + ('有 %d 項沒通過（通過 %d 項）' % (failed, passed) if failed else '全部通過（%d 項）' % passed) + '\n')
 sys.exit(1 if failed else 0)
