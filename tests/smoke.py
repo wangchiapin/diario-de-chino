@@ -1567,7 +1567,7 @@ def learn_tests(browser, base):
     page.click('#plGo'); page.wait_for_timeout(500)
     check('能力分級測驗：能打開、選版本', page.locator('[data-m=quick]').count() == 1 and page.locator('[data-m=full]').count() == 1)
     page.click('[data-m=quick]'); page.wait_for_timeout(200)
-    check('快速版：有拼音開關、不知道、四個選項', page.locator('#plPy').count() == 1 and page.locator('#plDk').count() == 1 and (page.locator('[data-k]').count() == 4 or page.locator('#plNext').count() == 1))
+    check('快速版：有拼音開關、不知道、四個選項', page.locator('#plPy').count() == 1 and page.locator('#plDk').count() == 1 and (page.locator('.pl [data-k]').count() == 4 or page.locator('#plNext').count() == 1))
     n = 0
     while page.locator('#plDk').count() and n < 40:
         pl_answer(page); n += 1
@@ -1608,7 +1608,7 @@ def pl_answer(page):
     if page.locator('#plNext').count():
         while page.locator('[data-w]').count(): page.locator('[data-w]').first.click()
         page.click('#plNext')
-    else: page.locator('[data-k]').first.click()
+    else: page.locator('.pl [data-k]').first.click()
 
 
 def placement_form_tests(browser, base):
