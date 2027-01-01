@@ -150,6 +150,11 @@ details.nd summary{cursor:pointer;font-size:14px}
 .actOpt.hidden{display:none}
 .actBar select{width:auto;min-height:40px;border-radius:10px;padding:6px 10px}
 .actTr{display:grid;grid-template-columns:82px 92px minmax(0,1fr);gap:8px;border-top:1px solid var(--line);padding:6px 0;font-size:14px;overflow-wrap:anywhere}
+@media (min-width:641px){.actTr{grid-template-columns:82px 290px minmax(0,1fr)}}   /* 電腦版：學生欄加寬，長名字不用換行 */
+/* 設定分頁字體統一：標題 16、內容 15、灰色說明 13 */
+.tabp[data-p="set"] h2{font-size:16px}
+.tabp[data-p="set"] .card,.tabp[data-p="set"] .small,.tabp[data-p="set"] button,.tabp[data-p="set"] input,.tabp[data-p="set"] select{font-size:15px}
+.tabp[data-p="set"] .muted,.tabp[data-p="set"] details.help>summary,.tabp[data-p="set"] details.help>.hb{font-size:13px}
 .actNone{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
 .tabbar{display:flex;gap:6px;margin-bottom:12px}
 /* 電腦版（寬螢幕）：左邊固定側邊選單、內容放右邊、表單並排。手機版的規則都在上面和下面，這裡不影響 */
